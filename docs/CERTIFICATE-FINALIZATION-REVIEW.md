@@ -1,0 +1,5 @@
+# Certificate finalization review recovery
+
+Legacy #118 is recovered against production e77cdbc. The installed 20261110082014 migration already reserves in issuer-first order; API retry returns the original snapshot, and #151 handles stable student identities. Existing source and formatting retry regression is retained. The missing received-sanad API fixture is recovered and includes role/inspection and direct recipient denial; this uses mocked data and is not hosted RLS validation.
+
+The two-connection PostgreSQL 17/18 fixture builds a targeted disposable schema from checked-in foundation DDL and the actual registration, finalization, subject projection, display number and recipient policy SQL. It observes lock contention for separate drafts, the same draft and reservation versus approval; checks annual uniqueness, serial 100, snapshot and source immutability, authorized retries and issuer/recipient/anonymous boundaries. This is not a replay of every historical migration or a hosted issuance test. No production migration or record edit is needed. Hosted authenticated recipient import, real print and physical verification remain separate tasks.
