@@ -1,7 +1,7 @@
 import {sanadPathLayout} from './sanadPathLayout';
 /** Format new narrator labels only; never pass saved transmission prose here. */
 export function sanadSequenceName(name:string){
- return name.trim().replace(/^(?:ع[\u064b-\u065f\u0670]*ن[\u064b-\u065f\u0670]*\s+)+/u,'').replace(/[،,؛;.۔\s]+$/u,'').trim();
+ return name.trim().replace(/^(?:ع[\u064b-\u065f\u0670]*ن[\u064b-\u065f\u0670]*(?:\s+|$))+/u,'').replace(/[،,؛;.۔\s]+$/u,'').trim();
 }
 export function renderSanadSequence(names:string[]){
  return names.map(name=>{const clean=sanadSequenceName(name);if(!clean)throw Error('أكمل اسم الراوي');return 'عن '+clean;}).join('، ');
