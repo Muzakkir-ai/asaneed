@@ -184,3 +184,12 @@ for (const mode of ['sughra', 'kubra']) {
  }
 }
 assert.equal(isInheritedPersonalSanad(sharedPersonal, {sanadText:'عن محمد، عن إبرا'}), false);
+
+// Preview uses the same strict composer, and embedded reviewed prose remains byte-exact.
+assert.equal(composeReferencedPersonalSanad(complete,ids,[reviewed],source.id,true),complete);
+const dirtyStructured={source:{id:'dirty-structured',body:'',kind:'book' as const},routes:[[{id:'meeting-dirty',name:'الملتقى'},{id:'teacher-dirty',name:'عن عن الشيخ مُحَمَّد،،'},{id:'end-dirty',name:'ابن الجزري.'}]],unresolved:[]};
+const dirtySource=JSON.stringify(dirtyStructured);
+const dirtyPrefix='كما أخذته عن الشيخ الأول، عن الملتقى';
+assert.equal(composeReferencedPersonalSanad(dirtyPrefix,['first-dirty','meeting-dirty'],[dirtyStructured],'dirty-structured'),dirtyPrefix+'، عن الشيخ مُحَمَّد، عن ابن الجزري');
+assert.equal(JSON.stringify(dirtyStructured),dirtySource);
+assert.throws(()=>composeReferencedPersonalSanad(dirtyPrefix,['first-dirty','wrong'],[dirtyStructured],'dirty-structured'),/نقطة الالتقاء/);

@@ -1,3 +1,4 @@
+import {renderSanadSequence,sanadSequenceName} from './branchedSanad';
 import {preparedSanadGraph} from './preparedSanadGraph';
 import {prepareSavedSanadPeople} from './preparedSanadPeople';
 
@@ -12,7 +13,7 @@ export type PersonalParallelBranch={
 export function composePersonalSanadBranches(main:PersonalBranchNarrator[],branches:PersonalParallelBranch[]){
  if(!main.length||main.some(n=>!n.id||!n.name.trim()))throw Error('أكمل رواة السند الأساسي أولًا');
  if(new Set(main.map(n=>n.id)).size!==main.length)throw Error('لا تكرر راوياً في المسار الأساسي؛ استخدم الفروع');
- return appendPersonalSanadBranches('كما أخذته عن '+main.map(n=>n.name).join('، عن '),main.map(n=>n.id),main,branches);
+ return appendPersonalSanadBranches('كما أخذته '+renderSanadSequence(main.map(n=>n.name)),main.map(n=>n.id),main,branches);
 }
 
 /** Add new alternative routes to an already reviewed, branched personal sanad. */
@@ -32,7 +33,7 @@ export function appendPersonalSanadBranches(originalText:string,originalIds:stri
   const alternatives=branch.narrators.map(n=>n.id);
   if(new Set(alternatives).size!==alternatives.length||alternatives.some(id=>baseIds.has(id)))throw Error('الفرع '+(index+1)+': اختر الراوي المشترك في خانة نقطة الالتقاء، ولا تكرره داخل الفرع');
   const continuation=[...branch.narrators,...route.slice(join)];
-  text+=' (ح). وقرأ '+route[origin].name+' أيضًا على '+continuation.map(n=>n.name).join('، عن ');
+  text+=' (ح). وقرأ '+sanadSequenceName(route[origin].name)+' أيضًا على '+renderSanadSequence(continuation.map(n=>n.name)).slice(3);
   ids.push(...alternatives,...route.slice(join).map(n=>n.id));
  }
  if(ids.length>100)throw Error('الحد الأقصى مئة خانة راوٍ بجميع الفروع');

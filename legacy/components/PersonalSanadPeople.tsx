@@ -1,3 +1,4 @@
+import {renderSanadSequence} from '../lib/branchedSanad';
 import {arabicDigits} from '../lib/arabicDigits';
 import SanadPathView from './SanadPathView';
 import PreparedSanadGraph from './PreparedSanadGraph';
@@ -58,6 +59,23 @@ export default function PersonalSanadPeople({library,onPersonCreated,onApply,ini
    row?.scrollIntoView?.({block:'nearest'});
   });
  };
+ const generate=(next:Node[])=>{
+   const text=preparation?preparedSanadText(preparation,next.map(n=>n.name)):'كما أخذته '+renderSanadSequence(next.map(n=>library.people.find(p=>p.id===n.personId)!.name));
+   if(parallels.length){
+    const saved=next.map(node=>library.people.find(person=>person.id===node.personId&&!person.archived));
+    if(saved.some(person=>!person))throw Error('اختر كل راوٍ في السند الأساسي من الأسماء المحفوظة');
+    const branches=parallels.map((branch,index)=>{
+     const alternate=branch.nodes.map(node=>library.people.find(person=>person.id===node.personId&&!person.archived));
+     if(alternate.some(person=>!person))throw Error('الفرع '+(index+1)+': اختر كل راوٍ من الأسماء المحفوظة');
+     return {originId:next.find(node=>node.key===branch.origin)?.personId||'',joinId:next.find(node=>node.key===branch.join)?.personId||'',narrators:alternate.map(person=>({id:person!.id,name:person!.name}))};
+    });
+    const assembled=preparation&&graph
+     ?appendPersonalSanadBranches(text,next.map(n=>n.personId!),routeNodes.map(node=>({id:node.personId!,name:node.name})),branches)
+     :composePersonalSanadBranches(saved.map(person=>({id:person!.id,name:person!.name})),branches);
+    return assembled;
+   }
+   return {text,ids:next.map(n=>n.personId!)};
+ };
  const adopt=async()=>{
   setError('');setBusy(true);
   try{
@@ -71,22 +89,7 @@ export default function PersonalSanadPeople({library,onPersonCreated,onApply,ini
     created.set(sanadKey(node.name),person);node.personId=person.id;
    }
    setNodes(next);
-   const text=preparation?preparedSanadText(preparation,next.map(n=>n.name)):'كما أخذته عن '+next.map(n=>library.people.find(p=>p.id===n.personId)!.name).join('، عن ');
-   if(parallels.length){
-    const saved=next.map(node=>library.people.find(person=>person.id===node.personId&&!person.archived));
-    if(saved.some(person=>!person))throw Error('اختر كل راوٍ في السند الأساسي من الأسماء المحفوظة');
-    const branches=parallels.map((branch,index)=>{
-     const alternate=branch.nodes.map(node=>library.people.find(person=>person.id===node.personId&&!person.archived));
-     if(alternate.some(person=>!person))throw Error('الفرع '+(index+1)+': اختر كل راوٍ من الأسماء المحفوظة');
-     return {originId:next.find(node=>node.key===branch.origin)?.personId||'',joinId:next.find(node=>node.key===branch.join)?.personId||'',narrators:alternate.map(person=>({id:person!.id,name:person!.name}))};
-    });
-    const assembled=preparation&&graph
-     ?appendPersonalSanadBranches(text,next.map(n=>n.personId!),routeNodes.map(node=>({id:node.personId!,name:node.name})),branches)
-     :composePersonalSanadBranches(saved.map(person=>({id:person!.id,name:person!.name})),branches);
-    onApply(assembled.text,assembled.ids);
-    return;
-   }
-   onApply(text,next.map(n=>n.personId!));
+   const generated=generate(next);onApply(generated.text,generated.ids);
   }catch(e){setError(e instanceof Error?e.message:'تعذر اعتماد الرواة');}finally{setBusy(false);}
  };
  const graph=preparation?preparedSanadGraph(preparation,nodes):null;
@@ -119,6 +122,10 @@ export default function PersonalSanadPeople({library,onPersonCreated,onApply,ini
   const i=branch.nodes.findIndex(node=>node.key===key),node=branch.nodes[i];
   return <ChainNarratorRow number={positions[0]} node={{...node,source:false}} index={i} count={branch.nodes.length} lib={library} roles={false} onCreate={create} onChange={value=>changeParallels(current=>current.map(item=>item.id===branch.id?{...item,nodes:item.nodes.map((n,j)=>j===i?{...n,...value}:n)}:item))} onMove={direction=>changeParallels(current=>current.map(item=>{if(item.id!==branch.id)return item;const ordered=[...item.nodes];[ordered[i],ordered[i+direction]]=[ordered[i+direction],ordered[i]];return {...item,nodes:ordered};}))} onRemove={()=>changeParallels(current=>current.map(item=>item.id===branch.id?{...item,nodes:item.nodes.filter((_,j)=>j!==i)}:item))}/>;
  };
+ let generatedPreview='';
+ if(!readOnly&&nodes.every(n=>n.name.trim()&&library.people.some(p=>p.id===n.personId&&!p.archived))&&(!preparation||graph)){
+  try{generatedPreview=generate(nodes).text;}catch{/* Incomplete or invalid branches have no generated preview. */}
+ }
  return <fieldset disabled={busy} className="space-y-3 min-w-0" aria-busy={busy}>
  {!readOnly&&<p className="text-xs text-muted-foreground">{preparation?'الرواة مُعدّون من النص السابق للمراجعة. تبقى ألفاظ الاتصال والفروع والتكرارات كما كُتبت، وتُحفظ الأسماء عند التأكيد.':'أضف شيوخ سندك بالترتيب، من شيخك المباشر حتى نهاية سندك الشخصي.'}</p>}
  {graph?<PreparedSanadGraph graph={graph} renderNode={(entry,ordinal,labels)=>renderRow(entry.indices[0],ordinal,entry.indices,labels,entry.turn)} extraPaths={extraPreparedPaths} renderExtraNode={renderParallel} afterNode={!readOnly?entry=>{const i=graph.paths[0].indexOf(entry.id);return i>=0?addAfter(i+1):null;}:undefined}/>:<SanadPathView paths={preparation?[]:displayPaths} unconnected={preparation?nodes.map(node=>node.key):undefined} renderPerson={(key,positions)=>{
@@ -143,6 +150,7 @@ export default function PersonalSanadPeople({library,onPersonCreated,onApply,ini
    <p className="text-xs text-muted-foreground">{isVisible?'الفرع متصل ويظهر في معاينة السند أعلاه. يمكنك إضافة فرع آخر قبل الاعتماد.':'أكمل رواة الفرع وحدد نقطة الالتقاء لتظهر وصلاته في المعاينة.'}</p>
   </section>;
  })}
+ {!readOnly&&generatedPreview&&<details open className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-semibold">النص المولّد من الرسم</summary><p data-generated-sanad="draft" className="mt-2 whitespace-pre-wrap text-sm leading-loose">{generatedPreview}</p></details>}
  {!readOnly&&<>{onwardIds&&nodes.at(-1)?.personId&&<p role="status" className="text-xs text-muted-foreground">
   {onwardIds.has(nodes.at(-1)!.personId!)
    ?'له اتصال إسنادي محفوظ. يمكنك إنهاء السند هنا.'
