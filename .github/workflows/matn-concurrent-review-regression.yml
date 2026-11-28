@@ -1,0 +1,37 @@
+name: Matn concurrent review regression
+on:
+  pull_request:
+  push:
+    branches: ['audit/chat12-integration-c1ae83cba1a2']
+permissions:
+  contents: read
+jobs:
+  concurrent-review:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        postgres: [17, 18]
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 35439:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Prepare isolated test database and driver
+        run: |
+          set -euo pipefail
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "alter database postgres set asaneed.qa_disposable = 'matn-review'"
+          npm install --prefix "$RUNNER_TEMP/matn-test-driver" --ignore-scripts --no-audit --no-fund pg@8.16.3
+      - name: Verify two-session review serialization
+        run: NODE_PATH="$RUNNER_TEMP/matn-test-driver/node_modules" node tests/matn-concurrent-review.test.cjs
