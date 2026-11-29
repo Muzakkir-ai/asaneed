@@ -1,3 +1,4 @@
+import {renderSanadSequence} from './branchedSanad';
 import {contextualOnwardIds,type OnwardContext} from './verifiedOnwardSources';
 import {preparedSanadText,prepareSavedSanadPeople} from './preparedSanadPeople';
 import {preparedSanadGraph} from './preparedSanadGraph';
@@ -198,7 +199,7 @@ export function composeReferencedPersonalSanad(text:string,ids:string[],bridges:
    const index=route.findIndex(node=>node.id===meeting);
    if(index<0||index===route.length-1)continue;
    const tail=route.slice(index+1);
-   tails.set(JSON.stringify(tail.map(node=>node.id)),tail.map(node=>'عن '+node.name).join('، '));
+   tails.set(JSON.stringify(tail.map(node=>node.id)),bridge.source.kind==='personal'?tail.map(node=>'عن '+node.name).join('، '):renderSanadSequence(tail.map(node=>node.name)));
   }
   const personal=text.trim().replace(/[.،؛]+$/u,'');
   return [...tails.values()].map(tail=>personal+'، '+tail).join('\n\n(ح)\n\n');

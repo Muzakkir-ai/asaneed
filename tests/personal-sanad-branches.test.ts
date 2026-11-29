@@ -39,3 +39,5 @@ assert.throws(()=>composePersonalSanadBranches(main,[{originId:'a',joinId:'d',na
 const plain=composePersonalSanadBranches(main,[]);
 assert.equal(plain.text,'كما أخذته عن '+main.map(n=>n.name).join('، عن '));
 console.log('PASS: multiple explicit personal-sanad furu, stable reviewed text, valid graph reconstruction, and invalid branch protection');
+
+const decorated=main.map((n,i)=>({...n,name:i===1?'عن عن '+n.name+'،':n.name}));const decoratedBefore=JSON.stringify(decorated);const cleaned=composePersonalSanadBranches(decorated,branches);assert.equal(cleaned.text,assembled.text);assert.deepEqual(cleaned.ids,assembled.ids);assert.equal(JSON.stringify(decorated),decoratedBefore);
