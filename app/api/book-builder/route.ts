@@ -1,6 +1,5 @@
 import {loadBuilderLibrary as library} from '../../../lib/sanad-library';
-import {selectKubraRawiSuffix} from '../../../legacy/lib/sanadConsistency';
-import {resolveSanadContinuation} from '../../../legacy/lib/unifiedSanad';
+import {prepareRouteContinuation} from '../../../legacy/lib/sanadConsistency';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {NextResponse} from 'next/server';
 import {z} from 'zod';
@@ -26,27 +25,7 @@ export async function POST(request:Request){if(request.headers.get('origin')!==n
  else if(input.action==='editPerson'){const value=name.parse(input.name);const current=check(await client.from('builder_people').select('search_key').eq('id',uuid.parse(input.id)).single());if(!current)throw Error('Person unavailable');const discriminator=current.search_key.match(/ #[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u)?.[0]||'';result=check(await client.from('builder_people').update({name:value,search_key:builderNameKey(value)+discriminator}).eq('id',uuid.parse(input.id)).select().single());}
  else if(input.action==='book'){const value=z.object({id:uuid.optional(),title:name,author_id:uuid}).parse(input);check(await client.from('builder_people').select('id').eq('id',value.author_id).eq('archived',false).single());result=value.id?check(await client.from('builder_books').update({title:value.title,author_id:value.author_id}).eq('id',value.id).select().single()):check(await client.from('builder_books').insert({owner_id:scope.accountId,title:value.title,author_id:value.author_id}).select().single());}
  else if(input.action==='chain'){const ready=await client.from('builder_chains').select('continuation_ids').limit(0);if(ready.error)throw Error('يلزم تطبيق تحديث مكتبة الأسانيد قبل حفظ البناء الجديد');const value=chainSchema.parse(input.record);if(value.kind==='route'){const q=QURRA.find(q=>q.id===value.qari_id);if(!q||!q.rawis.includes(value.rawi as never))throw Error('اختر القراءة والرواية');const lib=await library(client,scope.authUserId);
- const prior=value.id?lib.chains.find(c=>c.id===value.id&&!c.archived):undefined;
- if(value.id&&(!prior||prior.revision!==value.revision))throw Error('This chain changed; reload before saving');
- const effectiveScope=value.reading_scope||prior?.reading_scope||'unspecified';
- value.reading_scope=effectiveScope;
- const legacy=prior?.reading_scope==='kubra'&&prior.confirmed&&!prior.continuation_ids?.length&&!!prior.continuation.trim();
- if(legacy&&prior){
-  if(effectiveScope!==prior.reading_scope||value.qari_id!==prior.qari_id||value.rawi!==prior.rawi||value.book_id!==prior.book_id||value.book_chain_id!==prior.book_chain_id||value.continuation!==prior.continuation||value.continuation_ids?.length||!!value.continuation_override!==!!prior.continuation_override||!value.confirmed)throw Error('Preserve confirmed legacy Kubra continuation');
- }else if(effectiveScope==='kubra'){
-  if(value.continuation_ids?.length){
-   if(!prior||prior.reading_scope!=='kubra'||!value.kubra_source_id||value.continuation_override)throw Error('Explicit Kubra source required');
-   const preview=selectKubraRawiSuffix(lib,{...prior,...value,branches:value.branches},value.kubra_source_id);
-   const resolved=resolveSanadContinuation(lib.continuationSections||[],value.qari_id,value.rawi,value.continuation_ids);
-   const rawi=resolved.sections.find(s=>s.continuation?.kind==='rawi') as (typeof resolved.sections[number]&{sourceSelection?:{id:string}})|undefined;
-   if(!preview||resolved.missing.length||rawi?.sourceSelection?.id!==preview.sourceId||rawi.body.replace(/^[\s،,؛.]+/u,'')!==preview.body)throw Error('Kubra source or exact suffix unavailable');
-   value.continuation=resolved.text;value.continuation_ids=resolved.sectionIds;
-  }else if(value.confirmed||value.continuation.trim()||value.continuation_override)throw Error('Explicit Kubra source required');
- }else if(!value.continuation_override){
-  const resolved=resolveSanadContinuation(lib.continuationSections||[],value.qari_id,value.rawi,value.continuation_ids||undefined);
-  value.continuation=resolved.text;value.continuation_ids=resolved.missing.length?null:resolved.sectionIds;
-  if(value.confirmed&&resolved.missing.length)throw Error(resolved.missing.join('، '));
- }else if(value.confirmed&&value.continuation.length<80)throw Error('راجع تتمة السند الخاصة بهذا الطريق');}result={id:check(await client.rpc('save_builder_chain',{record:value}))};}
+ Object.assign(value,prepareRouteContinuation(lib,value));}result={id:check(await client.rpc('save_builder_chain',{record:value}))};}
  else if(input.action==='archive'){const table=z.enum(['builder_people','builder_books','builder_chains']).parse(input.table);const id=uuid.parse(input.id);if(table==='builder_people'){const refs=check(await client.from('builder_nodes').select('chain_id').eq('person_id',id).limit(1));const authors=check(await client.from('builder_books').select('id').eq('author_id',id).limit(1));if(refs?.length||authors?.length)throw Error('هذا الراوي مستخدم في أسانيد محفوظة');}if(table==='builder_books'){const refs=check(await client.from('builder_chains').select('id').eq('book_id',id).eq('archived',false).limit(1));if(refs?.length)throw Error('أرشف طرق الكتاب وأسانيده أولاً');}if(table==='builder_chains'){const refs=check(await client.from('builder_chains').select('id').eq('book_chain_id',id).eq('archived',false).limit(1));if(refs?.length)throw Error('هذا الإسناد مستخدم في طرق محفوظة');}result=check(await client.from(table).update({archived:true}).eq('id',id).select('id').single());}
  else if(input.action==='use'){
   const id=uuid.parse(input.id),prefix=z.string().trim().min(25).max(10000).parse(input.prefix);if(input.confirmed!==true)throw Error('راجع السند الكامل وأكد حفظه');
