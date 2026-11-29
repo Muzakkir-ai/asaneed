@@ -26,6 +26,7 @@ begin
  select * into strict c from public.builder_chains where route_code='1021' and kind='route' and title like 'اختبار اصطناعي PR162%';
  select jsonb_agg(path order by branch) into branches from (select branch,jsonb_agg(jsonb_build_object('person_id',person_id,'route_source',route_source,'source_level',source_level) order by position) as path from public.builder_nodes where chain_id=c.id group by branch) a;
  r:=to_jsonb(c)||jsonb_build_object('branches',branches);
+ begin perform public.save_builder_chain(r||jsonb_build_object('reading_scope','sughra'));raise exception 'ASSERT: empty Kubra scope switch accepted';exception when others then if sqlerrm not like '%reading scope%' then raise;end if;end;
  if c.reading_scope<>'kubra' or c.continuation<>'' or c.confirmed then raise exception 'fixture not empty';end if;
  select id,payload->>'body' into strict source_id,source_body from public.workspace_records where kind='sanadSections' and payload->>'title'='CHAIN:asim:حفص';
  suffix:=substr(source_body,strpos(source_body,'صاحب الرواية')+length('صاحب الرواية'));
@@ -46,6 +47,7 @@ begin
  select * into strict saved from public.builder_chains where id=target;
  if saved.continuation is distinct from full_text or saved.confirmed or saved.revision<>c.revision+1 or saved.continuation_ids is distinct from array[rawi_id,qari_id,prophet_id] then raise exception 'ASSERT: correct explicit Kubra save failed';end if;
  if (select jsonb_agg(path order by branch) from (select branch,jsonb_agg(jsonb_build_object('person_id',person_id,'route_source',route_source,'source_level',source_level) order by position) as path from public.builder_nodes where chain_id=c.id group by branch) a) is distinct from branches then raise exception 'ASSERT: Kubra graph changed';end if;
+ begin perform public.save_builder_chain(to_jsonb(saved)||jsonb_build_object('branches',branches,'continuation','', 'continuation_ids',null));raise exception 'ASSERT: selected Kubra continuation cleared';exception when others then if sqlerrm not like '%Preserve the selected Kubra%' then raise;end if;end;
  foreach code in array array['1059','1068'] loop
   select * into strict c from public.builder_chains where route_code=code and title like 'اختبار اصطناعي PR162%';
   prior_text:=c.continuation;
@@ -53,6 +55,8 @@ begin
   r:=to_jsonb(c)||jsonb_build_object('branches',branches);
   begin perform public.save_builder_chain(r||jsonb_build_object('continuation','changed legacy'));raise exception 'ASSERT: legacy replaced';exception when others then if sqlerrm not like '%legacy Kubra%' then raise;end if;end;
   begin perform public.save_builder_chain(r||jsonb_build_object('continuation_ids',jsonb_build_array(rawi_id,qari_id,prophet_id)));raise exception 'ASSERT: legacy linked';exception when others then if sqlerrm not like '%legacy Kubra%' then raise;end if;end;
+  begin perform public.save_builder_chain(r||jsonb_build_object('branches',jsonb_build_array(jsonb_build_array(jsonb_build_object('person_id',wrong)))));raise exception 'ASSERT: legacy narrator changed';exception when others then if sqlerrm not like '%legacy Kubra narrator%' then raise;end if;end;
+  begin update public.builder_chains set continuation='changed direct prose' where id=c.id;raise exception 'ASSERT: direct legacy prose changed';exception when others then if sqlerrm not like '%legacy Kubra%' then raise;end if;end;
   target:=public.save_builder_chain(r);
   select * into strict saved from public.builder_chains where id=target;
   if saved.continuation<>prior_text or saved.continuation_ids is not null or not saved.confirmed or saved.continuation_override then raise exception 'ASSERT: legacy save altered state';end if;
@@ -67,5 +71,5 @@ begin
  begin perform public.save_builder_chain('{}'::jsonb);raise exception 'ASSERT: anonymous write allowed';exception when others then if sqlerrm not like '%Administrator required%' and sqlerrm not like '%permission denied%' then raise;end if;end;
 end $test$;
 reset role;
-select 'PASS: Kubra source selection, six rejection paths, two legacy saves, preserved graph and anonymous denial' as result;
+select 'PASS: Kubra scope and source, stale revision, preserved linked and legacy text/graphs, direct update and anonymous denial' as result;
 rollback;
