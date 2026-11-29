@@ -98,7 +98,7 @@ export function prepareRouteContinuation(lib:BuilderLibrary,input:RouteContinuat
   for(const section of resolved.sections as ProvenancedSection[]){
    const sel=section.sourceSelection,source=sel&&sections.find(s=>s.id===sel.id&&!s.continuation);
    if(!sel||!source||section.sourceBody!==source.body||!Number.isInteger(sel.start)||!Number.isInteger(sel.end)||sel.start<0||sel.end<=sel.start||sel.end>source.body.length||source.body.slice(sel.start,sel.end)!==section.body)throw Error('Continuation source changed or is not explicitly reviewed');
-   if(section.continuation?.kind==='rawi'&&(sel.id!==suffix.sourceId||sel.end!==suffix.end||section.body.replace(/^[،,.;؛\\s]+/u,'')!==suffix.body))throw Error('Select only the complete post-rawi suffix');
+   if(section.continuation?.kind==='rawi'&&(sel.id!==suffix.sourceId||sel.end!==suffix.end||section.body.replace(/^[\s،,؛.]+/u,'')!==suffix.body))throw Error('Select only the complete post-rawi suffix');
   }
   return {reading_scope:scope,continuation:resolved.text,continuation_ids:resolved.sectionIds,continuation_override:false};
  }
