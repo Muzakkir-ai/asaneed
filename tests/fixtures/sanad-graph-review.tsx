@@ -65,20 +65,20 @@ const longBypassPaths=[
 ];
 // Reproduces the reported al-Sa'igh layout: a narrator has two actual
 // teachers, one directly above and one skipping the intermediate rank.
-// The same final arrow must be shared by both genuine paths.
+// Each genuine cross-rank transmission keeps its own final arrow.
 const mixedRankFanInPaths=[
  ['jazari','left','saigh','end'],
  ['jazari','saigh','end'],
  ['jazari','right','other','end'],
 ];
 // Three separate row heights feeding a common target, with arbitrary
-// source-side splits elsewhere. All incoming transmissions still need
-// exactly one arrow at the target.
+// source-side splits elsewhere. Each incoming transmission keeps its arrow.
 const staggeredFanInPaths=[
  ['root','a','b','target'],
  ['root','a','target'],
  ['root','target'],
 ];
+const partialMixedPaths=[['root','a','target'],['root','b','target'],['root','target']];
 const syntheticName=(id:string)=>({
  imam:'الإمام القارئ',ubayy:'أُبيّ بن كعب',root:'الشيخ',meeting:'الملتقى',
  teacher1:'الشيخ الأول',teacher2:'الشيخ الثاني',teacher3:'الشيخ الثالث',
@@ -140,6 +140,7 @@ export default function Review(){
   <div data-testid="coordinated-incomplete"><CombinedSanadView paths={incompletePaths} spacious renderPerson={drawSynthetic}/></div>
   <div data-testid="coordinated-long-bypass"><CombinedSanadView paths={longBypassPaths} spacious renderPerson={drawSynthetic}/></div>
   <div data-testid="coordinated-mixed-rank"><CombinedSanadView paths={mixedRankFanInPaths} spacious renderPerson={drawSynthetic}/></div>
+  <div data-testid="coordinated-partial-mixed"><CombinedSanadView paths={partialMixedPaths} spacious renderPerson={drawSynthetic}/></div>
   <div data-testid="coordinated-staggered-fanin"><CombinedSanadView paths={staggeredFanInPaths} spacious renderPerson={drawSynthetic}/></div>
  </main>;
 }
