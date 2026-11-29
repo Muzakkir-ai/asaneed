@@ -65,7 +65,8 @@ export function qurraRouteOptions(witnesses:readonly QurraWitness[],library:Buil
    .map(node=>people.get(node.person_id))
    .filter(person=>person!==undefined)
    .map(person=>person.display_name.trim()||person.name)))];
-  const detail=[sources.join('، '),chain?.route_code?'رقم الطريق '+chain.route_code:''].filter(Boolean);
+  const scope=chain?.reading_scope==='sughra'?'الصغرى':chain?.reading_scope==='kubra'?'الكبرى':'';
+  const detail=[scope,sources.join('، '),chain?.route_code?'رقم الطريق '+chain.route_code:''].filter(Boolean);
   return {witness,label:[label,...detail].join(' · ')};
  });
  const detailedCounts=counts(detailed);
