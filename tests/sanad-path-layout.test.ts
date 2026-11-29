@@ -471,9 +471,14 @@ assert.deepEqual(imamCompanionIndexedGraph({id:'bad',title:'CHAIN:nafi:sahaba',b
  'Never display a graph when the source is absent');
 console.log('Rijal-index Imam-to-Companions graph, branching, source isolation and cycle safeguards passed');
 
+// A title-only record cannot corroborate indexed relationships. Keep
+// the original ten-reader layout coverage with a named synthetic witness.
+const historicalWitness:Record<string,string>={nafi:'أبي بن كعب',ibnkathir:'أبي بن كعب',abiamr:'عثمان بن عفان',ibnamir:'عثمان بن عفان',asim:'زر بن حبيش',hamza:'زر بن حبيش',kisai:'زر بن حبيش',abujafar:'أبي هريرة',yaqub:'أبي بن كعب',khalaf:'زر بن حبيش'};
 for(const imam of QURRA){
  const source={id:'synthetic:'+imam.id,title:'CHAIN:'+imam.id+':sahaba',
-  body:'Test-only section fixture for the source-scoped Rijal diagram'};
+  body:'عن '+historicalWitness[imam.id]+'.'};
+ assert.deepEqual(imamCompanionIndexedGraph({...source,body:'نص تجريبي لا يسمي أحدا.'},imam.id).paths,[],'Title alone must not draw indexed relationships');
+ assert.equal(historicalSection([{...source,body:'نص تجريبي لا يسمي أحدا.'}],imam.id,'','imam-sahaba')?.status,'source-text-review');
  const graph=imamCompanionIndexedGraph(source,imam.id);
  assert.ok(graph.paths.length>0,'Missing Rijal branch graph for imam '+imam.id);
  assert.ok(graph.paths.every(path=>path[0]==='imam:'+imam.id),'Cross-reader links in '+imam.id);
