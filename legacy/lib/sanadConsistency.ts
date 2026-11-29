@@ -65,6 +65,59 @@ export function selectKubraRawiSuffix(lib:BuilderLibrary,route:BuilderChain,sour
  if(!body.trim()||!body.includes('صاحب القراءة'))return null;
  return {routeId:route.id,sourceId:source.id,sourceTitle:source.title,start,end,body,status:'preview' as const};
 }
+
+/** A normal builder save must never infer a Kubra continuation from the
+ * reading slot. Original legacy text is retained, not promoted to a review. */
+export type RouteContinuationInput=Pick<BuilderChain,'book_id'|'book_chain_id'|'kind'|'qari_id'|'rawi'|'continuation'|'confirmed'|'branches'> & {
+ id?:string;revision?:number;reading_scope?:BuilderChain['reading_scope'];continuation_ids?:string[]|null;continuation_override?:boolean;kubra_source_id?:string;
+};
+type ProvenancedSection=NonNullable<BuilderLibrary['continuationSections']>[number] & {sourceSelection?:{id:string;start:number;end:number};sourceBody?:string};
+export function prepareRouteContinuation(lib:BuilderLibrary,input:RouteContinuationInput){
+ const prior=input.id?lib.chains.find(c=>c.id===input.id&&!c.archived&&c.kind==='route'):undefined;
+ if(input.id&&(!prior||prior.revision!==input.revision))throw Error('This chain changed; reload before saving');
+ const scope=input.reading_scope||prior?.reading_scope||'unspecified';
+ if(prior?.reading_scope&&prior.reading_scope!=='unspecified'&&scope!==prior.reading_scope)throw Error('Change reading scope in a separately reviewed correction');
+ const linked=!!prior?.continuation_ids?.length;
+ const legacy=!!prior?.continuation.trim()&&!linked&&prior?.reading_scope!=='sughra';
+ const identityChanged=!!prior&&(prior.book_id!==input.book_id||prior.book_chain_id!==input.book_chain_id||prior.qari_id!==input.qari_id||prior.rawi!==input.rawi);
+ if((legacy||linked)&&identityChanged)throw Error('Review the saved continuation before changing its route identity');
+ if(legacy){
+  if(input.kubra_source_id)throw Error('Legacy continuation requires a separate reviewed correction');
+  return {reading_scope:scope,continuation:prior!.continuation,continuation_ids:null,continuation_override:!!prior!.continuation_override,confirmed:prior!.confirmed};
+ }
+ const sections=(lib.continuationSections||[]) as ProvenancedSection[];
+ if(scope==='kubra'){
+  if(input.continuation_override)throw Error('Kubra continuation requires an explicit source-backed selection');
+  if(!input.continuation_ids?.length){
+   if(input.confirmed||linked||input.kubra_source_id)throw Error('Select the explicit Kubra continuation source and all three approved sections');
+   return {reading_scope:scope,continuation:'',continuation_ids:null,continuation_override:false};
+  }
+  if(!input.kubra_source_id)throw Error('Select the explicit Kubra continuation source');
+  const proposed={...prior,...input,archived:false,reading_scope:scope} as BuilderChain;
+  const suffix=selectKubraRawiSuffix(lib,proposed,input.kubra_source_id);
+  if(!suffix)throw Error('Kubra source or rawi endpoint does not match');
+  const resolved=resolveSanadContinuation(sections,input.qari_id,input.rawi,input.continuation_ids);
+  if(resolved.missing.length)throw Error(resolved.missing.join('، '));
+  for(const section of resolved.sections as ProvenancedSection[]){
+   const sel=section.sourceSelection,source=sel&&sections.find(s=>s.id===sel.id&&!s.continuation);
+   if(!sel||!source||section.sourceBody!==source.body||!Number.isInteger(sel.start)||!Number.isInteger(sel.end)||sel.start<0||sel.end<=sel.start||sel.end>source.body.length||source.body.slice(sel.start,sel.end)!==section.body)throw Error('Continuation source changed or is not explicitly reviewed');
+   if(section.continuation?.kind==='rawi'&&(sel.id!==suffix.sourceId||sel.end!==suffix.end||section.body.replace(/^[،,.;؛\\s]+/u,'')!==suffix.body))throw Error('Select only the complete post-rawi suffix');
+  }
+  return {reading_scope:scope,continuation:resolved.text,continuation_ids:resolved.sectionIds,continuation_override:false};
+ }
+ if(scope==='unspecified'&&!input.continuation_override){
+  if(input.confirmed||input.continuation_ids?.length||linked)throw Error('Select the reading scope before linking a continuation');
+  return {reading_scope:scope,continuation:'',continuation_ids:null,continuation_override:false};
+ }
+ if(input.continuation_override){
+  if(input.confirmed&&input.continuation.length<80)throw Error('راجع تتمة السند الخاصة بهذا الطريق');
+  return {reading_scope:scope};
+ }
+ const resolved=resolveSanadContinuation(sections,input.qari_id,input.rawi,input.continuation_ids||undefined);
+ if(input.confirmed&&resolved.missing.length)throw Error(resolved.missing.join('، '));
+ return {reading_scope:scope,continuation:resolved.text,continuation_ids:resolved.missing.length?null:resolved.sectionIds,continuation_override:false};
+}
+
 function result(id:string,kind:ConsistencyEntry['kind'],label:string,issues:ConsistencyIssue[],pathsChecked=0,pathsMatched=0):ConsistencyEntry{
  return {id,kind,label,issues,status:issues.some(i=>i.severity==='error')?'error':issues.some(i=>i.severity==='review')?'review':'consistent',pathsChecked,pathsMatched};
 }
