@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {composeStructuredSanad,planHoldingReference,composeSanadSegments,resolveSanadContinuation,compareStructuredRoute,type ContinuationSection} from '../legacy/lib/unifiedSanad';
+import {completeSharedRouteTails,composeStructuredSanad,planHoldingReference,composeSanadSegments,resolveSanadContinuation,compareStructuredRoute,type ContinuationSection} from '../legacy/lib/unifiedSanad';
 import {sliceSectionFormatting,parseFormatting} from '../legacy/lib/sanadFormatting';
 import {assembleIjazah} from '../legacy/lib/assembleIjazah';
 import type {BuilderChain} from '../legacy/lib/bookBuilder';
@@ -46,3 +46,29 @@ const twoParents={...parent,branches:[parent.branches[0],[{person_id:'2',route_s
 const twoRoutes={...route,branches:[route.branches[0],[{person_id:'1',route_source:false}]]};
 const matrix=compareStructuredRoute(book,twoParents,twoRoutes,people,[{id:'source',title:'branch source',body:'عن أَحْمَدُ عن المؤلف عن الثالث عن الثالث عن أَحْمَدُ'}]);assert.equal(matrix.paths.length,4,'all book and route branch combinations retained');
 const emptyBook={...parent,branches:[[]]};assert.equal(compareStructuredRoute(book,emptyBook,twoRoutes,people,[{id:'source',title:'source',body:'عن المؤلف عن الثالث عن الثالث عن أَحْمَدُ'}]).paths.length,2,'an intentional empty book branch still composes both route variants');
+
+ // Shared-tail regression: stored second branch stops at the same stable ID.
+const sharedPeople=['author','baghdadi','hanafi','saigh','naqqash','ishaq','idriss','other','qari','a','b'].map(id=>({id,name:id,display_name:'',archived:false}));
+const sharedBook={...book,author_id:'author'};
+const sharedParent={...parent,branches:[[]]};
+const node=(person_id:string)=>({person_id,route_source:false});
+const paths1074=[['baghdadi','saigh','naqqash','ishaq'],['hanafi','saigh','naqqash']];
+const sharedRoute={...route,qari_id:'khalaf',rawi:'إسحاق',branches:paths1074.map(p=>p.map(node)),continuation:'عن qari، وقرأ أيضًا على الصحابي الثاني'};
+const sharedBefore=JSON.stringify(sharedRoute);
+const generated=composeStructuredSanad(sharedBook,sharedParent,sharedRoute,sharedPeople).text;
+assert.deepEqual(completeSharedRouteTails(paths1074),[paths1074[0],[...paths1074[1],'ishaq']]);
+assert.match(generated,/عن naqqash، عن ishaq، عن qari/u);
+assert.doesNotMatch(generated,/عن naqqash، عن qari/u);
+assert.equal((generated.match(/ishaq/gu)||[]).length,1);
+assert.ok(generated.includes('وقرأ أيضًا على الصحابي الثاني'));
+assert.equal(JSON.stringify(sharedRoute),sharedBefore);
+assert.deepEqual(completeSharedRouteTails([['baghdadi','a','idriss'],['baghdadi','b','idriss']]),[['baghdadi','a','idriss'],['baghdadi','b','idriss']]);
+const parallel={...sharedRoute,rawi:'إدريس',branches:[['baghdadi','a','idriss'],['baghdadi','b','idriss']].map(p=>p.map(node))};
+const tahweel=composeStructuredSanad(sharedBook,sharedParent,parallel,sharedPeople).text;
+assert.ok(tahweel.includes('a')&&tahweel.includes('b')&&tahweel.includes('idriss'));
+assert.equal(completeSharedRouteTails([['baghdadi','naqqash','ishaq'],['hanafi','other']]),null);
+assert.equal(completeSharedRouteTails([['baghdadi','naqqash','a','ishaq'],['baghdadi','naqqash','b','ishaq'],['hanafi','naqqash']]),null);
+const disconnected={...sharedRoute,branches:[paths1074[0].map(node),['hanafi','other'].map(node)]};
+assert.throws(()=>composeStructuredSanad(sharedBook,sharedParent,disconnected,sharedPeople));
+assert.equal(compareStructuredRoute(sharedBook,sharedParent,disconnected,sharedPeople,[]).status,'review');
+console.log('PASS shared-tail rendering, stored ID preservation, grouped continuation and disconnected/ambiguous branch guards');

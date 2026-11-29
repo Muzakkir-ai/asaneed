@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 (async()=>{const route=path.resolve('app/sanad-review'),out=path.resolve(process.env.EDITOR_ARTIFACT_DIR||'.vercel/sanad-browser');if(fs.existsSync(route))throw Error('Fixture route already exists');
  const generated=['AGENTS.md','next-env.d.ts','app/studio/studio.css'].map(file=>({file,content:fs.readFileSync(file)}));fs.mkdirSync(route);fs.copyFileSync('tests/fixtures/sanad-library-review.tsx',path.join(route,'page.tsx'));fs.mkdirSync(out,{recursive:true});let server,browser;
  try{execFileSync(process.execPath,['scripts/build-studio.cjs']);server=spawn(process.execPath,[require.resolve('next/dist/bin/next'),'dev','--hostname','127.0.0.1','--port','3106'],{stdio:'pipe',windowsHide:true,detached:process.platform!=='win32'});let log='';server.stdout.on('data',b=>log+=b);server.stderr.on('data',b=>log+=b);let ready=false;for(let n=0;n<120;n++){try{if((await fetch('http://127.0.0.1:3106/sanad-review',{signal:AbortSignal.timeout(3000)})).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,250));}if(!ready)throw Error(log);
- browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[],writes=[];page.on('pageerror',e=>errors.push(e.message));
+ browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[],writes=[];page.on('pageerror',e=>errors.push(e.message));
  const section=(kind,i)=>({id:`00000000-0000-4000-8000-00000000000${i}`,title:kind+' معتمد',body:'عن أَحْمَدُ صاحب الرواية، عن الإمام صاحب القراءة، عن الصحابي، عن النبي ﷺ.',continuation:{version:1,kind,qariId:'nafi',rawi:'قالون',variant:'',status:'approved'}});
  let admin=true;let auditRequests=0;const consistency={routes:[{id:'route-a',kind:'route',label:'طريق تجريبي',status:'review',pathsChecked:1,pathsMatched:0,issues:[{code:'name-not-found',severity:'review',message:'لم يُعثر على الاسم',personName:'راوٍ تجريبي'}]}],linked:[{id:'saved-a',kind:'holding',label:'قالون',status:'consistent',pathsChecked:1,pathsMatched:1,issues:[{code:'snapshot-revision',severity:'info',message:'نسخة محفوظة'}]}],unlinked:2};const source={id:'00000000-0000-4000-8000-000000000009',title:'CHAIN:nafi:قالون',body:'نص سابق، عن أَحْمَدُ صاحب الرواية، عن الإمام صاحب القراءة، نهاية محفوظة.'};const sections=[section('rawi',1),section('qari',2),section('prophet',3),source];
  const lib={canManage:true,people:[{id:'author',name:'صاحب الكتاب',display_name:'',archived:false}],books:[{id:'book',title:'كتاب تجريبي',author_id:'author',archived:false}],chains:[{id:'parent',book_id:'book',kind:'book',title:'سند الكتاب',archived:false,branches:[[]],continuation:''}],suggestions:[],continuations:{'nafi|قالون':sections.slice(0,3).map(s=>s.body).join(' ')},continuationSections:sections,prefixContinuations:[]};
@@ -14,9 +14,17 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  const audit=page.getByRole('region',{name:'فحص اتساق الأسانيد'});await audit.waitFor();
  await audit.getByText('طريق تجريبي · يحتاج مراجعة',{exact:true}).click();
  assert.ok(await audit.getByText('راوٍ تجريبي',{exact:true}).isVisible());
+ assert.ok(await audit.locator('[data-consistency-category="names"]').isVisible());
+ await audit.getByLabel('نوع الملاحظة').selectOption('snapshots');
+ assert.ok(await audit.getByText('لا نتائج لهذا الاختيار.',{exact:true}).isVisible());
+ await audit.getByLabel('نوع الملاحظة').selectOption('names');
+ await audit.getByText('طريق تجريبي · يحتاج مراجعة',{exact:true}).click();
+ assert.ok(await audit.locator('[data-consistency-code="name-not-found"]').isVisible());
+ for(const width of [1280,390,320]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'audit fits '+width);await page.screenshot({path:path.join(out,'audit-'+width+'.png'),fullPage:true});}
+ 
  await audit.getByRole('button',{name:/النصوص المرتبطة/}).click();
  await audit.getByText('قالون · لا تعارض مكتشف',{exact:true}).click();
- assert.ok(await audit.locator('[data-consistency-code="snapshot-revision"]').isVisible());
+ assert.ok(await audit.locator('[data-consistency-code="snapshot-revision"]').isVisible());assert.ok(await audit.locator('[data-consistency-category="snapshots"]').isVisible());assert.equal(await audit.getByLabel('نوع الملاحظة').inputValue(),'all');
  const previous=auditRequests;await Promise.all([page.waitForResponse(r=>r.request().method()==='GET'&&r.url().includes('/api/sanad-library?compare=1')),audit.getByRole('button',{name:'إعادة الفحص'}).click()]);
  assert.equal(auditRequests,previous+1);assert.equal(writes.length,0,'automatic report is read-only');
  await comparison.click();

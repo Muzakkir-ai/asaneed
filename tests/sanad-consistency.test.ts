@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {orderedNameEvidence,nameWitnesses,auditSanadConsistency,validateRoute,validateLinkedRecord} from '../legacy/lib/sanadConsistency';
+import {orderedNameEvidence,nameWitnesses,auditSanadConsistency,validateRoute,validateLinkedRecord,selectKubraRawiSuffix,groupConsistencyIssues} from '../legacy/lib/sanadConsistency';
 import type {BuilderLibrary,BuilderChain,BuilderPerson} from '../legacy/lib/bookBuilder';
 import type {ContinuationSection} from '../legacy/lib/unifiedSanad';
 const p=(id:string,name:string,aliases:string[]=[]):BuilderPerson=>({id,name,display_name:'',archived:false,aliases:aliases.map(name=>({name,key:name}))});
@@ -70,3 +70,34 @@ const collision=[...durrahPeople,p('another','وأبي عبد الله محمد 
 assert.ok(orderedNameEvidence(['second'],durrahSource.body,nameWitnesses(collision)).issues.length,'attached conjunction cannot override a distinct registered spelling');
 assert.equal(JSON.stringify(durrahLib),savedDurrah,'source and saved graph untouched');
 console.log('PASS Durrah source scope, attached waw, tahweel shared tails, disconnected branch detection and original preservation');
+
+const kubra={...route,reading_scope:'kubra' as const,continuation_ids:null,continuation:''};
+const kubraLib={...otherBook,chains:[parent,kubra]};
+const kubraPreview=selectKubraRawiSuffix(kubraLib,kubra,'source');
+assert.equal(kubraPreview?.body,'عن أبي عبد الرحمن نافع المدني صاحب القراءة');
+assert.equal(kubraPreview?.status,'preview');
+assert.equal(selectKubraRawiSuffix(kubraLib,kubra,'rawi-ref'),null);
+assert.equal(selectKubraRawiSuffix(lib,route,'source'),null);
+assert.equal(selectKubraRawiSuffix(kubraLib,{...kubra,branches:[[node('teacher')]]},'source'),null);
+assert.equal(selectKubraRawiSuffix({...kubraLib,continuationSections:[...sections,{...sections[0],id:'duplicate'}]},kubra,'source'),null);
+assert.equal(JSON.stringify({lib,record}),before);
+console.log('PASS explicit Kubra suffix preview without Shatibiyya prefix or approval');
+
+const grouped=(entry:ReturnType<typeof validateRoute>)=>groupConsistencyIssues(entry).map(g=>g.category);
+assert.deepEqual(orderedNameEvidence(['teacher'],body,witness).aliasesUsed,[{personId:'teacher',personName:people[1].name}]);
+assert.ok(grouped(validateRoute(lib,route)).includes('aliases'));
+assert.ok(!grouped(validateRoute(lib,route)).includes('names'));
+assert.ok(grouped(validateRoute(lib,{...route,book_chain_id:'missing'})).includes('integrity'));
+assert.ok(grouped(durrahAudit).includes('branches'));
+assert.ok(grouped(durrahAudit).includes('boundaries'));
+const tahweelSource={...durrahSource,body:durrahSource.body.replace('، وأبي',' (ح)، وأبي')};
+assert.ok(validateRoute({...durrahLib,continuationSections:[tahweelSource]},durrahRoute).issues.some(i=>i.code==='tahweel-preserved'&&i.severity==='info'));
+const changedSnapshot=validateLinkedRecord({...lib,chains:[parent,{...route,revision:2}]},{...record,payload:{...record.payload,personalChain:body.replace('عن أَبُو محمد علي، ','')}})!;
+assert.equal(changedSnapshot.status,'review');
+assert.ok(grouped(changedSnapshot).includes('snapshots'));
+assert.ok(grouped(changedSnapshot).includes('names'));
+assert.ok(grouped(validateRoute(kubraLib,kubra)).includes('kubra'));
+assert.equal(validateRoute(kubraLib,kubra).pathsChecked,0);
+assert.ok(!validateRoute(kubraLib,kubra).issues.some(i=>i.code==='source-selection'));
+assert.equal(JSON.stringify({lib,record}),before);
+console.log('PASS classified audit categories, preserved aliases, historical divergence, shared-tail/Tahweel, author boundary, and Kubra scope');

@@ -24,6 +24,7 @@ export function nameWitnesses(people:readonly BuilderPerson[]){
 export function orderedNameEvidence(ids:readonly string[],body:string,witnesses:ReturnType<typeof nameWitnesses>){
  const source=' '+normalized(body)+' ';let cursor=0;
  const issues:ConsistencyIssue[]=[];
+ const aliasesUsed:{personId:string;personName?:string}[]=[];
  for(const id of ids){
   const keys=witnesses.names.get(id)||[];
   const safe=keys.filter(k=>witnesses.owners.get(k)?.size===1);
@@ -31,12 +32,12 @@ export function orderedNameEvidence(ids:readonly string[],body:string,witnesses:
   // waw only for the explicit kunya forms, and never override another identity.
   const variants=(k:string)=>[k,...(/^اب[ويا] /u.test(k)&&!witnesses.owners.get('و'+k)?.size?['و'+k]:[])];
   const positions=safe.flatMap(variants).flatMap(k=>{const i=source.indexOf(' '+k+' ',Math.max(0,cursor-1));return i<0||i+1<cursor?[]:[i+1+k.length];});
-  if(positions.length){cursor=Math.min(...positions);continue;}
+  if(positions.length){const end=Math.min(...positions);const canonical=normalized(witnesses.peopleById.get(id)||'');const canonicalAtEnd=safe.includes(canonical)&&variants(canonical).some(k=>source.slice(end-k.length,end)===k&&source[end-k.length-1]===' ');if(!canonicalAtEnd)aliasesUsed.push({personId:id,personName:witnesses.peopleById.get(id)});cursor=end;continue;}
   const has=(k:string)=>variants(k).some(v=>source.includes(' '+v+' '));
   const code=safe.some(has)?'name-out-of-order':keys.some(has)?'ambiguous-name':'name-not-found';
   issues.push({code,severity:'review',personId:id,personName:witnesses.peopleById.get(id),message:code==='name-out-of-order'?'الاسم موجود خارج الموضع المتوقع أو تكرر بلا شاهد مستقل':code==='ambiguous-name'?'اسم مشترك بين هويات؛ يلزم تعيين الراوي':'لم يُعثر على الاسم أو بديل فريد في النص المحدد'});
  }
- return {matched:ids.length-issues.length,issues};
+ return {matched:ids.length-issues.length,issues,aliasesUsed};
 }
 export function routeSourceSections(lib:BuilderLibrary,route:BuilderChain){
  const sections=lib.continuationSections||[];
@@ -46,6 +47,23 @@ export function routeSourceSections(lib:BuilderLibrary,route:BuilderChain){
  const own=standard?sections.filter(s=>sanadKey(s.title)===sanadKey('CHAIN:'+route.qari_id+':'+route.rawi)&&s.body.trim()):[];
  const shared=standard&&book?.title.includes('الشاطبية')?sections.filter(s=>s.title==='من الإمام ابن الجزري إلى الإمام الداني — القراء السبعة'&&s.body.trim()):[];
  return {own,shared};
+}
+/** Explicit read-only choice of the shared post-rawi text for Kubra.
+ * It is not evidence for the book prefix, never an approved continuation. */
+export function selectKubraRawiSuffix(lib:BuilderLibrary,route:BuilderChain,sourceId:string){
+ if(route.archived||route.kind!=='route'||route.reading_scope!=='kubra')return null;
+ const sections=lib.continuationSections||[];
+ const link=readingIdentityLink(sections,lib.people,route.qari_id,route.rawi);
+ if(!link||link.sourceSectionId!==sourceId||!route.branches.length||route.branches.some(b=>b.at(-1)?.person_id!==link.rawiPersonId))return null;
+ const source=sections.find(s=>s.id===sourceId);
+ if(!source)return null;
+ const marker='صاحب الرواية',at=source.body.indexOf(marker);
+ if(at<0||source.body.indexOf(marker,at+marker.length)>=0)return null;
+ const after=source.body.slice(at+marker.length),boundary=after.match(/^[\s،,؛.]+(?=عن\s)/u);
+ if(!boundary)return null;
+ const start=at+marker.length+boundary[0].length,end=source.body.length,body=source.body.slice(start,end);
+ if(!body.trim()||!body.includes('صاحب القراءة'))return null;
+ return {routeId:route.id,sourceId:source.id,sourceTitle:source.title,start,end,body,status:'preview' as const};
 }
 function result(id:string,kind:ConsistencyEntry['kind'],label:string,issues:ConsistencyIssue[],pathsChecked=0,pathsMatched=0):ConsistencyEntry{
  return {id,kind,label,issues,status:issues.some(i=>i.severity==='error')?'error':issues.some(i=>i.severity==='review')?'review':'consistent',pathsChecked,pathsMatched};
@@ -84,7 +102,10 @@ export function validateRoute(lib:BuilderLibrary,route:BuilderChain,witnesses=na
  }else if(!route.continuation.trim())add('missing-continuation','review','تتمة السند غير مكتملة');
  else add('legacy-continuation','review','تتمة نصية محفوظة بلا مراجع منظمة؛ لا تستبدل النص');
  const {own,shared}=routeSourceSections(lib,route);
- if(own.length!==1)add('source-selection','review',own.length?'أكثر من مصدر للرواية؛ يلزم تعيين المصدر':'لا يوجد مصدر معيّن لهذا الكتاب والطريق');
+ if(route.reading_scope==='kubra'){
+  add('kubra-source-restricted','info','لا يُستعمل مصدر الشاطبية أو الدرة لإثبات صدر طريق الكبرى؛ اختيار ما بعد الراوي معاينة مستقلة فقط');
+  add('kubra-independent-source-needed','review','يلزم تعيين مصدر مستقل لهذا الكتاب والطريق قبل مقارنة صدر السند');
+ }else if(own.length!==1)add('source-selection','review',own.length?'أكثر من مصدر للرواية؛ يلزم تعيين المصدر':'لا يوجد مصدر معيّن لهذا الكتاب والطريق');
  const reading=readingIdentityLink(sections,lib.people,route.qari_id,route.rawi);
  if(!reading)add('reading-identity','review','لم تتعين هوية القارئ والراوي من عبارتي المصدر');
  // التحويل: a branch may end at an explicit shared narrator ID and
@@ -119,7 +140,8 @@ export function validateRoute(lib:BuilderLibrary,route:BuilderChain,witnesses=na
   // the unverified author-to-first-teacher boundary. Never add an edge.
   const implicitDurrahAuthor=book&&sanadKey(book.title)==='الدرة'&&parent?.branches.length===1&&parent.branches[0].length===0;
   if(implicitDurrahAuthor)add('author-boundary-unverified','review','نص الدرة يبدأ بعد مؤلف الكتاب؛ اتصال المؤلف بأول راوٍ يحتاج مراجعة مستقلة');
-  paths.forEach((ids,branch)=>{const scoped=implicitDurrahAuthor&&ids[0]===book?.author_id?ids.slice(1):ids;const e=orderedNameEvidence(scoped,body,witnesses);if(!e.issues.length)matched++;issues.push(...e.issues.map(i=>({...i,branch:branch+1})));});
+  paths.forEach((ids,branch)=>{const scoped=implicitDurrahAuthor&&ids[0]===book?.author_id?ids.slice(1):ids;const e=orderedNameEvidence(scoped,body,witnesses);if(!e.issues.length)matched++;issues.push(...e.issues.map(i=>({...i,branch:branch+1})));issues.push(...aliasNotes(e.aliasesUsed,branch+1));});
+  if(paths.length>1&&checked===matched&&/\(\s*ح\s*\)/u.test(own[0].body))add('tahweel-preserved','info','علامة التحويل موجودة في المصدر وأسماء الفروع مطابقة بالترتيب؛ لا يعني ذلك اعتماد الاتصال');
  }else if(shared.length>1)add('shared-source-ambiguous','review','تعددت مصادر المقطع المشترك');
  return result(route.id,'route',route.title,issues,checked,matched);
 }
@@ -143,7 +165,9 @@ export function validateLinkedRecord(lib:BuilderLibrary,record:LinkedSanadRecord
  for(const [branch,ids] of paths.entries()){
   const e=orderedNameEvidence(ids,body,witnesses);if(!e.issues.length)matched++;
   issues.push(...e.issues.map(i=>({...i,branch:branch+1})));
+  issues.push(...aliasNotes(e.aliasesUsed,branch+1));
  }
+ if(body.trim()&&paths.length&&matched<paths.length&&(typeof revision!=='number'||revision!==route.revision))add('snapshot-text-difference','review','النص المحفوظ يختلف عن الطريق الحالي؛ تُراجع النسخة ولا يُعاد توليدها آليًا');
  // A legacy snapshot can contain only one variant, or additional personal
  // narrators; neither an old revision nor extra text is corruption.
  return result(record.id,kind,label,issues,paths.length,matched);
@@ -153,4 +177,27 @@ export function auditSanadConsistency(lib:BuilderLibrary,records:readonly Linked
  const routes=lib.chains.filter(c=>c.kind==='route'&&!c.archived).map(c=>validateRoute(lib,c,witnesses));
  const linked=records.flatMap(r=>{const entry=validateLinkedRecord(lib,r,witnesses);return entry?[entry]:[];});
  return {routes,linked,unlinked:records.length-linked.length};
+}
+
+function aliasNotes(aliases:{personId:string;personName?:string}[],branch:number):ConsistencyIssue[]{
+ return aliases.map(a=>({...a,branch,code:'preserved-alias',severity:'info',message:'طابق الاسم بديلًا مسجلًا فريدًا للهوية نفسها؛ يبقى لفظ المصدر محفوظًا'}));
+}
+export type ConsistencyCategory='integrity'|'names'|'snapshots'|'branches'|'aliases'|'boundaries'|'kubra'|'completion'|'other';
+export const CONSISTENCY_CATEGORIES:readonly ConsistencyCategory[]=['integrity','names','snapshots','branches','aliases','boundaries','kubra','completion','other'];
+export function consistencyCategory(issue:ConsistencyIssue,entry:ConsistencyEntry):ConsistencyCategory{
+ if(issue.severity==='error')return 'integrity';
+ if(['snapshot-revision','unknown-snapshot-revision','snapshot-text-difference'].includes(issue.code))return 'snapshots';
+ if(['name-not-found','name-out-of-order','ambiguous-name'].includes(issue.code))return 'names';
+ if(['shared-tail','tahweel-preserved','rawi-endpoint-missing','missing-branches'].includes(issue.code))return 'branches';
+ if(issue.code==='preserved-alias')return 'aliases';
+ if(issue.code==='author-boundary-unverified')return 'boundaries';
+ if(issue.code.startsWith('kubra-'))return 'kubra';
+ if(['parent-unreviewed','route-unreviewed','missing-continuation','legacy-continuation'].includes(issue.code))return 'completion';
+ return 'other';
+}
+export function groupConsistencyIssues(entry:ConsistencyEntry){
+ return CONSISTENCY_CATEGORIES.flatMap(category=>{
+  const issues=entry.issues.filter(issue=>consistencyCategory(issue,entry)===category);
+  return issues.length?[{category,issues}]:[];
+ });
 }

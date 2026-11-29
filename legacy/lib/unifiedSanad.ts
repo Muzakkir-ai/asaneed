@@ -28,12 +28,41 @@ export function composeSanadSegments(parts:string[]){
  return cleanSanadPunctuation(parts.map(cleanSanadPartStart).filter(Boolean).map((part,i,all)=>i===all.length-1?part.trim():cleanEnd(part)+(i===all.length-2?'.':'،')).join(' '));
 }
 
+/** Expand only an existing, unique ID suffix in a transient rendering path.
+ * The saved branches remain untouched. Distinct or ambiguous endpoints fail closed. */
+export function completeSharedRouteTails(paths:readonly string[][]):string[][]|null{
+ const copies=paths.map(p=>[...p]);
+ if(!copies.length||copies.some(p=>!p.length))return null;
+ const endpoints=[...new Set(copies.map(p=>p.at(-1)!))];
+ if(endpoints.length===1)return copies;
+ const terminals=endpoints.filter(id=>!copies.some(p=>p.includes(id)&&p.at(-1)!==id));
+ if(terminals.length!==1)return null;
+ const terminal=terminals[0],result:string[][]=[];
+ for(const path of copies){
+  const end=path.at(-1)!;
+  if(end===terminal){result.push(path);continue;}
+  const tails=copies.flatMap(other=>{
+   const at=other.indexOf(end);
+   if(at<0||at!==other.lastIndexOf(end)||other.at(-1)!==terminal)return [];
+   const tail=other.slice(at+1);
+   return tail.length&&new Set([...path,...tail]).size===path.length+tail.length?[tail]:[];
+  });
+  const unique=[...new Map(tails.map(t=>[JSON.stringify(t),t])).values()];
+  if(unique.length!==1)return null;
+  result.push([...path,...unique[0]]);
+ }
+ return result;
+}
+
 /** Author identity joins are explicit IDs, never a global repeated-name replacement. */
 export function composeStructuredSanad(book:BuilderBook,parent:BuilderChain,route:BuilderChain,people:BuilderPerson[],prefix=''){
  const person=(id:string)=>{const p=people.find(p=>p.id===id);if(!p?.name.trim())throw Error('أكمل اسم الراوي');return p.name;};
  const author=person(book.author_id),paths:string[][]=[];
- for(const a of parent.branches)for(const b of route.branches){
-  const left=a.map(n=>n.person_id),right=b.map(n=>n.person_id);
+ const saved=route.branches.map(b=>b.map(n=>n.person_id));
+ const expanded=route.qari_id&&route.rawi&&route.continuation.trim()&&saved.length>1?completeSharedRouteTails(saved):saved;
+ if(!expanded)throw Error('نهاية الفرع غير متصلة بالراوي أو لها أكثر من تتمة مشتركة؛ راجع التحويل');
+ for(const a of parent.branches)for(const b of expanded){
+  const left=a.map(n=>n.person_id),right=[...b];
   if(left[left.length-1]===book.author_id)left.pop();
   if(right[0]===book.author_id)right.shift();
   const ids=[...left,book.author_id,...right];
@@ -58,10 +87,12 @@ export function compareStructuredRoute(book:BuilderBook,parent:BuilderChain,rout
   return {names:ns,matched,missing};
  }));
  const incomplete=!sources.length||!parent.branches.length||!route.branches.length||!route.continuation.trim();
- const status=incomplete?'incomplete':paths.every(p=>!p.missing.length)?'match':'review';
+ let status:ChainComparison['status']=incomplete?'incomplete':paths.every(p=>!p.missing.length)?'match':'review';
+ let structuredText='',renderIssue='';
+ try{structuredText=composeStructuredSanad(book,parent,route,people).text;}catch(e){status='review';renderIssue=e instanceof Error?e.message:'تعذر تركيب الطريق';}
  const sourceText=sources.map(s=>s.body).join('\n\n'),pathNames=new Set(paths.flatMap(p=>p.names).map(sanadKey));
  const additional=[...new Set(people.filter(p=>!pathNames.has(sanadKey(p.name))&&sanadKey(sourceText).includes(sanadKey(p.name))).map(p=>p.name))];
- return {routeId:route.id,sourceIds:sources.map(s=>s.id),status,paths,additional,sourceText,structuredText:composeStructuredSanad(book,parent,route,people).text,notes:['المطابقة بين السجلات ليست توثيقًا تاريخيًا.','الأسماء الإضافية من الهويات المحفوظة فقط؛ راجع بقية نص المصدر والفروع يدويًا.',...(!route.confirmed?['الطريق غير معتمد.']:[])]};
+ return {routeId:route.id,sourceIds:sources.map(s=>s.id),status,paths,additional,sourceText,structuredText,notes:[...(renderIssue?[renderIssue]:[]),'المطابقة بين السجلات ليست توثيقًا تاريخيًا.','الأسماء الإضافية من الهويات المحفوظة فقط؛ راجع بقية نص المصدر والفروع يدويًا.',...(!route.confirmed?['الطريق غير معتمد.']:[])]};
 }
 
 /** Preparation only. Exact equality and an explicit personal boundary are required.
