@@ -39,6 +39,11 @@ export function imamCompanionIndexedGraph(
  const byId=new Map(directory.people.map(p=>[p.id,p]));
  const imam='imam:'+qariId;
  if(!byId.has(imam))return {paths:[],names:{}};
+ // A matching section title alone cannot corroborate the pre-indexed graph.
+ // If no indexed non-root narrator is named in the preserved prose, show
+ // text only. Partial matches remain explicitly unapproved review previews.
+ const original=' '+sourceKey(section.body)+' ';
+ if(!directory.people.some(person=>person.id!==imam&&sourceKey(person.name).length>=7&&original.includes(' '+sourceKey(person.name)+' ')))return {paths:[],names:{}};
  const names=Object.fromEntries(directory.people.map(p=>[p.id,p.name]));
  const paths:string[][]=[],unique=new Set<string>();
  let unsafe=false;
