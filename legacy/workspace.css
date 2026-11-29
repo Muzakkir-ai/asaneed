@@ -54,8 +54,8 @@
  .zite-app .workspace-sidebar{display:none}
  .zite-app .mobile-nav-button{display:inline-flex;position:absolute;inset-inline-start:12px;top:15px;z-index:35;background:transparent;color:#fff;border-color:#ffffff80}
  .zite-app .studio-header-brand{padding-inline-start:44px}
- .zite-app .workspace-drawer{inset:0 0 0 auto;translate:none;transform:none;width:min(88vw,310px);height:100dvh;max-height:100dvh;max-width:none;border-radius:0;padding:12px;display:block;animation:none;overscroll-behavior:contain;padding-bottom:max(12px,env(safe-area-inset-bottom))}
- .zite-app .workspace-drawer[dir=ltr]{left:0;right:auto}
+ .zite-app [role=dialog].workspace-drawer{inset:0 0 0 auto;translate:none;transform:none;width:min(88vw,310px);height:100dvh;max-height:100dvh;max-width:none;border-radius:0;padding:12px;display:block;animation:none;overscroll-behavior:contain;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+ .zite-app [role=dialog].workspace-drawer[dir=ltr]{left:0;right:auto}
  .zite-app .workspace-drawer nav{margin-top:24px}
  .zite-app .workspace-drawer>button:last-child{left:auto;right:auto;inset-inline-end:12px;top:8px;min-width:44px;min-height:44px;display:grid;place-items:center}
  .zite-app .mobile-nav-button:focus-visible{outline:2px solid white;outline-offset:2px}
