@@ -12,11 +12,9 @@ const norm=(text:string)=>text.normalize('NFKC')
   .replace(/[\u200c-\u200f\u00a0]/gu,' ').replace(/[-ـ،.؛:()]/gu,' ')
   .replace(/\s+/gu,' ').trim();
 
-const canonical=(name:string)=>{
- const n=norm(name);
- // Repeated imams, narrators and Companions are referred to by both short
- // names and extended titles in the source. These are explicit aliases.
- const exact:[RegExp,string][]=[
+// Existing explicit aliases are also available to the historical source
+// witness gate. They do not create new identities or new relationships.
+const exact:[RegExp,string][]=[
   [/نافع بن عبد الرحمن|ابو عبد الرحمن نافع|^نافع المدني$/u,'imam:nafi'],
   [/عبد الله بن كثير|^ابن كثير|^امام مكة/u,'imam:ibnkathir'],
   [/زبان بن العلاء|^ابو عمرو البصري/u,'imam:abiamr'],
@@ -59,6 +57,14 @@ const canonical=(name:string)=>{
   [/عبد الله بن عياش/u,'sahabi:ibnayash'],
   [/محمد بن عبد الله رسول الله|رسول الله محمد بن عبد الله/u,'prophet'],
  ];
+/** A named textual witness using an existing explicit alias, not a new
+ * canonical match or a proof of a transmission edge. */
+export function explicitIndexedAliasOccurs(text:string,id:string):boolean{
+ const original=norm(text);
+ return exact.some(([pattern,key])=>key===id&&new RegExp('(?:^|\\s)(?:'+pattern.source+')(?:\\s|$)',pattern.flags).test(original));
+}
+const canonical=(name:string)=>{
+ const n=norm(name);
  const found=exact.find(([pattern])=>pattern.test(n));
  return found?found[1]:'person:'+n.replace(/^(?:الامام |الشيخ |امام |الشيخين |الشيخين:)/gu,'').replace(/^ابي /u,'ابو ');
 };
