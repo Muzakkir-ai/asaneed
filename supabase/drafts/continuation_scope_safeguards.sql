@@ -65,8 +65,8 @@ begin
    raise exception 'Explicit Kubra source required';
   elsif coalesce((record->>'confirmed')::boolean,false) and (not coalesce((record->>'continuation_override')::boolean,false) or length(coalesce(record->>'continuation',''))<80) then raise exception 'Approved continuation or reviewed override required';end if;
  end if;
- target:=private.save_builder_chain(record||jsonb_build_object('reading_scope',effective_scope,'confirmed',false));
- update public.builder_chains set continuation_ids=ids,continuation_override=coalesce((record->>'continuation_override')::boolean,false),confirmed=coalesce((record->>'confirmed')::boolean,false) where id=target;
+ target:=private.save_builder_chain(record||jsonb_build_object('reading_scope',effective_scope,'confirmed',false)||case when effective_scope='kubra' and ids is not null then jsonb_build_object('continuation','') else '{}'::jsonb end);
+ update public.builder_chains set continuation=coalesce(record->>'continuation',''),continuation_ids=ids,continuation_override=coalesce((record->>'continuation_override')::boolean,false),confirmed=coalesce((record->>'confirmed')::boolean,false) where id=target;
  return target;
 end $$;
 
