@@ -68,8 +68,8 @@ export function selectKubraRawiSuffix(lib:BuilderLibrary,route:BuilderChain,sour
 
 /** A normal builder save must never infer a Kubra continuation from the
  * reading slot. Original legacy text is retained, not promoted to a review. */
-export type RouteContinuationInput=Pick<BuilderChain,'book_id'|'book_chain_id'|'kind'|'qari_id'|'rawi'|'continuation'|'confirmed'|'branches'> & {
- id?:string;revision?:number;reading_scope?:BuilderChain['reading_scope'];continuation_ids?:string[]|null;continuation_override?:boolean;kubra_source_id?:string;
+export type RouteContinuationInput=Pick<BuilderChain,'book_id'|'kind'|'qari_id'|'rawi'|'continuation'|'confirmed'|'branches'> & {
+ book_chain_id?:string|null;id?:string;revision?:number;reading_scope?:BuilderChain['reading_scope'];continuation_ids?:string[]|null;continuation_override?:boolean;kubra_source_id?:string;
 };
 type ProvenancedSection=NonNullable<BuilderLibrary['continuationSections']>[number] & {sourceSelection?:{id:string;start:number;end:number};sourceBody?:string};
 export function prepareRouteContinuation(lib:BuilderLibrary,input:RouteContinuationInput){
@@ -79,7 +79,7 @@ export function prepareRouteContinuation(lib:BuilderLibrary,input:RouteContinuat
  if(prior?.reading_scope&&prior.reading_scope!=='unspecified'&&scope!==prior.reading_scope)throw Error('Change reading scope in a separately reviewed correction');
  const linked=!!prior?.continuation_ids?.length;
  const legacy=!!prior?.continuation.trim()&&!linked&&prior?.reading_scope!=='sughra';
- const identityChanged=!!prior&&(prior.book_id!==input.book_id||prior.book_chain_id!==input.book_chain_id||prior.qari_id!==input.qari_id||prior.rawi!==input.rawi);
+ const identityChanged=!!prior&&(prior.book_id!==input.book_id||prior.book_chain_id!==(input.book_chain_id||null)||prior.qari_id!==input.qari_id||prior.rawi!==input.rawi);
  if((legacy||linked)&&identityChanged)throw Error('Review the saved continuation before changing its route identity');
  if(legacy){
   if(input.kubra_source_id)throw Error('Legacy continuation requires a separate reviewed correction');
