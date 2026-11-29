@@ -47,6 +47,23 @@ export function routeSourceSections(lib:BuilderLibrary,route:BuilderChain){
  const shared=standard&&book?.title.includes('الشاطبية')?sections.filter(s=>s.title==='من الإمام ابن الجزري إلى الإمام الداني — القراء السبعة'&&s.body.trim()):[];
  return {own,shared};
 }
+/** Explicit read-only choice of the shared post-rawi text for Kubra.
+ * It is not evidence for the book prefix, never an approved continuation. */
+export function selectKubraRawiSuffix(lib:BuilderLibrary,route:BuilderChain,sourceId:string){
+ if(route.archived||route.kind!=='route'||route.reading_scope!=='kubra')return null;
+ const sections=lib.continuationSections||[];
+ const link=readingIdentityLink(sections,lib.people,route.qari_id,route.rawi);
+ if(!link||link.sourceSectionId!==sourceId||!route.branches.length||route.branches.some(b=>b.at(-1)?.person_id!==link.rawiPersonId))return null;
+ const source=sections.find(s=>s.id===sourceId);
+ if(!source)return null;
+ const marker='صاحب الرواية',at=source.body.indexOf(marker);
+ if(at<0||source.body.indexOf(marker,at+marker.length)>=0)return null;
+ const after=source.body.slice(at+marker.length),boundary=after.match(/^[\s،,؛.]+(?=عن\s)/u);
+ if(!boundary)return null;
+ const start=at+marker.length+boundary[0].length,end=source.body.length,body=source.body.slice(start,end);
+ if(!body.trim()||!body.includes('صاحب القراءة'))return null;
+ return {routeId:route.id,sourceId:source.id,sourceTitle:source.title,start,end,body,status:'preview' as const};
+}
 function result(id:string,kind:ConsistencyEntry['kind'],label:string,issues:ConsistencyIssue[],pathsChecked=0,pathsMatched=0):ConsistencyEntry{
  return {id,kind,label,issues,status:issues.some(i=>i.severity==='error')?'error':issues.some(i=>i.severity==='review')?'review':'consistent',pathsChecked,pathsMatched};
 }

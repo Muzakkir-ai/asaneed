@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {orderedNameEvidence,nameWitnesses,auditSanadConsistency,validateRoute,validateLinkedRecord} from '../legacy/lib/sanadConsistency';
+import {orderedNameEvidence,nameWitnesses,auditSanadConsistency,validateRoute,validateLinkedRecord,selectKubraRawiSuffix} from '../legacy/lib/sanadConsistency';
 import type {BuilderLibrary,BuilderChain,BuilderPerson} from '../legacy/lib/bookBuilder';
 import type {ContinuationSection} from '../legacy/lib/unifiedSanad';
 const p=(id:string,name:string,aliases:string[]=[]):BuilderPerson=>({id,name,display_name:'',archived:false,aliases:aliases.map(name=>({name,key:name}))});
@@ -70,3 +70,15 @@ const collision=[...durrahPeople,p('another','وأبي عبد الله محمد 
 assert.ok(orderedNameEvidence(['second'],durrahSource.body,nameWitnesses(collision)).issues.length,'attached conjunction cannot override a distinct registered spelling');
 assert.equal(JSON.stringify(durrahLib),savedDurrah,'source and saved graph untouched');
 console.log('PASS Durrah source scope, attached waw, tahweel shared tails, disconnected branch detection and original preservation');
+
+const kubra={...route,reading_scope:'kubra' as const,continuation_ids:null,continuation:''};
+const kubraLib={...otherBook,chains:[parent,kubra]};
+const kubraPreview=selectKubraRawiSuffix(kubraLib,kubra,'source');
+assert.equal(kubraPreview?.body,'عن أبي عبد الرحمن نافع المدني صاحب القراءة');
+assert.equal(kubraPreview?.status,'preview');
+assert.equal(selectKubraRawiSuffix(kubraLib,kubra,'rawi-ref'),null);
+assert.equal(selectKubraRawiSuffix(lib,route,'source'),null);
+assert.equal(selectKubraRawiSuffix(kubraLib,{...kubra,branches:[[node('teacher')]]},'source'),null);
+assert.equal(selectKubraRawiSuffix({...kubraLib,continuationSections:[...sections,{...sections[0],id:'duplicate'}]},kubra,'source'),null);
+assert.equal(JSON.stringify({lib,record}),before);
+console.log('PASS explicit Kubra suffix preview without Shatibiyya prefix or approval');
