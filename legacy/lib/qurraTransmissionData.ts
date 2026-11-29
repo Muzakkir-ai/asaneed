@@ -1,4 +1,4 @@
-import {QURRA} from './qurra';
+import {QURRA,displayRawi,plainReadingName} from './qurra';
 import {routeIdentityLinks,type ReadingIdentityLink} from './qurraRouteIdentities';
 import {builderNameKey,type BuilderLibrary,type BuilderChain} from './bookBuilder';
 
@@ -35,6 +35,48 @@ export function sharedJazariDaniPaths(witnesses:readonly QurraWitness[]):QurraWi
   seen.add(identity);
   return true;
  });
+}
+
+/** Labels are display metadata only. A repeated witness is one selectable saved record,
+ * while distinct records never merge just because their titles or paths agree. */
+export function qurraRouteOptions(witnesses:readonly QurraWitness[],library:BuilderLibrary){
+ const routes=[...new Map(witnesses.map(w=>[w.routeId,w])).values()];
+ const chains=new Map(library.chains.map(chain=>[chain.id,chain]));
+ const people=new Map(library.people.filter(p=>!p.archived).map(person=>[person.id,person]));
+ const normalizedRawi=(qariId:string,rawi:string)=>displayRawi(qariId,plainReadingName(rawi));
+ const options=routes.map(witness=>{
+  const rawi=normalizedRawi(witness.qariId,witness.rawi);
+  const [lead,...rest]=witness.title.split(/\s+[—–-]\s+/u);
+  const title=builderNameKey(normalizedRawi(witness.qariId,lead))===builderNameKey(rawi)
+   ?rest.join(' — '):witness.title;
+  return {witness,label:[rawi,witness.book,title].filter(Boolean).join(' · ')};
+ });
+ const counts=(items:typeof options)=>{
+  const counts=new Map<string,number>();
+  for(const {label} of items){const key=builderNameKey(label);counts.set(key,(counts.get(key)||0)+1);}
+  return counts;
+ };
+ const baseCounts=counts(options);
+ const detailed=options.map(({witness,label})=>{
+  if(baseCounts.get(builderNameKey(label))===1)return {witness,label};
+  const chain=chains.get(witness.routeId);
+  const sources=[...new Set((chain?.branches||[]).flatMap(branch=>branch
+   .filter(node=>node.route_source)
+   .map(node=>people.get(node.person_id))
+   .filter(person=>person!==undefined)
+   .map(person=>person.display_name.trim()||person.name)))];
+  const detail=[sources.join('، '),chain?.route_code?'رقم الطريق '+chain.route_code:''].filter(Boolean);
+  return {witness,label:[label,...detail].join(' · ')};
+ });
+ const detailedCounts=counts(detailed);
+ // Missing or repeated route numbers and identical marked sources are
+ // legitimate saved records. Use their stable record IDs as the final tie-break.
+ return detailed.map(({witness,label})=>({witness,label:detailedCounts.get(builderNameKey(label))===1?label:label+' · معرّف السجل '+witness.routeId}));
+}
+export function qurraCanonicalReadingCount(witnesses:readonly QurraWitness[]){
+ return QURRA.reduce((total,qari)=>total+qari.rawis.filter(rawi=>witnesses.some(w=>
+  w.qariId===qari.id&&builderNameKey(displayRawi(w.qariId,plainReadingName(w.rawi)))===builderNameKey(displayRawi(qari.id,plainReadingName(rawi))),
+ )).length,0);
 }
 
 const noRepeats=(ids:readonly string[])=>new Set(ids).size===ids.length;
