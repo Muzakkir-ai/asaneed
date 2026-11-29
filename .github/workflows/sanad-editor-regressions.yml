@@ -36,6 +36,8 @@ on:
       - 'legacy/lib/unifiedSanad.ts'
       - 'legacy/lib/sanadConsistency.ts'
       - 'legacy/components/SanadContinuationLibrary.tsx'
+      - 'legacy/components/SanadConsistencyPanel.tsx'
+      - 'tests/sanad-library-browser.test.cjs'
       - 'app/api/sanad-library/route.ts'
       - 'tests/unified-sanad.test.ts'
       - 'tests/sanad-consistency.test.ts'
@@ -68,3 +70,4 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node tests/certificate-selection-browser.test.cjs
       - run: npm run test:workspace-theme
+      - run: npm run test:sanad:browser
