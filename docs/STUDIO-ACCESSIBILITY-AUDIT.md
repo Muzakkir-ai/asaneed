@@ -1,0 +1,5 @@
+# Studio accessibility audit recovery
+
+Recover #122 against production 57464eb. Current Studio already uses pushState/popstate and its unsaved-navigation guard; preserve it. Existing English labels, role-gated navigation, newer certificate pagination and narrator picker tests remain unchanged. The mobile Radix trigger restores focus after Escape, explicit close or selection, closes when switching to desktop, and restores desktop toggle focus if the trigger is hidden. Drawer direction and localized close label follow language. Logical CSS places Arabic navigation on the right and English on the left. Full-height drawer remains scrollable. Tests use the actual Studio client with mocked read-only API responses, current paginated certificates, Profile, preference reload, history, keyboard focus, mobile and desktop layout, and the existing sampled dark contrast and reduced motion checks.
+
+No production writes or migrations. Physical devices, complete contrast audit, authenticated timings and hosted signed-in testing remain separate verification. Studio shell controls support Arabic and English; public Urdu and existing Arabic feature content are unchanged.

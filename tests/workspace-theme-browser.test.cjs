@@ -2,8 +2,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 (async()=>{
  const builderLibrary={people:[['p-0','الشيخ الأول'],['p-1','الشيخ الثاني'],['meeting','الشيخ الملتقى'],['p-3','الشيخ الثالث'],['p-5','الشيخ الرابع'],['p-7','الشيخ الخامس'],['p-8','الشيخ السادس'],['p-9','الشيخ إبراهيم العُبَيدِي']].map(([id,name])=>({id,name,display_name:'',archived:false})),books:[],chains:[],suggestions:[],continuations:{},prefixContinuations:[]};
  const route=path.resolve('app/workspace-theme-review'),out=path.resolve(process.env.EDITOR_ARTIFACT_DIR||'.vercel/workspace-theme-browser');
- if(fs.existsSync(route))throw Error('Fixture route already exists');
+ const studioRoute=path.resolve('app/studio-shell-review');
+ if(fs.existsSync(studioRoute)||fs.existsSync(route))throw Error('Fixture route already exists');
  const generated=['AGENTS.md','next-env.d.ts','app/studio/studio.css'].map(file=>({file,content:fs.readFileSync(file)}));
+ fs.mkdirSync(studioRoute);fs.copyFileSync('tests/fixtures/studio-shell-review.tsx',path.join(studioRoute,'page.tsx'));
  fs.mkdirSync(route);fs.copyFileSync('tests/fixtures/workspace-theme-review.tsx',path.join(route,'page.tsx'));fs.mkdirSync(out,{recursive:true});let server,browser;
  try{
   execFileSync(process.execPath,['scripts/build-studio.cjs']);server=spawn(process.execPath,[require.resolve('next/dist/bin/next'),'dev','--hostname','127.0.0.1','--port','3107'],{stdio:'pipe',windowsHide:true,detached:process.platform!=='win32'});let log='';server.stdout.on('data',b=>log+=b);server.stderr.on('data',b=>log+=b);
@@ -31,6 +33,75 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   const contrast=await view.locator('svg').evaluate(e=>{const ctx=document.createElement('canvas').getContext('2d');const l=s=>{ctx.fillStyle=s;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0)},a=l(getComputedStyle(e).color),b=l(getComputedStyle(e.closest('button')).backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);});assert.ok(contrast>=4.5,'filled icon contrast in dark mode');await page.screenshot({path:path.join(out,'workspace-theme-dark.png'),fullPage:true,animations:'disabled'});
   await page.emulateMedia({reducedMotion:'reduce'});await link.hover();assert.equal(await link.locator('.sidebar-icon').evaluate(e=>getComputedStyle(e).transform),'none');await page.emulateMedia({reducedMotion:'no-preference'});await page.evaluate(()=>document.documentElement.classList.remove('dark'));
   for(const width of [390,320]){await page.setViewportSize({width,height:900});const lanes=page.locator('[data-testid=parallel-mobile] .connected-chain-split');assert.equal(await lanes.evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),1,'parallel narrator paths stack on mobile');assert.ok(await page.locator('[data-testid=parallel-mobile] .narrator-person-card p').evaluateAll(els=>els.every(e=>e.getBoundingClientRect().height<180)),'names stay readable instead of wrapping letter by letter');assert.ok(await page.getByTestId('prepared-branch-review').locator('[data-sanad-node]').evaluateAll(els=>els.every(e=>e.getBoundingClientRect().width>=120)),'prepared graph node width stays readable');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.getByRole('button',{name:'فتح قائمة التنقل'}).click();await page.getByRole('dialog').waitFor();await page.screenshot({path:path.join(out,`workspace-theme-mobile-${width}.png`),fullPage:true,animations:'disabled'});await page.getByRole('dialog').getByRole('button',{name:'أسانيدي',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});}
+  const studio=await browser.newPage({viewport:{width:1280,height:900}});
+  studio.on('pageerror',e=>errors.push(e.message));
+  const certificate={id:'fixture-cert',studentName:'طالب تجريبي',shaykhName:'مجيز تجريبي',completionDate:'2026-10-01',registrationNumber:'2601-12305',certificateNumber:1,qiraahName:'برواية حفص عن عاصم',qariId:'asim',rawi:'حفص',publicationStatus:'draft'};
+  const unexpectedWrites=[];
+  await studio.route('**/*',r=>{
+   const req=r.request(),url=new URL(req.url());
+   if(url.hostname!=='127.0.0.1')return r.abort();
+   if(url.pathname==='/api/workspace-scope')return r.fulfill({json:{actorId:'fixture-issuer',isAdmin:false,accounts:[],issuers:[]}});
+   if(url.pathname==='/api/book-builder')return r.fulfill({json:builderLibrary});
+   if(url.pathname.startsWith('/api/')){
+    const endpoint=url.pathname.split('/').at(-1),body=req.method()==='POST'?req.postDataJSON():{};
+    if(['save','delete','create','ack','update'].includes(body?.action))unexpectedWrites.push(endpoint+':'+body.action);
+    if(endpoint==='assetSource')return r.fulfill({json:{repository:'',branch:'main'}});
+    if(endpoint==='getDashboard')return r.fulfill({json:{certificates:body?.listPage?[certificate]:[],issuers:[],asaneed:[],shaykhs:[],isAdmin:false,certificatePage:{totalCertificates:1,pages:1,page:0,years:['2026'],students:[]}}});
+    if(endpoint==='accountUsername')return r.fulfill({json:{username:'',loginEnabled:false}});
+    if(endpoint==='shaykhPrintProfile')return r.fulfill({json:{profile:{}}});
+    return r.fulfill({json:{requests:[],actorId:'fixture-issuer'}});
+   }
+   return r.continue();
+  });
+  await studio.goto('http://127.0.0.1:3107/studio-shell-review?page=certs');
+  const registration=studio.getByLabel('٢٦٠١-١٢٣٠٥').filter({visible:true});
+  const noOverflow=async(width)=>assert.ok(await studio.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Studio width: '+width);
+  const selected=async(name)=>{const nav=studio.locator('.workspace-sidebar');if(await nav.isVisible())assert.equal(await nav.getByRole('button',{name,exact:true}).getAttribute('aria-current'),'page');};
+  const restored=async(menu)=>{await studio.waitForFunction(()=>document.activeElement?.classList.contains('mobile-nav-button'));assert.equal(await menu.getAttribute('aria-expanded'),'false');};
+  const open=async(menu,drawer,keyboard=false)=>{if(keyboard){await menu.focus();await studio.keyboard.press('Enter');}else await menu.click();await drawer.waitFor();assert.equal(await menu.getAttribute('aria-expanded'),'true');assert.ok(await drawer.evaluate(el=>el.contains(document.activeElement)));};
+  const arabic=studio.getByRole('button',{name:'فتح قائمة التنقل',includeHidden:true}),arDrawer=studio.getByRole('dialog',{name:'الأسانيد والإجازات'});
+  for(const width of [1280,390,320]){
+   await studio.setViewportSize({width,height:900});await registration.waitFor();
+   assert.ok(await registration.evaluate(el=>{const parts=[...el.children].map(c=>c.getBoundingClientRect().left);return getComputedStyle(el).unicodeBidi==='isolate'&&parts.every((x,i)=>i===0||x>parts[i-1]);}));
+   await noOverflow(width);
+   if(width===1280){assert.equal(await arabic.isVisible(),false);await selected('الطلاب والشهادات');continue;}
+   await open(arabic,arDrawer,true);
+   assert.equal(await arDrawer.getAttribute('dir'),'rtl');
+   assert.ok(await arDrawer.evaluate(e=>Math.abs(e.getBoundingClientRect().right-innerWidth)<=1));
+   assert.ok(await arDrawer.getByRole('navigation',{name:'التنقل الرئيسي'}).isVisible());
+   for(let i=0;i<20;i++){await studio.keyboard.press(i%2===0?'Tab':'Shift+Tab');assert.ok(await arDrawer.evaluate(e=>e.contains(document.activeElement)));}
+   await studio.screenshot({path:path.join(out,'studio-arabic-drawer-'+width+'.png'),animations:'disabled'});
+   await studio.keyboard.press('Escape');await arDrawer.waitFor({state:'hidden'});await restored(arabic);
+   await open(arabic,arDrawer);await arDrawer.getByRole('button',{name:'إغلاق',exact:true}).click();await arDrawer.waitFor({state:'hidden'});await restored(arabic);
+  }
+  await open(arabic,arDrawer);await arDrawer.getByRole('button',{name:'الوضع الداكن'}).click();await arDrawer.getByRole('button',{name:'English'}).click();
+  const enMenu=studio.getByRole('button',{name:'Open navigation',includeHidden:true}),drawer=studio.getByRole('dialog',{name:'Asaneed & Ijazat'});
+  await drawer.waitFor();assert.equal(await drawer.getAttribute('dir'),'ltr');assert.ok(await drawer.evaluate(e=>Math.abs(e.getBoundingClientRect().left)<=1));
+  assert.ok(await drawer.getByRole('navigation',{name:'Main navigation'}).isVisible());
+  await drawer.getByRole('button',{name:'Profile & settings'}).click();await drawer.waitFor({state:'hidden'});await restored(enMenu);
+  await studio.getByRole('heading',{name:'الملف الشخصي والإعدادات',exact:true}).waitFor();
+  assert.equal(new URL(studio.url()).searchParams.get('page'),'profile');
+  await noOverflow(320);
+  await open(enMenu,drawer,true);await studio.screenshot({path:path.join(out,'studio-english-profile-dark-320.png'),animations:'disabled'});
+  await drawer.getByRole('button',{name:'Students & certificates'}).click();await drawer.waitFor({state:'hidden'});await registration.waitFor();await restored(enMenu);
+  await studio.goBack();await studio.getByRole('heading',{name:'الملف الشخصي والإعدادات',exact:true}).waitFor();
+  assert.equal(new URL(studio.url()).searchParams.get('page'),'profile');
+  await studio.goForward();await registration.waitFor();assert.equal(new URL(studio.url()).searchParams.get('page'),'certs');
+  await studio.reload();await registration.waitFor();assert.deepEqual(await studio.evaluate(()=>[document.documentElement.lang,document.documentElement.dir,document.documentElement.classList.contains('dark')]),['en','ltr',true]);
+  for(const width of [390,320]){
+   await studio.setViewportSize({width,height:900});await noOverflow(width);await open(enMenu,drawer,true);
+   assert.ok(await drawer.evaluate(e=>Math.abs(e.getBoundingClientRect().left)<=1));
+   await studio.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});await restored(enMenu);
+  }
+  await open(enMenu,drawer);await studio.setViewportSize({width:1280,height:900});await drawer.waitFor({state:'hidden'});
+  await studio.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Collapse menu');
+  await selected('Students & certificates');await noOverflow(1280);
+  await studio.getByRole('button',{name:'Profile & settings',exact:true}).click();await studio.getByRole('heading',{name:'الملف الشخصي والإعدادات',exact:true}).waitFor();await noOverflow(1280);
+  await studio.screenshot({path:path.join(out,'studio-english-profile-dark-desktop.png'),animations:'disabled'});
+  assert.deepEqual(unexpectedWrites,[]);assert.deepEqual(errors,[]);
+  await studio.close();
+  console.log('PASS Studio shell: Arabic/English focus trap, Escape and Close, profile reopen, resize focus, Back/Forward, reload, bidi registration, responsive 320/390/1280; sampled dark action contrast '+contrast);
+  if(process.argv.includes('--studio-shell'))return;
   const review=page.getByTestId('narrator-create-review'),narratorSearch=review.getByRole('combobox');
   await narratorSearch.fill('الاختباري أَحْمَد');
   const narratorResults=page.getByRole('listbox',{name:'الرواة المحفوظون'}),narratorChoices=narratorResults.getByRole('option');
@@ -102,5 +173,5 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   await mobile.screenshot({path:path.join(out,'workspace-meeting-selector.png'),fullPage:true});
   await touchContext.close();
   assert.deepEqual(errors,[]);console.log(JSON.stringify({themedMeetingSelector:true,searchAndKeyboard:true,gradient:true,touchFeedback:true,singleTap:true,scrollCancellation:true,isolatedCardHover:true,isolatedPanelFocus:true,desktop:true,mobile:[390,320],keyboardNavigation:true,disabled:true,destructive:true,darkIconContrast:contrast,reducedMotion:true,errors}));
- }finally{await browser?.close();if(server){try{execFileSync('taskkill',['/pid',String(server.pid),'/T','/F'],{stdio:'ignore',windowsHide:true});}catch{try{process.kill(-server.pid,'SIGTERM');}catch{}}}fs.unlinkSync(path.join(route,'page.tsx'));fs.rmdirSync(route);const validator='.next/dev/types/validator.ts';if(fs.existsSync(validator)&&fs.readFileSync(validator,'utf8').includes('workspace-theme-review/page'))fs.unlinkSync(validator);for(const item of generated)fs.writeFileSync(item.file,item.content);}
+ }finally{await browser?.close();if(server){try{execFileSync('taskkill',['/pid',String(server.pid),'/T','/F'],{stdio:'ignore',windowsHide:true});}catch{try{process.kill(-server.pid,'SIGTERM');}catch{}}}fs.rmSync(studioRoute,{recursive:true,force:true});fs.unlinkSync(path.join(route,'page.tsx'));fs.rmdirSync(route);const validator='.next/dev/types/validator.ts';if(fs.existsSync(validator)&&/(?:workspace-theme-review|studio-shell-review)\/page/.test(fs.readFileSync(validator,'utf8')))fs.unlinkSync(validator);for(const item of generated)fs.writeFileSync(item.file,item.content);}
 })().catch(e=>{console.error(e);process.exitCode=1});
