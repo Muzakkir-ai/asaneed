@@ -38,7 +38,7 @@ const bookParent={
 };
 const parentThree={...bookParent,id:'parent-three',book_id:'three',branches:[[]]};
 const sevenRoute={...bookParent,id:'route-qalun',kind:'route',book_chain_id:'parent-seven',
- qari_id:'nafi',rawi:'قالون',confirmed:true,title:'طريق قالون',
+ qari_id:'nafi',rawi:'قالون',confirmed:true,title:'طريق قالون',reading_scope:'sughra',
  branches:[['beforeDani','dani','afterDani'].map(node)]};
 const sharedSeven={...sevenRoute,id:'route-warsh-shared',rawi:'ورش',title:'طريق ورش - الإسناد المشترك'};
 const otherSeven={...sevenRoute,id:'route-warsh',rawi:'ورش',title:'طريق ورش',
@@ -49,6 +49,7 @@ const threeRoute={...sevenRoute,id:'route-ibnwardan',book_id:'three',book_chain_
 const khalafRoutes=['إسحاق','إدريس'].flatMap((rawi,index)=>
  ['threeTeacher','otherThreeTeacher'].map((id,branch)=>({
   ...threeRoute,id:'khalaf-'+index+'-'+branch,qari_id:'khalaf',rawi,title:rawi+' — خلف البزار',
+  reading_scope:index===1&&branch===1?'kubra':'sughra',
   route_code:String(1100+index*2+branch),branches:[[{...node(id),route_source:true}]],
  })));
 const duplicateKhalaf={...khalafRoutes[0],id:'khalaf-same-source-code'};
@@ -164,6 +165,8 @@ const library={
    assert.match(options[1][1],/أبو عبد الله البغدادي/u);
    assert.match(options[0][1],/khalaf-0-0/u);
    assert.match(options[4][1],/khalaf-same-source-code/u);
+   assert.match(options[0][1],/الصغرى/u);
+   assert.match(options[3][1],/الكبرى/u);
    await select.selectOption('khalaf-1-1');
    await page.getByRole('heading',{name:'إدريس عن خلف البزار',exact:true}).waitFor();
    await page.getByRole('list',{name:'مسار السند المختار'}).getByText('أبو عبد الله البغدادي',{exact:true}).waitFor();
@@ -277,6 +280,8 @@ const library={
   assert.equal(savedRecord.id,'route-qalun','Existing route ID reused');
   assert.equal(savedRecord.book_chain_id,'parent-seven','Original book chain preserved');
   assert.equal(savedRecord.rawi,'قالون','Original riwayah preserved');
+  assert.equal(savedRecord.reading_scope,'sughra','Original saved scope preserved');
+  assert.equal(library.chains.find(c=>c.id==='khalaf-1-1').reading_scope,'kubra','Other scope remains unchanged');
   assert.equal(savedRecord.confirmed,false,'Edited route requires review');
   assert.deepEqual(savedRecord.branches[0].map(node=>node.person_id),
    ['beforeDani','dani','afterDani','other'],'Narrator IDs stored in the reviewed order');
