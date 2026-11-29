@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {orderedNameEvidence,nameWitnesses,auditSanadConsistency,validateRoute,validateLinkedRecord,selectKubraRawiSuffix,groupConsistencyIssues} from '../legacy/lib/sanadConsistency';
+import {orderedNameEvidence,nameWitnesses,auditSanadConsistency,validateRoute,validateLinkedRecord,selectKubraRawiSuffix,groupConsistencyIssues,prepareRouteContinuation} from '../legacy/lib/sanadConsistency';
 import type {BuilderLibrary,BuilderChain,BuilderPerson} from '../legacy/lib/bookBuilder';
 import type {ContinuationSection} from '../legacy/lib/unifiedSanad';
 const p=(id:string,name:string,aliases:string[]=[]):BuilderPerson=>({id,name,display_name:'',archived:false,aliases:aliases.map(name=>({name,key:name}))});
@@ -101,3 +101,43 @@ assert.equal(validateRoute(kubraLib,kubra).pathsChecked,0);
 assert.ok(!validateRoute(kubraLib,kubra).issues.some(i=>i.code==='source-selection'));
 assert.equal(JSON.stringify({lib,record}),before);
 console.log('PASS classified audit categories, preserved aliases, historical divergence, shared-tail/Tahweel, author boundary, and Kubra scope');
+
+ // Save-path regressions: the normal API must not auto-attach the global
+ // reading-slot continuation to Kubra or replace confirmed legacy prose.
+const originalKubra={...kubra,confirmed:false};
+const sourceParts=[
+ {id:'qari-source',title:'QARI:nafi',body:'عن الصحابي التجريبي'},
+ {id:'prophet-source',title:'PROPHET:nafi',body:'وقرأ على رسول الله ﷺ'},
+];
+const scopedSections=[sections[0],...sourceParts,...(['rawi','qari','prophet'] as const).map((kind,i)=>{
+ const source=i===0?sections[0]:sourceParts[i-1];
+ const start=i===0?body.indexOf('، عن أبي عبد الرحمن'):0;
+ return {...sections[i+1],body:source.body.slice(start),sourceSelection:{id:source.id,start,end:source.body.length},sourceBody:source.body};
+})];
+const scoped={...kubraLib,chains:[parent,originalKubra],continuationSections:scopedSections};
+const selected={...originalKubra,continuation_ids:['rawi-ref','qari-ref','prophet-ref'],kubra_source_id:'source'};
+const untouched=JSON.stringify(scoped);
+assert.equal(prepareRouteContinuation(scoped,originalKubra).continuation,'','no implicit Kubra selection');
+assert.throws(()=>prepareRouteContinuation(scoped,{...selected,kubra_source_id:undefined}),/explicit Kubra/u);
+assert.throws(()=>prepareRouteContinuation(scoped,{...selected,kubra_source_id:'qari-source'}),/source or rawi/u);
+assert.throws(()=>prepareRouteContinuation(scoped,{...selected,branches:[[node('teacher')]]}),/source or rawi/u);
+assert.throws(()=>prepareRouteContinuation(scoped,{...selected,revision:0}),/reload/u);
+assert.throws(()=>prepareRouteContinuation(scoped,{...selected,reading_scope:'sughra'}),/scope/u);
+assert.throws(()=>prepareRouteContinuation(scoped,{...originalKubra,continuation_override:true,continuation:'arbitrary'}),/source-backed/u);
+const chosen=prepareRouteContinuation(scoped,selected);
+assert.deepEqual(chosen.continuation_ids,['rawi-ref','qari-ref','prophet-ref']);
+assert.ok(chosen.continuation?.startsWith('عن أبي عبد الرحمن نافع المدني صاحب القراءة'));
+assert.ok(!chosen.continuation?.includes('صاحب الرواية'));
+assert.throws(()=>prepareRouteContinuation({...scoped,continuationSections:scopedSections.map(s=>s.id==='qari-ref'?{...s,body:'changed'}:s)},selected),/source changed/u);
+const legacy={...originalKubra,confirmed:true,continuation:'نص قديم محفوظ لا يستبدل',continuation_ids:null,continuation_override:false};
+const legacyLib={...scoped,chains:[parent,legacy]};
+const preserved=prepareRouteContinuation(legacyLib,{...legacy,continuation:'automatic replacement',continuation_ids:selected.continuation_ids});
+assert.equal(preserved.continuation,legacy.continuation);
+assert.equal(preserved.continuation_ids,null);
+assert.equal(preserved.confirmed,true);
+assert.throws(()=>prepareRouteContinuation(legacyLib,{...legacy,rawi:'ورش'}),/route identity/u);
+assert.throws(()=>prepareRouteContinuation(legacyLib,{...legacy,kubra_source_id:'source'}),/Legacy/u);
+const sughra={...originalKubra,reading_scope:'sughra' as const};
+assert.deepEqual(prepareRouteContinuation({...scoped,chains:[parent,sughra]},sughra).continuation_ids,selected.continuation_ids,'ordinary Sughra resolution unchanged');
+assert.equal(JSON.stringify(scoped),untouched);
+console.log('PASS save scope: explicit Kubra provenance, stale revision, source drift, legacy protection and Sughra compatibility');
