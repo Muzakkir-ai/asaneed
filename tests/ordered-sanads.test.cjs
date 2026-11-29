@@ -4,7 +4,7 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
  await swc.loadBindings();
  const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
  const owner=id(1),guestId=id(2),jazari=id(3);
- const names=['الشيخ أَحْمَد','الشيخ بَكْر','الشيخ حَسَن'];
+ const names=['الشيخ أَحْمَد','الشيخ بَكْر','الشيخ حَسَن','الشيخ خَالِد','الشيخ زَيْد','الشيخ سَعِيد'];
  const variants=names.map((name,i)=>({id:id(10+i),shaykhId:guestId,qariId:'asim',rawi:'حفص',variantName:name,junction:'jazari',
   personalPersonIds:[id(20+i),jazari],sanadText:'كما أخذته عن '+name+'، عن الإمام ابن الجزري'}));
  const guest={id:guestId,name:'شيخ تجريبي',junction:'jazari',personalChain:'كما أخذته عن شيخ رابع، عن الإمام ابن الجزري',sharedSughraSanad:true,
@@ -16,6 +16,7 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
  const sanads=[],certs=[],snapshots=[];
  let admin=true,finalized;
  const entity=rows=>({findAll:async()=>({records:structuredClone(rows)}),findOne:async({id})=>structuredClone(rows.find(r=>r.id===id)),
+  update:async({id,record})=>structuredClone(Object.assign(rows.find(row=>row.id===id),record)),
   create:async({record})=>{const row=structuredClone({...record,id:crypto.randomUUID()});rows.push(row);if(rows===certs&&createDraft)await createDraft(row);return row;}});
  const db={additionalShaykhs:entity([guest]),additionalShaykhExtensions:entity([]),additionalShaykhReadingSanads:entity(variants),
   sanadSections:entity(sections),ijazahHoldings:entity(holdings),asaneed:entity(sanads),certificates:entity(certs),
@@ -53,7 +54,7 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
    return require(request);
   };
   mod._compile(swc.transformSync(fs.readFileSync(file,'utf8'),{
-   filename:file,jsc:{parser:{syntax:'typescript'}},module:{type:'commonjs'},
+   filename:file,jsc:{parser:{syntax:'typescript',tsx:file.endsWith('.tsx')},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'},
   }).code,file);
   cache.set(file,mod.exports);
   return mod.exports;
@@ -159,9 +160,15 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
   sanadText:'كما أخذته عن الشيخ أَحْمَد، عن الشيخ خالد، عن إبراهيم العُبيدي (ح). وقرأ الشيخ أَحْمَد أيضًا على الشيخ صالح، عن إبراهيم العُبيدي',
   personalPersonIds:[id(20),id(91),id(92),id(93),id(92)]};
  variants.push(branchFixture);
+ const savedReading=await call('additionalReadingSanads',{action:'save',shaykhId:guestId,variantId:branchFixture.id,variantName:branchFixture.variantName,qariId:'asim',rawi:'حفص',junction:branchFixture.junction,sanadText:branchFixture.sanadText,personalPersonIds:branchFixture.personalPersonIds,continuationId:null});
  const rows=(await call('additionalReadingSanads',{action:'list',shaykhId:guestId})).sanads;
  const reopened=rows.find(row=>row.id===branchFixture.id);
  assert.equal(reopened.preparedPeople.tokens.length,5,'reload prepares the branch as well as the first route');
+ assert.deepEqual(savedReading.sanads.find(row=>row.id===branchFixture.id),reopened);
+ assert.deepEqual(reopened.personalPersonIds,branchFixture.personalPersonIds);
+ assert.equal(reopened.continuationId,null);
+ assert.equal(load('legacy/lib/preparedSanadPeople.ts').preparedSanadText(reopened.preparedPeople),branchFixture.sanadText);
+ assert.deepEqual(load('legacy/lib/orderedSanads.ts').personalBranchDiagram(reopened.sanadText,reopened.personalPersonIds).paths,[[id(92),id(91),id(20)],[id(92),id(93),id(20)]]);
  variants.pop();
  const issue={action:'issue',id:guestId,qariId:'asim',rawi:'حفص',studentName:'طالب تجريبي',completionDate:'2026-11-10'};
  const preview=async(personalSanadIds,tariqNumber='')=>(await call('additionalShaykhs',{...issue,previewOnly:true,personalSanadIds,tariqNumber})).preview;
@@ -179,11 +186,17 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
  await assert.rejects(()=>preview([]));
  await assert.rejects(()=>preview([ids[0],ids[0]]),/مختلفة/);
  await assert.rejects(()=>preview([ids[0],id(999)]),/غير متاح/);
- for(const selected of [ids.slice(0,1),ids.slice(0,2),[...ids].reverse()]){
+ const {maxOrderedSanads,orderedSanadIds}=load('legacy/lib/orderedSanads.ts');
+ assert.equal(maxOrderedSanads,2000);assert.equal(orderedSanadIds.parse(Array.from({length:2000},(_,i)=>id(10000+i))).length,2000);
+ assert.throws(()=>orderedSanadIds.parse(Array.from({length:2001},(_,i)=>id(10000+i))));
+ const sourceBefore=JSON.stringify({variants,holdings,sections});
+ const previews=[];
+ for(const selected of ids.map((_,i)=>ids.slice(0,i+1).reverse())){
   const result=await preview(selected);
   assertOrder(result,selected);
   assert.equal(result.chain.split('(ح)').length-1,selected.length-1,'independent incoming sanads reach their meeting before switching');
   assert.equal(result.chain.split('مقدمة تجريبية').length-1,1);
+  previews.push({selected,result});
  }
  variants[2].rawi='شعبة';
  await assert.rejects(()=>preview(ids),/غير متاح/);
@@ -200,6 +213,39 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
  assertOrder(kubra,ids.slice(0,2));
  assert.ok(kubra.branches.every(branch=>branch.routeId===id(41)));
  assert.equal(sanads.length,0,'preview is read-only');
+ assert.equal(JSON.stringify({variants,holdings,sections}),sourceBefore,'selection and preview never rewrite any input source');
+ // The public verification suite supplies real disposable DB callbacks and tests one
+ // finalized draft below. Keep the expanded save/reopen matrix in the standalone suite.
+ if(!createDraft){
+  const snapshot=load('legacy/lib/certificateSnapshot.ts');
+  const {JSDOM}=require('jsdom'),{renderToStaticMarkup}=require('react-dom/server');
+  const filename=path.resolve('legacy/components/CertificatePrint.tsx'),mod=new Module(filename,module);mod.paths=module.paths;
+  const renderDeps=new Set(['./RichSanadFlow','../lib/sanadFormatting','../lib/prophetChainRanges','../lib/sanadTitleRanges']);
+  mod.require=request=>{if(renderDeps.has(request)){const target=path.resolve(path.dirname(filename),request);return load(target+(request==='./RichSanadFlow'?'.tsx':'.ts'));}if(request.startsWith('.')||request.startsWith('@project/'))return {};return require(request);};
+  mod._compile(swc.transformSync(fs.readFileSync(filename,'utf8')+'\nexport {renderSanadWithConclusion};',{filename,jsc:{parser:{syntax:'typescript',tsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}}).code,filename);
+  const normalize=text=>text.replace(/\s+/gu,' ').trim();
+  for(const {selected,result} of previews){
+   const {createdCertificateId}=await call('additionalShaykhs',{...issue,personalSanadIds:selected});
+   const cert=certs.find(row=>row.id===createdCertificateId);
+   const reopened=await snapshot.getDraftSanadForCertificate(cert.sanad,owner,cert.id);
+   const formatting=JSON.parse(await snapshot.collectSnapshotFormatting(cert.sanad,owner,reopened.chain));
+   assert.equal(reopened.chain,result.chain);assert.deepEqual(formatting.orderedSanads.branches,result.branches.map(({narratorCount,...b})=>b));
+   const body=result.chain.replace(/^【بيان القراءة:[^】]+】\s*/u,'');
+   const dom=new JSDOM(renderToStaticMarkup(mod.exports.renderSanadWithConclusion(body,'#123456','#654321')));
+   assert.equal(normalize([...dom.window.document.querySelectorAll('.certificate-sanad-paragraph,.certificate-conclusion')].map(p=>p.textContent).join(' ')),normalize(body));
+   assert.equal(dom.window.document.querySelectorAll('.certificate-route-switch').length,(body.match(/\(ح\)/gu)||[]).length);dom.window.close();
+   const personalInput={holdingId:selected[0],holdingIds:selected,rawi:'حفص'};
+   const personalPreview=(await call('prepareIjazah',{...personalInput,previewOnly:true})).preview;
+   const {sanadId}=await call('prepareIjazah',personalInput);
+   const reopenedPersonal=await snapshot.getDraftSanadForCertificate(sanadId,owner,'fixture');
+   assert.equal(reopenedPersonal.chain,personalPreview.chain);
+   assert.deepEqual(JSON.parse(await snapshot.collectSnapshotFormatting(sanadId,owner,reopenedPersonal.chain)).orderedSanads.branches,personalPreview.branches.map(({narratorCount,...b})=>b));
+   await assert.rejects(()=>call('manageAsaneed',{action:'update',id:sanadId,title:'fixture',chain:'changed'}),/محفوظ مع مصادره/);
+   await assert.rejects(()=>call('manageAsaneed',{action:'delete',id:sanadId}),/محفوظ مع مصادره/);
+  }
+  assert.equal(JSON.stringify({variants,holdings,sections}),sourceBefore);
+  console.log('PASS: one through six selections, exact saved draft reopen and ordered provenance, certificate renderer parity, protected generated sources and 2000-ID capacity');
+ }
  const beforeReady=JSON.stringify({sanads,certs,snapshots});
  assert.equal((await call('additionalShaykhs',{...issue,studentName:undefined,completionDate:undefined,readinessOnly:true,previewOnly:true,personalSanadIds:ids.slice(0,2),tariqNumber:'1031'})).ready,true);
  await assert.rejects(()=>call('additionalShaykhs',{...issue,readinessOnly:true,previewOnly:true,personalSanadIds:[id(999)]}),/غير متاح/);

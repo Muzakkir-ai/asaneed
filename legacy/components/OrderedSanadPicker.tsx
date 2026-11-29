@@ -72,11 +72,13 @@ export default function OrderedSanadPicker({options,ids,onChange,disabled,loadCo
   return()=>{active=false;};
  },[optionKey,loadCount]);
  const allSelected=options.length>0&&options.every(option=>ids.includes(option.id));
+ const atLimit=ids.length>=maxOrderedSanads;
+ const toggleAll=()=>{if(allSelected||atLimit){onChange([]);return;}const valid=new Set(options.map(option=>option.id));const retained=ids.filter(id=>valid.has(id));const seen=new Set(retained);onChange([...retained,...options.filter(option=>!seen.has(option.id)).map(option=>option.id)].slice(0,maxOrderedSanads));};
  return <fieldset className="space-y-3 rounded-xl border bg-card p-3 text-sm" disabled={disabled}>
   <legend className="px-1 font-semibold">الأسانيد المحفوظة لهذه الرواية</legend>
   <div className="flex flex-wrap items-center justify-between gap-2">
    <span className="text-xs text-muted-foreground" role="status">{arabicDigits(ids.length)} محدد</span>
-   <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={()=>onChange(allSelected?[]:options.map(option=>option.id))}>{allSelected?'مسح التحديد':'تحديد الكل'}</Button>
+   <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={toggleAll}>{allSelected||atLimit?'مسح التحديد':options.length>maxOrderedSanads?'تحديد حتى الحد المتاح':'تحديد الكل'}</Button>
   </div>
   <div className="grid gap-2 sm:grid-cols-2">
    {options.map(option=>{
@@ -90,6 +92,6 @@ export default function OrderedSanadPicker({options,ids,onChange,disabled,loadCo
     </label>;
    })}
   </div>
-  {ids.length>1&&<p className="text-xs text-muted-foreground">الالتقاء الأقرب أولًا عند اكتمال روابط الرواة.</p>}
+  {ids.length>1&&<details className="rounded-lg border p-3"><summary className="cursor-pointer font-medium">ترتيب الأسانيد المختارة</summary><div className="mt-3"><OrderedSanadOrder options={options} ids={ids} onChange={onChange} disabled={disabled}/></div><p className="mt-2 text-xs text-muted-foreground">يُحفظ ترتيب المصادر؛ والالتقاء الأقرب أولًا عند اكتمال روابط الرواة.</p></details>}
  </fieldset>;
 }
