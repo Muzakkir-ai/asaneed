@@ -1,0 +1,5 @@
+# Shared-bus routing recovery from #117
+
+Production 0797baa already includes adjacent same-level sibling grouping, source/route identity checks, physical arrival ordering, local side-to-side bypasses and the routing kill switch. Recover only the missing partial mixed-rank incoming denial, centered fan-out trunk, separated skipped-rank channels, truly orthogonal near-aligned ports and safe shorter independent edge candidates. Existing contact-aware scoring and short local detours stay intact. The legacy fallback rejects incomplete incoming bicliques. Spacious graphs retain readable scrollable cards and offer a fit-all toggle on small screens.
+
+Regression coverage: genuine shared sibling buses, independent and partial mixed-rank arrivals, centered trunk beside a bypass, blocked/clear ports, preserved edge IDs/indices/direction/memberships, immutable input paths, all ten source-indexed synthetic imam graphs, browser checks at 1100/390/320. This is geometry only; no scholarly approval or source modification, no migration, no production write. Authenticated original reported diagrams remain separate verification.

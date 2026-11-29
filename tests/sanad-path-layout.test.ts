@@ -1,3 +1,4 @@
+import {combinedSanad} from '../legacy/lib/combinedSanad';
 import {placeSanad} from '../legacy/lib/sanadPlacement';
 import {optimizeSanadPorts,routeSanadConnectors} from '../legacy/lib/sanadConnectorRouting';
 import {sharedSanadBuses} from '../legacy/lib/sanadSharedBus';
@@ -191,8 +192,8 @@ const makePlan=(rows:string[][],pairs:{from:string;to:string;routes?:number[];id
  const centers=new Map(rows.flatMap(row=>row.map((id,i)=>[id,{x:width/2+(i-(row.length-1)/2)*250}] as const)));
  const plan=planCoordinatedSanad(rows,centers,pairs,width,cardSize,80,heights);
  assert.ok(plan.valid,'all routed connectors must avoid unrelated narrator cards: '+plan.collisions.join(' | '));
- const originals=pairs.map((e,i)=>JSON.stringify([i,e.from,e.to])).sort();
- const reconstructed=plan.edgePaths.map(e=>JSON.stringify([e.edgeIndex,e.from,e.to])).sort();
+ const originals=pairs.map((e,i)=>JSON.stringify([e.originalIndex??i,e.from,e.to,e.id??null,e.routes??[]])).sort();
+ const reconstructed=plan.edgePaths.map(e=>JSON.stringify([e.edgeIndex,e.from,e.to,e.id??null,e.routes])).sort();
  assert.deepEqual(reconstructed,originals,'no relationship dropped, duplicated or invented by geometry');
  return {plan,centers};
 };
@@ -242,6 +243,36 @@ const bypass=makePlan([['source'],['obstacle1','obstacle2','obstacle3'],['destin
 assert.equal(bypass.edgePaths.length,1);
 assert.ok(bypass.edgePaths[0].d.includes(' H'),
  'long route uses a clear side corridor around intervening narrator cards');
+// A partial sibling fan-in is forbidden if another saved teacher skips a rank.
+const staggered=makePlan([['root'],['a','b'],['target']],[
+ {from:'root',to:'a'},{from:'root',to:'b'},{from:'a',to:'target'},{from:'b',to:'target'},{from:'root',to:'target',id:'skip',routes:[3],originalIndex:42}
+]).plan;
+assert.equal(staggered.parts.filter(p=>p.arrow&&p.to==='target').length,3);
+assert.equal(staggered.parts.find(p=>p.role==='feed'&&p.from==='root')!.d,'M280 80 V98','trunk remains centered beside a skipped-rank edge');
+const skippedBiclique=makePlan([['root'],['a','b'],['x','y']],[
+ {from:'root',to:'a'},{from:'root',to:'b'},{from:'a',to:'x'},{from:'a',to:'y'},{from:'b',to:'x'},{from:'b',to:'y'},{from:'root',to:'x'}
+]).plan;
+assert.ok(skippedBiclique.groups.every(g=>g.kind!=='complete'||!g.to.includes('x')));
+assert.equal(skippedBiclique.parts.filter(p=>p.arrow&&p.to==='x').length,3);
+const portPlan=(xs:number[],rows=[['source'],['target']])=>planCoordinatedSanad(rows,new Map(rows.flat().map((id,i)=>[id,{x:xs[i]}])),[{from:'source',to:'target'}],700,192,80);
+assert.equal(portPlan([250,250.25]).edgePaths[0].d,'M250.125 80 V143','near-aligned cards retain a truly straight orthogonal edge');
+assert.equal(portPlan([150,470]).edgePaths[0].d,'M246 58 H470 V143','clear facing side exit shortens an independent edge');
+const blockedSide=portPlan([150,470,470],[['source','obstacle'],['target']]);
+assert.ok(blockedSide.valid);
+assert.equal(blockedSide.edgePaths[0].d,'M150 80 V168 H373','blocked departure uses clear target-side entry');
+function checkCombinedRouting(paths:string[][]){
+ const before=JSON.stringify(paths),graph=combinedSanad(paths)!;
+ const width=Math.max(...graph.rows.map(row=>row.length))*276+48;
+ const centers=new Map([...placeSanad(graph.rows,graph.edges,width,276)].map(([id,x])=>[id,{x}]));
+ const plan=planCoordinatedSanad(graph.rows,centers,graph.edges,width,228,80);
+ assert.ok(plan.valid,plan.collisions.join(' | '));
+ assert.deepEqual(plan.edgePaths.map(e=>JSON.stringify([e.edgeIndex,e.from,e.to,e.routes])).sort(),graph.edges.map((e,i)=>JSON.stringify([i,e.from,e.to,e.routes])).sort());
+ assert.equal(JSON.stringify(paths),before);
+}
+const comparative=[['jazari','uqabi','ibnGhanim','ibnShuhadha','end'],['jazari','nuwayri','umyuti','samdasi','ibnShuhadha','end'],['jazari','umyuti','samdasi','ibnShuhadha','end']];
+checkCombinedRouting(comparative);
+assert.deepEqual(sanadPositions(comparative,'umyuti'),[2,3]);
+console.log('PASS mixed-rank partial merge denial, centered fan-out, clear side ports, exact edge membership and orthogonality');
 const filtered=makePlan([['A','B'],['X','Y']],[
  {from:'A',to:'X',routes:[0]},{from:'B',to:'Y',routes:[1]},
 ]).plan;
@@ -448,6 +479,7 @@ for(const imam of QURRA){
  assert.ok(graph.paths.every(path=>path[0]==='imam:'+imam.id),'Cross-reader links in '+imam.id);
  assert.ok(graph.paths.every(path=>path.length>=2&&new Set(path).size===path.length),'Invalid path for '+imam.id);
  assert.ok(graph.paths.length<=120,'Historical branch preview exceeds safety cap for '+imam.id);
+ checkCombinedRouting(graph.paths);
 }
 console.log('All ten Imam-to-Companions source-indexed graph layouts passed');
 

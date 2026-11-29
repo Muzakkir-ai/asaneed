@@ -97,12 +97,15 @@ export function groupSanadConnections(
  // may be an ancestor or belong to a completely separate branch. Each
  // transmission retains its own arrow unless all parents pass the strict
  // same-rank, adjacent and common-upstream policy below.
+ const incomingCount=new Map<string,number>();
+ for(const edge of edges)incomingCount.set(edge.to,(incomingCount.get(edge.to)??0)+1);
+ const hasSkippedParent=new Set(edges.filter(e=>rankOf.get(e.to)!>rankOf.get(e.from)!+1).map(e=>e.to));
  const shared=sharedSanadBuses(rows,edges);
  for(const bus of shared){
   const indices=bus.edgeIndices.filter(i=>!used.has(i));
   if(indices.length!==bus.edgeIndices.length)continue;
   if(bus.from.some(from=>bus.to.some(to=>!indices.some(i=>edges[i].from===from&&edges[i].to===to))))continue;
-  if(bus.from.length>1&&!canShareSanadFanIn(bus.from,rows,edges,centers,cardWidth))continue;
+  if(bus.from.length>1&&(bus.to.some(to=>hasSkippedParent.has(to))||!canShareSanadFanIn(bus.from,rows,edges,centers,cardWidth)))continue;
   // A partially overlapping biclique would leave another connection entering
   // the same child as a second arrow. Only bundle an entire rank-gap component.
   const completeIncoming=bus.to.every(to=>edges.every(e=>
@@ -121,7 +124,7 @@ export function groupSanadConnections(
    if(available.length<2)continue;
    const indices=[source,other].flatMap(from=>available.map(target=>
     edges.findIndex((e,i)=>!used.has(i)&&e.from===from&&e.to===target)));
-   const completelyLinked=indices.every(i=>i>=0)
+   const completelyLinked=available.every(to=>!hasSkippedParent.has(to))&&indices.every(i=>i>=0)
     &&available.every(to=>edges.every(e=>rankOf.get(e.from)!==rank||e.to!==to||[source,other].includes(e.from)))
     &&[source,other].every(from=>edges.every(e=>rankOf.get(e.to)!==rank+1||e.from!==from||available.includes(e.to)));
    if(completelyLinked&&canShareSanadFanIn([source,other],rows,edges,centers,cardWidth))
@@ -137,7 +140,7 @@ export function groupSanadConnections(
    // when its children do not have competing incoming transmissions.
    for(const id of rows[rank+1]){
     const indices=remaining.filter(i=>edges[i].to===id);
-    if(indices.length>=2
+    if(indices.length>=2&&indices.length===incomingCount.get(id)&&!hasSkippedParent.has(id)
       &&canShareSanadFanIn(indices.map(i=>edges[i].from),rows,edges,centers,cardWidth)
       &&(!best||indices.length>best.indices.length))best={kind:'fan-in',indices};
    }
@@ -191,7 +194,11 @@ export function planCoordinatedSanad(
   const owners=(side==='source'?sourceOwners:targetOwners).get(id)||[group];
   const index=owners.indexOf(group);
   const step=Math.min(16,(cardWidth-28)/(owners.length+1));
-  return Math.round((xOf(id)+(index-(owners.length-1)/2)*step)*100)/100;
+  const fanOut=side==='source'?owners.find(i=>groups[i].kind==='fan-out'):undefined;
+  const trunkIndex=fanOut===undefined?-1:owners.indexOf(fanOut);
+  // Retain physical left-to-right port order around the centered trunk.
+  const offset=trunkIndex<0?index-(owners.length-1)/2:index-trunkIndex;
+  return Math.round((xOf(id)+offset*step)*100)/100;
  };
  const spans=new Map<string,{sources:Map<string,number>;targets:Map<string,number>}>();
  for(const [i,g] of groups.entries())spans.set(String(i),{
@@ -208,18 +215,14 @@ export function planCoordinatedSanad(
   const blocked=rows.slice(g.fromRank+1,g.toRank).flat().map(id=>xOf(id));
   const half=cardWidth/2+margin;
   const candidates=[sx,tx,(sx+tx)/2,8,width-8,
-   ...blocked.flatMap(cx=>[cx-half,cx+half])];
+   ...blocked.flatMap(cx=>[cx-half,cx+half]),...Array.from(corridors.values()).flatMap(x=>[x-14,x+14])];
   const safe=[...new Set(candidates.map(x=>Math.round(x*100)/100))]
    .filter(x=>x>=8&&x<=width-8&&blocked.every(cx=>Math.abs(cx-x)>=half-.01));
-  const chosen=(safe.length?safe:[8,width-8]).sort((a,b)=>{
-   const score=(x:number)=>Math.abs(sx-x)+Math.abs(tx-x)+
-    [...corridors].reduce((cost,[other,otherX])=>{
-     const og=groups[other];
-     const overlaps=og.fromRank<g.toRank&&og.toRank>g.fromRank;
-     return cost+(overlaps&&Math.abs(otherX-x)<14?200:0);
-    },0);
-   return score(a)-score(b);
-  })[0];
+  const separated=safe.filter(x=>[...corridors].every(([other,otherX])=>{
+   const og=groups[other];return og.fromRank>=g.toRank||og.toRank<=g.fromRank||Math.abs(otherX-x)>=14;
+  }));
+  const distance=(x:number)=>Math.abs(sx-x)+Math.abs(tx-x);
+  const chosen=(separated.length?separated:safe.length?safe:[8,width-8]).sort((a,b)=>distance(a)-distance(b)||Math.abs(a-sx)-Math.abs(b-sx))[0];
   corridors.set(gi,chosen);
  }
  // Mixed-rank fan-in feeders use an obstacle-free corridor around every
@@ -271,7 +274,7 @@ export function planCoordinatedSanad(
   }
   const sx=xs[0],tx=xs[1];
   if(g.toRank===g.fromRank+1){
-   if(Math.abs(sx-tx)>0.5)gapTask(i+':single',g.fromRank,sx,tx,2);
+   if(sx!==tx)gapTask(i+':single',g.fromRank,sx,tx,2);
   }else{
    const corridor=corridors.get(i)!;
    gapTask(i+':exit',g.fromRank,sx,corridor,3);
@@ -344,7 +347,7 @@ export function planCoordinatedSanad(
    let coords:{x:number;y:number}[];
    if(g.toRank===g.fromRank+1){
     const y=yFor(i+':single',g.fromRank);
-    coords=Math.abs(sx-tx)<=.5?[{x:sx,y:fromY},{x:tx,y:toY}]:
+    coords=sx===tx?[{x:sx,y:fromY},{x:tx,y:toY}]:
      [{x:sx,y:fromY},{x:sx,y},{x:tx,y},{x:tx,y:toY}];
    }else{
     const channel=corridors.get(i)!;
@@ -448,7 +451,24 @@ export function planCoordinatedSanad(
   };
   const sourceY=tops[rankOf.get(edge.from)!]+heightOf(edge.from)/2;
   const targetY=tops[rankOf.get(edge.to)!]+heightOf(edge.to)/2;
-  const alternatives=[edge.d,...([-1,1] as const).flatMap(side=>{
+  const source=cards.find(card=>card.id===edge.from)!,target=cards.find(card=>card.id===edge.to)!;
+  const departures=sourceOwners.get(edge.from)??[gi];
+  const sp=spans.get(String(gi))!,sx=sp.sources.get(edge.from)!,tx=sp.targets.get(edge.to)!;
+  const shorter:string[]=[];
+  if(departures.length===1&&arrivals.length===1){
+   const left=Math.max(source.left,target.left)+12,right=Math.min(source.right,target.right)-12;
+   if(left<=right){const x=Math.max(left,Math.min(right,(sx+tx)/2));shorter.push(pathFrom([{x,y:source.bottom},{x,y:target.top-1}]));}
+  }
+  for(const side of [-1,1]){
+   const exitX=side<0?source.left:source.right,entryX=side<0?target.left:target.right;
+   const departureY=Math.round(source.top+(source.bottom-source.top)*.72);
+   const arrivalY=Math.round(target.top+(target.bottom-target.top)*.3);
+   if(departures.length===1&&(tx-exitX)*side>=margin)
+    shorter.push(pathFrom([{x:exitX,y:departureY},{x:tx,y:departureY},{x:tx,y:target.top-1}]));
+   if(arrivals.length===1&&(sx-entryX)*side>=margin)
+    shorter.push(pathFrom([{x:sx,y:source.bottom},{x:sx,y:arrivalY},{x:entryX+side,y:arrivalY}]));
+  }
+  const alternatives=[edge.d,...shorter,...([-1,1] as const).flatMap(side=>{
    // Only the outermost teacher may enter on that side. Middle teachers
    // retain their top slots, so avoiding a crossing cannot reverse arrivals.
    if(arrivals.length>1&&arrivalIndex!==(side===-1?0:arrivals.length-1))return [];

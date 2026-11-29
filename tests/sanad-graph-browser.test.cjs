@@ -342,6 +342,31 @@ const {chromium}=require('playwright');
    assert.deepEqual(collisions,[],fixture+' never routes through unrelated narrator cards');
   }
 
+  // A real skipped-rank teacher prevents a partial sibling fan-in.
+  // Spacious diagrams retain readable cards by default but can fit all branches.
+  for(const width of [1100,390,320]){
+   await page.setViewportSize({width,height:900});
+   const section=page.getByTestId('coordinated-partial-mixed');
+   const incoming=await section.locator('path[data-to="target"]').evaluateAll(nodes=>nodes.map(node=>({from:node.dataset.from,index:Number(node.dataset.edgeIndex)})));
+   assert.deepEqual(incoming.map(edge=>edge.from).sort(),['a','b','root']);
+   const arrowGroups=await section.locator('g[data-routing-part="drop"],g[data-routing-part="single"]').evaluateAll(nodes=>nodes.map(node=>(node.dataset.edgeIndices||'').split(',').map(Number)));
+   for(const edge of incoming)assert.equal(arrowGroups.filter(ids=>ids.includes(edge.index)).length,1);
+   assert.equal(arrowGroups.filter(ids=>incoming.some(edge=>ids.includes(edge.index))).length,3,'separate arrow for each mixed-rank teacher');
+   const rootFeed=await section.evaluate(el=>{
+    const card=el.querySelector('[data-combined-narrator="root"]'),feed=[...el.querySelectorAll('g[data-routing-part="feed"] path')].find(p=>p.getAttribute('d').startsWith('M'+(card.offsetLeft+card.offsetWidth/2)+' '));
+    return !!feed;
+   });
+   assert.ok(rootFeed,'centered root feed at '+width);
+   const viewport=section.locator('[data-sanad-viewport]');
+   if(width<500){
+    await section.getByRole('button',{name:'عرض الرسم كاملًا',exact:true}).click();
+    await page.waitForFunction(()=>{const e=document.querySelector('[data-testid="coordinated-partial-mixed"] [data-sanad-viewport]');return e.scrollWidth<=e.clientWidth+1;});
+    await section.getByRole('button',{name:'تكبير لقراءة الأسماء',exact:true}).click();
+    await page.waitForFunction(()=>{const e=document.querySelector('[data-testid="coordinated-partial-mixed"] [data-sanad-viewport]');return e.scrollWidth>e.clientWidth;});
+    assert.equal(await section.locator('path[data-from][data-to]').count(),5);
+   }
+   if(process.env.ASANEED_SANAD_REVIEW_SCREENSHOTS)await section.screenshot({style:'nextjs-portal { display: none !important; }',path:process.env.ASANEED_SANAD_REVIEW_SCREENSHOTS+'/sanad-regression-partial-mixed-'+width+'.png'});
+  }
   // Visual QA of the exact new policy, not only generic old examples:
   // one permitted sibling merge and three prohibited fan-in arrangements.
   if(process.env.ASANEED_SANAD_REVIEW_SCREENSHOTS){

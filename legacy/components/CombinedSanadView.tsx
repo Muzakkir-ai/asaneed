@@ -79,7 +79,7 @@ export default function CombinedSanadView({paths,routeLabels,renderPerson,source
  const compact=available>0&&available<width;
  // Large historical branching diagrams must keep full-size Arabic names.
  // Allow horizontal scrolling instead of shrinking every narrator card.
- const scale=spacious?1:compact&&!zoomed?available/width:1;
+ const scale=compact&&(spacious?zoomed:!zoomed)?available/width:1;
  useEffect(()=>{
   const element=viewport.current;
   if(!element)return;
@@ -125,7 +125,7 @@ export default function CombinedSanadView({paths,routeLabels,renderPerson,source
  // saved paths. A filtered sanad always uses its individual actual edges.
  const buses=!coordinatedPlan&&route===null&&exactRoute===null
   ?sharedSanadBuses(graph.rows,graph.edges).filter(bus=>
-    canShareSanadFanIn(bus.from,graph.rows,graph.edges,
+    bus.to.every(to=>graph.edges.filter(edge=>edge.to===to).every(edge=>bus.from.includes(edge.from)))&&canShareSanadFanIn(bus.from,graph.rows,graph.edges,
      new Map([...centers].map(([id,x])=>[id,{x}])),cardWidth))
   :[];
  const bundledEdges=new Set(buses.flatMap(bus=>bus.edgeIndices));
@@ -168,11 +168,11 @@ export default function CombinedSanadView({paths,routeLabels,renderPerson,source
    </button>
    {coordinated&&!coordinatedPlan&&<span role="status" className="text-xs text-muted-foreground">تعذر توفير مسار آمن؛ يُعرض التخطيط السابق دون تعديل السند.</span>}
   </div>}
-  {compact&&!spacious&&<div className="flex flex-wrap items-center gap-2">
-   <button type="button" aria-pressed={zoomed} className="rounded border px-2 py-1 text-xs" onClick={()=>setZoomed(value=>!value)}>{zoomed?'عرض الرسم كاملًا':'تكبير لقراءة الأسماء'}</button>
-   {zoomed&&<span className="text-xs text-muted-foreground">مرّر أفقيًا لرؤية الفروع.</span>}
+  {compact&&<div className="flex flex-wrap items-center gap-2">
+   <button type="button" aria-pressed={scale===1} className="rounded border px-2 py-1 text-xs" onClick={()=>setZoomed(value=>!value)}>{scale===1?'عرض الرسم كاملًا':'تكبير لقراءة الأسماء'}</button>
+   {scale===1&&<span className="text-xs text-muted-foreground">مرّر أفقيًا لرؤية الفروع.</span>}
   </div>}
-  <div ref={viewport} className="overflow-x-auto rounded-lg border p-2" dir="ltr" data-sanad-viewport="">
+  <div ref={viewport} className="min-w-0 max-w-full overflow-x-auto rounded-lg border p-2" dir="ltr" data-sanad-viewport="">
    <div className="relative mx-auto overflow-hidden" style={{width:width*scale,height:height*scale}}>
    <div ref={canvas} className="absolute left-0 top-0 origin-top-left" style={{width,height,transform:`scale(${scale})`}}>
     <svg aria-hidden="true" className="pointer-events-none absolute inset-0 text-primary/70" strokeLinecap="butt" strokeLinejoin="miter" width={width} height={height}>
