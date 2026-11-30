@@ -135,7 +135,7 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
  assert.ok(zMerged);
  assert.equal(zMerged.split(zNames.z).length-1,1);
  assert.ok(zMerged.includes('عن '+zNames.z+'، عن '+['umy','qal','nuwa','uqbi'].map(id=>zNames[id]).join('، و')+'، عن '+zNames.jaz));
- assert.equal((zMerged.match(/\\(ح\\)/gu)||[]).length,1,'genuine earlier tahweel remains');
+ assert.equal((zMerged.match(/\(ح\)/gu)||[]).length,1,'genuine earlier tahweel remains');
  assert.equal(JSON.stringify([zTexts,zBranches]),zBefore);
  assert.ok(!compact.includes('ثم تلتقي الطرق عند'));
  assert.match(compact,/عن الشيخ salim \(ح\) وقرأ الشيخ wa أيضًا على الشيخ bkri، عن الشيخ salim، عن الشيخ mar، عن الشيخ ub \(ح\) وقد أخذت أيضًا عن الشيخ ay/u);
