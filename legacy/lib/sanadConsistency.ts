@@ -1,5 +1,5 @@
 import {sanadKey,resolveSanadContinuation,compareStructuredRoute,type ChainComparison} from './unifiedSanad';
-import {nameWitnesses,orderedNameEvidence,implicitDurrahBoundary,normalizedSanadName as normalized} from './sanadNameEvidence';
+import {nameWitnesses,orderedNameEvidence,implicitDurrahBoundary} from './sanadNameEvidence';
 export {nameWitnesses,orderedNameEvidence} from './sanadNameEvidence';
 import {explicitUpperSanadEvidence} from './upperSanadEvidence';
 import {QURRA} from './qurra';
@@ -166,7 +166,7 @@ export function validateRoute(lib:BuilderLibrary,route:BuilderChain,witnesses=na
     // Exact, reviewed identity mapping to indexed printed names. The
     // passage is not the old riwayah record or a verbatim transcription.
     matched=1;
-    add('upper-source-identity-match','info','طابق تسلسل الهويات المحدد في شاهد التلاوة؛ ألفاظ الأسماء المختصرة موثقة في الفهرس، وليست نقلا حرفيا');
+    add('upper-source-identity-match','info','طابق تسلسل الهويات المحدد في '+(explicit.ref.kind==='published'?'شاهد المستنير المنشور':'شاهد التلاوة')+'؛ ألفاظ الأسماء المختصرة موثقة في الفهرس، وليست نقلا حرفيا');
    }
   }
  }else if(own.length===1&&shared.length<=1){
@@ -196,7 +196,7 @@ export function compareExplicitUpperSanad(lib:BuilderLibrary,route:BuilderChain,
  const match=explicit.valid&&audit.pathsChecked===1&&audit.pathsMatched===1&&audit.status!=='error';
  return {...base,status:'review',sourceIds:explicit.sourceId?[explicit.sourceId]:[],sourceText:explicit.ref.citation+'\n'+explicit.ref.url+'\n\n'+explicit.sourceText,
   paths:match?base.paths.map(p=>({...p,matched:p.names,missing:[]})):base.paths,
-  notes:[...base.notes,match?'طابق ترتيب الهويات المرجع المحدد.':'يلزم مراجعة المرجع المحدد أو تسلسل الهويات.',
+  notes:[...base.notes.filter(n=>!n.startsWith('نص الدرة يبدأ بعد مؤلف الكتاب؛')),match?'طابق ترتيب الهويات المرجع المحدد.':'يلزم مراجعة المرجع المحدد أو تسلسل الهويات.',
    'مرجع مستقل للمقارنة فقط؛ لا اعتماد تلقائي ولا استبدال للنص التاريخي أو التتمة.']};
 }
 export function validateLinkedRecord(lib:BuilderLibrary,record:LinkedSanadRecord,witnesses=nameWitnesses(lib.people)):ConsistencyEntry|null{
