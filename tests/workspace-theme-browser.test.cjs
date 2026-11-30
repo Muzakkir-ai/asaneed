@@ -124,8 +124,15 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   assert.equal(await graphReview.locator('[data-sanad-node]').count(),8);
   const meeting=graphReview.locator('[data-sanad-node="p-9"]');
   assert.equal(await meeting.locator('[data-narrator-level]').getAttribute('data-narrator-level'),'٦');
-  assert.deepEqual(await meeting.locator('[data-narrator-secondary-level]').allTextContents(),['٧','٨'],'all alternate saved path positions remain visible');
-  assert.deepEqual(await jointReview.locator('[data-narrator-level]').evaluateAll(els=>els.map(e=>e.dataset.parallelLabel||'')),['','أ','ب',''],'parallel suffixes distinguish equal positions');
+  assert.equal(await meeting.locator('[data-narrator-secondary-level]:visible').count(),0,'secondary positions hidden by default');
+  const otherPositions=meeting.locator('[data-sanad-positions-toggle]');
+  assert.equal(await otherPositions.getAttribute('aria-expanded'),'false');
+  await otherPositions.click();
+  assert.equal(await otherPositions.getAttribute('aria-expanded'),'true');
+  assert.deepEqual(await meeting.locator('[data-narrator-secondary-level]:visible').allTextContents(),['٧','٨'],'all alternate saved positions available on demand');
+  await otherPositions.click();
+  assert.equal(await meeting.locator('[data-narrator-secondary-level]:visible').count(),0,'collapse restores highest-only view');
+  assert.equal(await jointReview.locator('[data-parallel-label]').count(),0,'equal numeric positions have no alphabetical suffix');
   for(const [i,length] of [[1,6],[2,7],[3,8]]){
    await graphReview.getByRole('button',{name:new RegExp('المسار '+['١','٢','٣'][i-1])}).click();
    assert.equal(await graphReview.locator('[data-sanad-node]').count(),length);
