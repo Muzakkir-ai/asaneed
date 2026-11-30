@@ -3,7 +3,7 @@ import {compareExplicitUpperSanad} from '../legacy/lib/sanadConsistency';
 import assert from 'node:assert/strict';
 import {orderedNameEvidence,nameWitnesses,auditSanadConsistency,validateRoute,validateLinkedRecord,selectKubraRawiSuffix,groupConsistencyIssues,prepareRouteContinuation} from '../legacy/lib/sanadConsistency';
 import type {BuilderLibrary,BuilderChain,BuilderPerson} from '../legacy/lib/bookBuilder';
-import type {ContinuationSection} from '../legacy/lib/unifiedSanad';
+import {compareStructuredRoute,type ContinuationSection} from '../legacy/lib/unifiedSanad';
 const p=(id:string,name:string,aliases:string[]=[]):BuilderPerson=>({id,name,display_name:'',archived:false,aliases:aliases.map(name=>({name,key:name}))});
 const people=[p('author','أبي القاسم الشاطبي'),p('teacher','أبي محمد علي',['أبو محمد علي']),p('rawi','أبي موسى عيسى بن مينا المدني'),p('imam','أبي عبد الرحمن نافع المدني')];
 const parent:BuilderChain={id:'parent',book_id:'book',book_chain_id:null,kind:'book',title:'سند الكتاب',route_code:'',qari_id:'',rawi:'',continuation:'',confirmed:true,archived:false,revision:1,branches:[[]]};
@@ -151,12 +151,12 @@ console.log('PASS save scope: explicit Kubra provenance, stale revision, source 
  // Explicit upper-source associations never replace the historical source
  // or the approved continuation. Use production identity-only fixtures;
  // no personal data, no database writes.
-for(const ref of REVIEWED_UPPER_EVIDENCE){
+for(const ref of REVIEWED_UPPER_EVIDENCE.filter(r=>r.kind!=='published')){
  const author=p(ref.authorId,'مؤلف الكتاب');
  const all=[author,...ref.parents.map(w=>p(w.id,w.name)),...ref.children.map(w=>p(w.id,w.name))];
  const pp:BuilderChain={...parent,id:ref.parentId,book_id:ref.bookId,confirmed:false,branches:[ref.parents.map(w=>node(w.id))]};
  const rr:BuilderChain={...route,id:ref.routeId,route_code:ref.routeCode,book_id:ref.bookId,book_chain_id:ref.parentId,qari_id:ref.qariId,rawi:ref.rawi,reading_scope:ref.scope as BuilderChain['reading_scope'],confirmed:false,continuation_ids:null,continuation:'عن الإمام نص محفوظ',branches:[ref.children.map(w=>node(w.id))]};
- const ss={id:ref.sourceId,title:ref.kind==='independent'?'مرجع مستقل':'CHAIN:'+ref.qariId+':'+ref.rawi,body:ref.kind==='independent'?[...ref.parents.map(w=>w.name),author.name,...ref.children.map(w=>w.name)].join('، عن '):'نص الرواية القديم المحفوظ بلا تغيير'};
+ const ss={id:ref.sourceId!,title:ref.kind==='independent'?'مرجع مستقل':'CHAIN:'+ref.qariId+':'+ref.rawi,body:ref.kind==='independent'?[...ref.parents.map(w=>w.name),author.name,...ref.children.map(w=>w.name)].join('، عن '):'نص الرواية القديم المحفوظ بلا تغيير'};
  const ll:BuilderLibrary={...lib,people:all,books:[{id:ref.bookId,title:ref.kind==='independent'?'المصباح':'الدرة',author_id:ref.authorId,archived:false}],chains:[pp,rr],continuationSections:[ss]};
  const original=JSON.stringify(ll);
  assert.equal(explicitUpperSanadEvidence(ll,rr)?.valid,true);
@@ -182,3 +182,50 @@ for(const ref of REVIEWED_UPPER_EVIDENCE){
  if(ref.kind==='independent')assert.equal(validateRoute({...ll,continuationSections:[{...ss,body:'نص غير مطابق'}]},rr).pathsMatched,0);
 }
 console.log('PASS explicit upper references: exact reviewed IDs, preserved titles and old source, scope, parent, missing reference, no automatic review');
+
+ // Both renderer and audit use the same ordered alias evidence, including
+ // repeated identities, ambiguous aliases and an implicit author boundary.
+const cmp=compareStructuredRoute(lib.books[0],parent,route,people,[sections[0]]);
+assert.equal(cmp.status,'match');
+assert.equal(cmp.paths[0].missing.length,0);
+assert.ok(cmp.notes.some(n=>n.includes('بديل محفوظ فريد')));
+const ambiguousPeople=[...people,p('ambiguous','شخص آخر',['أبو محمد علي'])];
+assert.equal(compareStructuredRoute(lib.books[0],parent,route,ambiguousPeople,[sections[0]]).status,'review');
+assert.ok(compareStructuredRoute(lib.books[0],parent,route,ambiguousPeople,[sections[0]]).paths[0].missing.includes(people[1].name));
+const repeated={...route,branches:[[node('teacher'),node('teacher'),node('rawi')]]};
+const repeatedComparison=compareStructuredRoute(lib.books[0],parent,repeated,people,[sections[0]]);
+assert.equal(repeatedComparison.paths[0].matched.filter(n=>n===people[1].name).length,1);
+assert.equal(repeatedComparison.paths[0].missing.filter(n=>n===people[1].name).length,1);
+const durrahComparison=compareStructuredRoute(durrahLib.books[0],durrahParent,{...durrahRoute,continuation:'عن الإمام'},durrahPeople,[durrahSource]);
+assert.equal(durrahComparison.status,'review','unverified author junction remains explicit');
+assert.ok(durrahComparison.paths.every(p=>!p.missing.length&&!p.matched.includes(durrahPeople[0].name)&&p.names.includes(durrahPeople[0].name)));
+assert.ok(durrahComparison.notes.some(n=>n.includes('اتصال المؤلف')));
+assert.ok(compareStructuredRoute({...durrahLib.books[0],title:'الشاطبية'},durrahParent,{...durrahRoute,continuation:'عن الإمام'},durrahPeople,[durrahSource]).paths.every(p=>p.missing.includes(durrahPeople[0].name)));
+const missingTeacher={...durrahSource,body:durrahSource.body.replace('أبي عبد الله محمد بن أحمد الصائغ المصري','شيخ آخر')};
+assert.ok(compareStructuredRoute(durrahLib.books[0],durrahParent,{...durrahRoute,continuation:'عن الإمام'},durrahPeople,[missingTeacher]).paths.every(p=>p.missing.includes(durrahPeople[3].name)));
+for(const ref of REVIEWED_UPPER_EVIDENCE.filter(r=>r.kind==='published')){
+ const all=[p(ref.authorId,ref.authorName!),...ref.parents.map(w=>p(w.id,w.name)),...ref.children.map(w=>p(w.id,w.name))];
+ const pp:BuilderChain={...parent,id:ref.parentId,book_id:ref.bookId,confirmed:true,reading_scope:'kubra',branches:[ref.parents.map(w=>node(w.id))]};
+ const rr:BuilderChain={...route,id:ref.routeId,route_code:ref.routeCode,book_id:ref.bookId,book_chain_id:ref.parentId,qari_id:ref.qariId,rawi:ref.rawi,reading_scope:'kubra',confirmed:true,continuation_ids:null,continuation_override:false,continuation:ref.rawiClause+'، عن الإمام',branches:[ref.children.map(w=>node(w.id))]};
+ const ll:BuilderLibrary={...lib,people:all,books:[{id:ref.bookId,title:'المستنير',author_id:ref.authorId,archived:false}],chains:[pp,rr],continuationSections:[]};
+ const original=JSON.stringify(ll);
+ assert.equal(explicitUpperSanadEvidence(ll,rr)?.valid,true);
+ const audit=validateRoute(ll,rr);
+ assert.equal(audit.pathsMatched,1);
+ assert.ok(audit.issues.some(i=>i.code==='legacy-continuation'));
+ assert.ok(!audit.issues.some(i=>i.code==='kubra-independent-source-needed'));
+ const comparison=compareExplicitUpperSanad(ll,rr,audit)!;
+ assert.equal(comparison.status,'review');
+ assert.equal(comparison.paths[0].missing.length,0);
+ assert.deepEqual(comparison.sourceIds,[]);
+ assert.ok(comparison.sourceText.includes(ref.citation)&&comparison.sourceText.includes(ref.parentUrl!));
+ assert.equal(selectKubraRawiSuffix(ll,rr,ref.url),null);
+ assert.equal(prepareRouteContinuation(ll,rr).continuation,rr.continuation);
+ for(const bad of [{...rr,confirmed:false},{...rr,reading_scope:'sughra' as const},{...rr,continuation:'changed'},{...rr,continuation_ids:['new']},{...rr,branches:[rr.branches[0].slice(1)]},{...rr,rawi:'other'}]){
+  assert.equal(explicitUpperSanadEvidence(ll,bad)?.valid,false);
+  assert.equal(validateRoute(ll,bad).pathsMatched,0);
+ }
+ assert.equal(explicitUpperSanadEvidence({...ll,people:all.map(person=>person.id===ref.authorId?{...person,name:'other'}:person)},rr)?.valid,false);
+ assert.equal(JSON.stringify(ll),original,'legacy data preserved');
+}
+console.log('PASS unified comparison: aliases, repeated occurrences, Durrah boundary, published Mustanir witnesses and legacy isolation');
