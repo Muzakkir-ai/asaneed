@@ -1,4 +1,7 @@
 'use client';
+import SanadConsistencyPanel from '../../legacy/components/SanadConsistencyPanel';
+import {auditSanadConsistency} from '../../legacy/lib/sanadConsistency';
+import {linkedHoldingFixtures} from '../../tests/fixtures/linked-holding-revisions';
 import CombinedSanadView from '../../legacy/components/CombinedSanadView';
 import {optimizeSanadPorts} from '../../legacy/lib/sanadConnectorRouting';
 import BranchPersonCard from '../../legacy/components/BranchPersonCard';
@@ -117,9 +120,16 @@ const rightSideExitRoute=sideExitExample(120,440);
 const leftSideExitRoute=sideExitExample(440,120);
 
 
+const sample=linkedHoldingFixtures[0],sampleIds=sample.people.map(p=>p.id);
+const sampleRoute:BuilderChain={...route,id:'linked-route',book_chain_id:parent.id,branches:[sampleIds.slice(1).map(person_id=>({person_id,route_source:false}))],continuation:sample.continuation,revision:sample.currentRevision};
+const sampleLib:BuilderLibrary={...library,people:sample.people,books:[{...library.books[0],author_id:sampleIds[0]}],chains:[parent,sampleRoute]};
+const sampleRecord={id:'historical',kind:'ijazahHoldings',payload:{qariId:sampleRoute.qari_id,rawi:sampleRoute.rawi,builderRouteId:sampleRoute.id,builderRevision:sample.savedRevision,personalChain:sample.body}};
+const panelReport=auditSanadConsistency(sampleLib,[sampleRecord,{...sampleRecord,id:'current',payload:{...sampleRecord.payload,builderRevision:sample.currentRevision}},{...sampleRecord,id:'changed',payload:{...sampleRecord.payload,personalChain:sample.body+' نص زائد'}},{...sampleRecord,id:'unknown',payload:{...sampleRecord.payload,builderRevision:undefined}}]);
+
 export default function Review(){
  return <main className="zite-app min-w-0 space-y-4" dir="rtl">
   <script type="application/json" id="fixture-library" dangerouslySetInnerHTML={{__html:JSON.stringify(library)}}/>
+  <div data-testid="consistency-report"><SanadConsistencyPanel report={panelReport} onRefresh={()=>{}}/></div>
   <div data-testid="reading"><PersonalSanadInput value={source} personIds={personIds} complete onApply={()=>{}}/></div>
   <div data-testid="book"><ConnectedChainEditor lib={library} start={author} startId={people[0].id} end={rawi} roles branches={branches} onChange={()=>{}} onCreate={async()=>{throw Error('fixture');}}/></div>
   <div data-testid="saved"><SavedRouteGraph library={library} route={route}/></div>
