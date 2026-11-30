@@ -90,9 +90,33 @@ export function mergeOrderedSanadText(texts:string[],branches:Pick<SanadBranch,'
  if(order.length!==all.size)return null;
  // Encounter meeting points from the living student toward older teachers.
  const terminal=inputRoutes[0].at(-1)!;
+ // A teacher may also be a meeting point of a different route (e.g.
+ // al-Umyuti). Do not end the student's direct teacher group prematurely.
+ // Identify only explicit student -> teacher -> same onward narrator paths.
+ // These temporary display tokens are never persisted as narrator IDs.
+ const groups:{student:string;onward:string;teachers:string[];token:string}[]=[];
+ for(const [student,teachers] of outgoing){
+  const byOnward=new Map<string,string[]>();
+  for(const teacher of teachers){
+   const next=outgoing.get(teacher);
+   if(next?.size!==1)continue;
+   const onward=[...next][0];
+   const list=byOnward.get(onward)??[];
+   list.push(teacher);byOnward.set(onward,list);
+  }
+  for(const [onward,list] of byOnward){
+   if(list.length<2||!list.some(id=>(incoming.get(id)?.size??0)>1))continue;
+   let token='@direct-teacher-group:'+groups.length;
+   while(all.has(token)||groups.some(g=>g.token===token))token+=':';
+   const shared=list.filter(id=>(incoming.get(id)?.size??0)>1);
+   groups.push({student,onward,teachers:[...shared,...list.filter(id=>!shared.includes(id))],token});
+  }
+ }
+ const groupedTeachers=new Set(groups.flatMap(g=>g.teachers));
  const joins=order.filter(id=>{
   const parents=[...(incoming.get(id)??[])];
   if(parents.length<2)return false;
+  if(id!==terminal&&groupedTeachers.has(id))return false;
   const students=incoming.get(parents[0]);
   // Keep a direct teacher group inside its route to the next meeting.
   return id===terminal||students?.size!==1||!parents.every(parent=>
@@ -102,7 +126,8 @@ export function mergeOrderedSanadText(texts:string[],branches:Pick<SanadBranch,'
  if(!joins.includes(terminal))joins.push(terminal);
  const mentioned=new Set<string>();
  let text='',previousMeeting:string|undefined;
- const person=(id:string)=>(names.get(id)||'').replace(/[،.\s]+$/u,'').replace(/^أبو(?=\s)/u,'أبي');
+ const literalPerson=(id:string)=>(names.get(id)||'').replace(/[،.\s]+$/u,'').replace(/^أبو(?=\s)/u,'أبي');
+ const person=(id:string)=>groups.find(g=>g.token===id)?.teachers.map(literalPerson).join('، و')??literalPerson(id);
  const subject=(id:string)=>person(id).replace(/^أَبِي(?=\s)/u,'أَبُو').replace(/^أبي(?=\s)/u,'أبو');
  const alternateIntro=()=> 'وقد أخذت أيضًا عن ';
  function renderBlocks(blocks:SanadPathBlock[],intro:string,pivot?:string):string {
@@ -156,7 +181,29 @@ export function mergeOrderedSanadText(texts:string[],branches:Pick<SanadBranch,'
   // Put the route that continues the previous meeting before independent arrivals.
   const ordered=partials.filter(path=>path[0]===previousMeeting)
    .concat(partials.filter(path=>path[0]!==previousMeeting));
-  const blocks=sanadPathLayout(ordered,true);
+  // Replace a complete set of otherwise identical explicit paths with
+  // one display token. Require every alternative with identical prefix
+  // and suffix; never infer an unselected route or change its identity.
+  let displayPaths=ordered;
+  for(const group of groups){
+   if(group.onward!==meeting)continue;
+   const buckets=new Map<string,{path:string[];index:number;teacher:string}[]>();
+   for(let i=0;i<displayPaths.length;i++){
+    const path=displayPaths[i],teacher=path.at(-1);
+    if(path.at(-2)!==group.student||!teacher||!group.teachers.includes(teacher))continue;
+    const k=JSON.stringify(path.slice(0,-1));
+    const bucket=buckets.get(k)??[];
+    bucket.push({path,index:i,teacher});buckets.set(k,bucket);
+   }
+   const replacements=new Map<number,string[]>(),removed=new Set<number>();
+   for(const bucket of buckets.values()){
+    if(bucket.length!==group.teachers.length||group.teachers.some(id=>!bucket.some(p=>p.teacher===id)))continue;
+    const first=bucket[0];replacements.set(first.index,[...first.path.slice(0,-1),group.token]);
+    bucket.slice(1).forEach(p=>removed.add(p.index));
+   }
+   displayPaths=displayPaths.flatMap((path,i)=>removed.has(i)?[]:[replacements.get(i)??path]);
+  }
+  const blocks=sanadPathLayout(displayPaths,true);
   if(!blocks)return null;
   const first=blocks[0];
   const meetingBlock={kind:'person' as const,id:meeting};
