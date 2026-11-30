@@ -229,7 +229,7 @@ export default function CombinedSanadView({paths,routeLabels,renderPerson,source
     </svg>
     {[...points].map(([id,point])=><div key={id} data-combined-narrator={id} dir="rtl" className={((route!==null||exactRoute!==null)&&!shownPaths.some(path=>path.includes(id))?'absolute opacity-40':'absolute')+(spacious?' [&_.narrator-person-card]:shadow-sm':'')} style={{left:point.x-cardWidth/2,top:point.y,width:cardWidth}}>
      <button type="button" data-trace-person={id} aria-label="تتبّع مسارات الراوي" aria-pressed={focused===id} title="تتبّع مسارات الراوي" onClick={()=>setFocused(current=>current===id?null:id)} style={{right:19,top:48,width:20,height:20,minWidth:20,maxWidth:20,minHeight:20,maxHeight:20,padding:0}} className={"absolute z-10 inline-flex items-center justify-center rounded-md border bg-background/95 text-primary shadow-sm transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 "+(focused===id?"border-primary bg-primary/10":"border-primary/20")}><Waypoints size={12} strokeWidth={2} aria-hidden="true"/></button>
-     <div className={"[&>article>div:first-child]:min-h-20 [&>article>div>div:last-child]:hidden"+(focused!==null&&!tracedNodes.has(id)?' opacity-50':'')}><SanadNodePresentation labels={presentation.get(id)||[]} preview>{renderPerson(id,sanadPositions(shownPaths,id))}</SanadNodePresentation></div>
+     <div className={"[&>article>div:first-child]:min-h-20 [&>article>div:first-child>div:last-child]:hidden"+(focused!==null&&!tracedNodes.has(id)?' opacity-50':'')}><SanadNodePresentation labels={presentation.get(id)||[]} preview>{renderPerson(id,sanadPositions(shownPaths,id))}</SanadNodePresentation></div>
     </div>)}
    </div>
   </div>
