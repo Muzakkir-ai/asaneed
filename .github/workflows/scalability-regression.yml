@@ -34,6 +34,7 @@ jobs:
       - run: npm run test:account-setup
       - run: npm run test:editor
       - run: node tests/public-verification.test.cjs
+      - run: node tests/security-request-bounds.test.cjs
   browser-regression:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

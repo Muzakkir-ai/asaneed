@@ -30,7 +30,7 @@ async function loadRoute() {
     mod._compile(code, filename);
     return mod.exports;
   }
-  for (const name of ['registration', 'verification']) {
+  for (const name of ['registration', 'verification', 'bounded-json']) {
     cache.set(`../../../lib/${name}`, await compile(`lib/${name}.ts`));
   }
   return (await compile('app/api/verify/route.ts')).POST;
@@ -200,6 +200,10 @@ async function main() {
     for (const input of ['{', '{"number":1}', '{"number":"9892-%"}', '{"number":["9892-10001"]}']) {
       await request(input, 400, { error: 'invalid_number' });
     }
+    const oversized = await post(new Request('http://localhost/api/verify', {method:'POST',body:new ReadableStream({start(controller){controller.enqueue(new TextEncoder().encode('ع'.repeat(2100)));controller.close();}}),duplex:'half',headers:{'x-vercel-forwarded-for':'192.0.2.1'}}));
+    assert.equal(oversized.status,413);
+    assert.deepEqual(await oversized.json(),{error:'request_too_large'});
+    assert.equal(oversized.headers.get('cache-control'),'no-store');
     assert.equal(rpcCalls, beforeInvalid);
     await request(JSON.stringify({ number }), 503, { error: 'unavailable' }, { 'x-forwarded-for': '192.0.2.1' });
     delete process.env.CERTIFICATE_LOOKUP_CAPABILITY;

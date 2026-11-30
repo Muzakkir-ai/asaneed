@@ -1,3 +1,4 @@
+import {readBoundedJson,RequestTooLarge} from '../../../lib/bounded-json';
 import {NextResponse} from 'next/server';
 import {createClient} from '../../../lib/supabase/server';
 export const dynamic='force-dynamic';
@@ -16,10 +17,10 @@ export async function GET(){try{
  }catch(e){return NextResponse.json({error:e instanceof Error?e.message:'Unavailable'},{status:403});}}
 export async function POST(request:Request){
  if(request.headers.get('origin')!==new URL(request.url).origin)return NextResponse.json({error:'Forbidden origin'},{status:403});
- try{const client=await administrator();const body=await request.json();
+ try{const client=await administrator();const body=await readBoundedJson(request,5000) as Record<string,any>;
  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  if(!uuid.test(body.studentId)||body.accountId&&!uuid.test(body.accountId))throw Error('Choose a student and account');
  const {error}=await client.rpc('set_student_account',{student:body.studentId,account:body.accountId||null});if(error)throw Error(error.message);
  return NextResponse.json({success:true});
- }catch(e){return NextResponse.json({error:e instanceof Error?e.message:'Unable to save link'},{status:400});}
+ }catch(e){if(e instanceof RequestTooLarge)return NextResponse.json({error:'Request too large'},{status:413,headers:{'Cache-Control':'no-store'}});return NextResponse.json({error:e instanceof Error?e.message:'Unable to save link'},{status:400});}
 }
