@@ -30,10 +30,11 @@ assert.ok(validateRoute(lib,{...route,continuation_ids:null}).issues.some(x=>x.c
 assert.ok(validateRoute({...lib,continuationSections:[...sections,{...sections[0],id:'duplicate'}]},route).issues.some(x=>x.code==='source-selection'));
 const otherBook={...lib,books:[{...lib.books[0],title:'المصباح'}]};
 assert.equal(validateRoute(otherBook,route).pathsChecked,0,'do not use Shatibiyya text as another tariq witness');
-const linked=validateLinkedRecord(lib,record)!;
+const linkedLibrary={...lib,chains:[parent,{...route,continuation:'عن أبي عبد الرحمن نافع المدني صاحب القراءة'}]};
+const linked=validateLinkedRecord(linkedLibrary,record)!;
 assert.equal(linked.pathsMatched,1);
 assert.equal(linked.status,'consistent');
-assert.ok(validateLinkedRecord({...lib,chains:[parent,{...route,revision:2}]},record)!.issues.some(x=>x.code==='snapshot-revision'&&x.severity==='info'));
+assert.ok(validateLinkedRecord({...linkedLibrary,chains:[parent,{...linkedLibrary.chains[1],revision:2}]},record)!.issues.some(x=>x.code==='snapshot-revision'&&x.severity==='info'));
 assert.equal(validateLinkedRecord(lib,{...record,payload:{...record.payload,rawi:'ورش'}})!.status,'error');
 assert.equal(validateLinkedRecord(lib,{...record,payload:{...record.payload,builderRouteId:'missing'}})!.status,'error');
 assert.equal(validateLinkedRecord(lib,{...record,payload:{...record.payload,unifiedSanad:{routeId:'other'}}})!.status,'error');
@@ -255,3 +256,39 @@ for(const ref of REVIEWED_UPPER_EVIDENCE.filter(r=>r.branchChildren)){
 }
 assert.equal(REVIEWED_UPPER_EVIDENCE.length,9);
 console.log('PASS nine qualified references and exact multi-branch evidence; saved shared tail unchanged');
+
+// Actual 22 anonymized holding suffixes; no private prefix or owner/record IDs.
+import {linkedHoldingFixtures} from './fixtures/linked-holding-revisions';
+import {linkedContentEvidence} from '../legacy/lib/linkedSanadEvidence';
+import {normalizedSanadName} from '../legacy/lib/sanadNameEvidence';
+assert.equal(linkedHoldingFixtures.length,22);
+assert.equal(new Set(linkedHoldingFixtures.map(x=>x.route)).size,17);
+for(const f of linkedHoldingFixtures){
+ const ids=f.people.map(p=>p.id),w=nameWitnesses(f.people),before=JSON.stringify(f);
+ const evidence=linkedContentEvidence([ids],f.body,f.continuation,w);
+ assert.equal(evidence.status,'compatible',f.fixture+' route '+f.route+' '+evidence.reason);
+ const rr:BuilderChain={...route,id:'fixture-route',book_chain_id:'fixture-parent',revision:f.currentRevision,branches:[ids.slice(1).map(node)],continuation:f.continuation};
+ const ll:BuilderLibrary={...lib,people:f.people,books:[{id:'book',title:'كتاب تجريبي',author_id:ids[0],archived:false}],chains:[{...parent,id:'fixture-parent'},rr]};
+ const rec={id:f.fixture,kind:'ijazahHoldings',payload:{qariId:rr.qari_id,rawi:rr.rawi,builderRouteId:rr.id,builderRevision:f.savedRevision,personalChain:f.body}};
+ const entry=validateLinkedRecord(ll,rec)!;
+ assert.equal(entry.status,'consistent',f.fixture+' '+JSON.stringify(entry.issues));
+ assert.equal(entry.revisionState,'historical');
+ assert.ok(entry.issues.some(i=>i.code==='compatible-historical-revision'));
+ assert.equal(validateLinkedRecord(ll,{...rec,payload:{...rec.payload,builderRevision:f.currentRevision}})?.revisionState,'current');
+ assert.equal(validateLinkedRecord(ll,{...rec,payload:{...rec.payload,builderRevision:f.currentRevision+1}})?.status,'review');
+ const missing=linkedContentEvidence([[...ids.slice(0,1),'missing-person',...ids.slice(1)]],f.body,f.continuation,w);
+ assert.notEqual(missing.status,'compatible');
+ assert.equal(linkedContentEvidence([ids],f.body+' نص زائد',f.continuation,w).status,'continuation-differs');
+ assert.equal(linkedContentEvidence([ids],f.body,f.continuation+' نص محرف',w).status,'continuation-differs');
+ assert.equal(linkedContentEvidence([ids,[...ids].reverse()],f.body,f.continuation,w).status,'unverified');
+ assert.equal(linkedContentEvidence([[ids[0],ids[0],...ids.slice(1)]],f.body,f.continuation,w).status,'narrators-differ');
+ const normal=normalizedSanadName(f.body),first=normalizedSanadName(f.people[0].name);
+ assert.notEqual(linkedContentEvidence([ids],normal.replace(first,first+' عن راو زائد'),f.continuation,w).status,'compatible');
+ assert.notEqual(linkedContentEvidence([ids],normal.replace(first,first+' ح'),f.continuation,w).status,'compatible');
+ assert.equal(JSON.stringify(f),before,'fixture preserved');
+}
+assert.equal(linkedContentEvidence([['author','teacher','rawi']],body,'عن أبي عبد الرحمن نافع المدني صاحب القراءة',witness).status,'compatible');
+assert.equal(linkedContentEvidence([['author','teacher','rawi']],body.replace('عن أَبُو محمد علي، ','') ,'عن أبي عبد الرحمن نافع المدني صاحب القراءة',witness).status,'narrators-differ');
+assert.equal(linkedContentEvidence([['author','teacher','rawi']],body.replace('عن أَبُو محمد علي','عن راو زائد، عن أَبُو محمد علي'),'عن أبي عبد الرحمن نافع المدني صاحب القراءة',witness).status,'narrators-differ');
+assert.equal(linkedContentEvidence([['author','teacher','rawi']],body,'عن أبي عبد الرحمن نافع المدني صاحب القراءة',nameWitnesses([...people,p('ambiguous','شخص آخر',['أبو محمد علي'])])).status,'narrators-differ');
+console.log('PASS all 22 anonymized holdings, 17 routes, historical and current classifications, missing and extra narrators, changed continuation, ambiguous names and unverified branches');
