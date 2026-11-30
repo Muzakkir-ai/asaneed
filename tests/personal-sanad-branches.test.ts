@@ -41,3 +41,25 @@ assert.equal(plain.text,'كما أخذته عن '+main.map(n=>n.name).join('، �
 console.log('PASS: multiple explicit personal-sanad furu, stable reviewed text, valid graph reconstruction, and invalid branch protection');
 
 const decorated=main.map((n,i)=>({...n,name:i===1?'عن عن '+n.name+'،':n.name}));const decoratedBefore=JSON.stringify(decorated);const cleaned=composePersonalSanadBranches(decorated,branches);assert.equal(cleaned.text,assembled.text);assert.deepEqual(cleaned.ids,assembled.ids);assert.equal(JSON.stringify(decorated),decoratedBefore);
+
+import {insertPreparedNarrator} from '../legacy/lib/insertPreparedNarrator';
+const uwais='كما أخذته عن الشيخ عبد الوهاب بن قحطان، عن الشيخ عبد الغفار الدُّروبي، عن الشيخ عبد العزيز عيون السود، عن الشيخ محمد سليم الحلواني (ح). وقرأ الشيخ عبد الوهاب بن قحطان أيضًا على الشيخ بكري الطرابيشي، عن الشيخ محمد سليم الحلواني، عن الشيخ أحمد بن محمد المرزوقي، عن إبراهيم العُبيدي';
+const uPrep=prepareSavedSanadPeople(uwais,true,'end')!;
+const uIds=['wa','dar','eyes','salim','bkri','salim','mar','ub'];
+const uPeople=uPrep.tokens.map((t,i)=>({name:t.name,personId:uIds[i]}));
+const beforeUwais=JSON.stringify([uPrep,uPeople]);
+const added=insertPreparedNarrator(uPrep,uPeople,'salim','mar',{name:'الشيخ أحمد الحلواني',personId:'ahmad'});
+assert.ok(added);
+const newText=preparedSanadText(added.preparation,added.people.map(p=>p.name));
+assert.equal(newText,uwais.replace('، عن الشيخ أحمد بن محمد المرزوقي','، عن الشيخ أحمد الحلواني، عن الشيخ أحمد بن محمد المرزوقي'));
+assert.deepEqual(added.people.map(p=>p.personId),['wa','dar','eyes','salim','bkri','salim','ahmad','mar','ub']);
+assert.deepEqual(preparedSanadGraph(prepareSavedSanadPeople(newText,true,'end')!,added.people)?.paths,[['wa','dar','eyes','salim','ahmad','mar','ub'],['wa','bkri','salim','ahmad','mar','ub']]);
+assert.equal(JSON.stringify([uPrep,uPeople]),beforeUwais);
+assert.equal(insertPreparedNarrator(uPrep,uPeople,'salim','mar',{name:'duplicate',personId:'wa'}),null);
+assert.equal(insertPreparedNarrator(uPrep,uPeople,'wa','mar',{name:'invalid edge',personId:'x'}),null);
+const alternative=insertPreparedNarrator(uPrep,uPeople,'wa','bkri',{name:'شيخ جديد',personId:'new'});
+assert.ok(alternative);
+assert.deepEqual(preparedSanadGraph(alternative.preparation,alternative.people)?.paths,[['wa','dar','eyes','salim','mar','ub'],['wa','new','bkri','salim','mar','ub']]);
+const blank=insertPreparedNarrator(uPrep,uPeople,'salim','mar',{name:'',personId:'draft:1'});
+assert.ok(blank,'blank insertion can open a narrator picker without changing persisted data');
+console.log('PASS: insert into reviewed shared edge, preserve both Uwais paths and tahweel, reject duplicate and nonexistent edge');
