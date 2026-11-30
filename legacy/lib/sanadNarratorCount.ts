@@ -16,7 +16,7 @@ export function sanadNarratorCount(holding:AssemblyHolding,branch:SanadBranch,se
   const end=path.findIndex(id=>prophet(branch.names[id]));
   return end>0?end:null;
  });
- if(complete.every((length):length is number=>length!==null))return Math.max(...complete);
+ if(complete.every((length):length is number=>length!==null))return Math.min(...complete);
  if(holding.tariqNumber||holding.chainMode==='complete'||!holding.rawi)return null;
  const titles=new Set([`CHAIN:${holding.qariId}:${holding.rawi}`,`CHAIN:${holding.qariId}:sahaba`,`CHAIN:${holding.qariId}:prophet`]);
  if(QURRA.find(q=>q.id===holding.qariId)?.family==='seven')titles.add('من الإمام ابن الجزري إلى الإمام الداني — القراء السبعة');
@@ -61,7 +61,7 @@ export function sanadNarratorCount(holding:AssemblyHolding,branch:SanadBranch,se
   }
   walk(end,[]);
   if(invalid||!tails.length)return null;
-  lengths.push(path.length-1+Math.max(...tails));
+  lengths.push(path.length-1+Math.min(...tails));
  }
- return lengths.length?Math.max(...lengths):null;
+ return lengths.length?Math.min(...lengths):null;
 }
