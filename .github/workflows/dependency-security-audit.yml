@@ -23,3 +23,25 @@ jobs:
       - name: All dependencies (including development)
         if: always()
         run: npm audit --audit-level=high
+  next-lockfile-rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Generate targeted lockfile delta
+        run: |
+          cp package-lock.json /tmp/asaneed-old-lock.json
+          npm install --package-lock-only --ignore-scripts --save-exact next@16.4.6
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const before=JSON.parse(fs.readFileSync('/tmp/asaneed-old-lock.json','utf8')),after=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          const changed=Object.fromEntries(Object.entries(after.packages).filter(([key,v])=>JSON.stringify(v)!==JSON.stringify(before.packages[key])));
+          const removed=Object.keys(before.packages).filter(k=>!Object.hasOwn(after.packages,k));
+          console.log('ASANEED_LOCK_DELTA:'+JSON.stringify({changed,removed}));
+          NODE
+          npm audit --audit-level=moderate
