@@ -91,6 +91,7 @@ export default function PersonalSanadPeople({library,onPersonCreated,onApply,ini
     const person=existing[0]||created.get(sanadKey(node.name))||await create(node.name,'',false);
     created.set(sanadKey(node.name),person);node.personId=person.id;
    }
+   if(insertedEdge&&next.some(node=>node.draftId&&next.some(other=>other.personId===node.personId&&other.draftId!==node.draftId)))throw Error('الراوي المضاف موجود في موضع آخر من السند؛ راجع هويته');
    if(insertedEdge&&preparation&&!preparedSanadGraph(preparation,next))throw Error('راجع اتصالات الرواة؛ لا يمكن اعتماد سند غير متصل');
    setNodes(next);
    const generated=generate(next);onApply(generated.text,generated.ids);
