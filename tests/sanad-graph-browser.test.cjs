@@ -94,22 +94,43 @@ const {chromium}=require('playwright');
   for(const width of [1100,390,320]){
    await page.setViewportSize({width,height:900});
    const book=graph('book');
-   const flowBadges=()=>book.locator('[data-sanad-node] [data-narrator-level]:visible,[data-sanad-node] [data-narrator-secondary-level]:visible').evaluateAll(nodes=>nodes.map(n=>[n.textContent,n.getAttribute('data-parallel-label')||''].join(':')).sort());
-   const expected=await flowBadges();
-   assert.ok(expected.includes('٢:أ')&&expected.includes('٢:ب'),'parallel narrators share their actual level with distinct letters');
-   for(const id of ['reading','saved','personal']){
-    assert.deepEqual(await graph(id).locator('[data-sanad-node] [data-narrator-level]:visible,[data-sanad-node] [data-narrator-secondary-level]:visible').evaluateAll(nodes=>nodes.map(n=>[n.textContent,n.getAttribute('data-parallel-label')||''].join(':')).sort()),expected,id+' same level badges');
-   }
+   const primaryBadges=container=>container.locator('[data-narrator-level]:visible').evaluateAll(nodes=>nodes.map(n=>n.textContent).sort());
+   const expected=['١','٢','٢','٣','٣','٤'].sort();
+   const checkNumbering=async(container,context)=>{
+    assert.deepEqual(await primaryBadges(container),expected,context+' highest positions only; parallel narrators share the same numeric label');
+    assert.equal(await container.locator('[data-parallel-label]').count(),0,context+' no letter suffix attributes');
+    assert.equal(await container.locator('[data-narrator-secondary-level]:visible').count(),0,context+' secondary positions hidden by default');
+    const toggles=container.locator('[data-sanad-positions-toggle]:visible');
+    assert.equal(await toggles.count(),2,context+' two narrators have secondary positions');
+    const before=await container.locator('[data-narrator-level]:visible').count();
+    for(const toggle of await toggles.all()){
+     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+     await toggle.click();
+     assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    }
+    assert.deepEqual(await container.locator('[data-narrator-secondary-level]:visible').evaluateAll(nodes=>nodes.map(n=>n.textContent).sort()),['٤','٥'],context+' correct secondary positions on demand');
+    assert.equal(await container.locator('[data-narrator-level]:visible').count(),before);
+    for(const toggle of await toggles.all())await toggle.click();
+    assert.equal(await container.locator('[data-narrator-secondary-level]:visible').count(),0,context+' collapse restores uncluttered view');
+    assert.deepEqual(await primaryBadges(container),expected);
+   };
+   // Use a single graph container, not individual narrator nodes.
+   await checkNumbering(book,'book at '+width);
+   for(const id of ['reading','saved','personal'])await checkNumbering(graph(id),id+' at '+width);
    await book.getByRole('button',{name:'معاينة الرسم الشبكي',exact:true}).click();
    const preview=book.locator('[data-sanad-viewport]');
    await preview.waitFor();
    assert.equal(await preview.locator('[data-combined-narrator]').count(),6,'preview shares meeting node once');
-   assert.deepEqual(await preview.locator('[data-narrator-level],[data-narrator-secondary-level]').evaluateAll(nodes=>nodes.map(n=>[n.textContent,n.getAttribute('data-parallel-label')||''].join(':')).sort()),expected,'preview and editable flow use identical numeric and letter badges');
+   const edges=()=>preview.locator('[data-from][data-to]').evaluateAll(nodes=>nodes.map(n=>JSON.stringify([n.dataset.from,n.dataset.to,n.dataset.routes])).sort());
+   const beforeEdges=await edges();
+   await checkNumbering(preview,'network at '+width);
+   assert.deepEqual(await edges(),beforeEdges,'number disclosure does not change graph edges');
    assert.equal(await preview.getByRole('button',{name:/تعديل الراوي|إضافة راو|حذف الراوي/}).count(),0,'network preview never exposes editing actions');
    assert.ok(await page.locator('main.zite-app').evaluate(e=>e.scrollWidth<=e.clientWidth),'network preview stays inside mobile viewport');
    await book.getByRole('button',{name:'العودة إلى ترتيب السند',exact:true}).click();
-   assert.deepEqual(await flowBadges(),expected,'return preserves the original layout and badges');
+   assert.deepEqual(await primaryBadges(book),expected,'return preserves primary positions');
   }
+  console.log('PASS numeric-only primary badges, equal ranks, secondary disclosure, and unchanged edges across all graph views at 1100/390/320');
   // Straight connections are preferable whenever card interiors share an
   // unobstructed vertical corridor. An intervening card still forces a bypass.
   const straightCases=page.getByTestId('straight-port-regression');
@@ -165,7 +186,7 @@ const {chromium}=require('playwright');
      numberSize:[c.width,c.height],iconSize:[b.width,b.height],
      computed:{height:style.height,minHeight:style.minHeight,maxHeight:style.maxHeight,padding:style.padding,boxSizing:style.boxSizing,inlineHeight:control.style.height,offsetHeight:control.offsetHeight,classes:control.className},
      insideCard:b.bottom<=a.bottom+1,
-     beforeSecondary:!badgeRow||b.bottom<=badgeRow.getBoundingClientRect().top+1,
+     beforeSecondary:!badgeRow||badgeRow.hidden||b.bottom<=badgeRow.getBoundingClientRect().top+1,
     };
    }));
    for(const position of tracePlacements){
