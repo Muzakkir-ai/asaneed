@@ -151,7 +151,7 @@ console.log('PASS save scope: explicit Kubra provenance, stale revision, source 
  // Explicit upper-source associations never replace the historical source
  // or the approved continuation. Use production identity-only fixtures;
  // no personal data, no database writes.
-for(const ref of REVIEWED_UPPER_EVIDENCE.filter(r=>r.kind!=='published')){
+for(const ref of REVIEWED_UPPER_EVIDENCE.filter(r=>r.kind!=='published'&&!r.branchChildren)){
  const author=p(ref.authorId,'مؤلف الكتاب');
  const all=[author,...ref.parents.map(w=>p(w.id,w.name)),...ref.children.map(w=>p(w.id,w.name))];
  const pp:BuilderChain={...parent,id:ref.parentId,book_id:ref.bookId,confirmed:false,branches:[ref.parents.map(w=>node(w.id))]};
@@ -229,3 +229,29 @@ for(const ref of REVIEWED_UPPER_EVIDENCE.filter(r=>r.kind==='published')){
  assert.equal(JSON.stringify(ll),original,'legacy data preserved');
 }
 console.log('PASS unified comparison: aliases, repeated occurrences, Durrah boundary, published Mustanir witnesses and legacy isolation');
+
+for(const ref of REVIEWED_UPPER_EVIDENCE.filter(r=>r.branchChildren)){
+ const branches=ref.branchChildren!;
+ const all=[p(ref.authorId,'مؤلف الكتاب'),...new Map(branches.flat().map(w=>[w.id,p(w.id,w.name)])).values()];
+ const pp:BuilderChain={...parent,id:ref.parentId,book_id:ref.bookId,branches:[[]]};
+ const rr:BuilderChain={...route,id:ref.routeId,route_code:ref.routeCode,book_id:ref.bookId,book_chain_id:ref.parentId,qari_id:ref.qariId,rawi:ref.rawi,reading_scope:'sughra',confirmed:true,continuation_ids:null,continuation:'عن الإمام نص محفوظ',branches:branches.map(b=>b.map(w=>node(w.id)))};
+ const ss={id:ref.sourceId!,title:'CHAIN:'+ref.qariId+':'+ref.rawi,body:'نص الرواية القديم المحفوظ بلا تغيير'};
+ const ll:BuilderLibrary={...lib,people:all,books:[{id:ref.bookId,title:'الدرة',author_id:ref.authorId,archived:false}],chains:[pp,rr],continuationSections:[ss]};
+ const before=JSON.stringify(ll);
+ const audit=validateRoute(ll,rr);
+ assert.equal(explicitUpperSanadEvidence(ll,rr)?.valid,true);
+ assert.equal(audit.pathsChecked,2);
+ assert.equal(audit.pathsMatched,2);
+ const cmp=compareExplicitUpperSanad(ll,rr,audit)!;
+ assert.ok(cmp.paths.every(path=>path.missing.length===0));
+ assert.ok(cmp.sourceText.includes('(ح)'));
+ if(ref.routeCode==='1074')assert.equal(cmp.paths[0].names.at(-1),cmp.paths[1].names.at(-1));
+ if(ref.routeCode==='1075')assert.ok(cmp.sourceText.includes('من الكتاب'));
+ for(const bad of [{...rr,branches:[rr.branches[0]]},{...rr,branches:[rr.branches[1],rr.branches[0]]},{...rr,branches:[rr.branches[0],rr.branches[1].slice(1)]}]){
+  assert.equal(explicitUpperSanadEvidence(ll,bad)?.valid,false);
+  assert.equal(validateRoute(ll,bad).pathsMatched,0);
+ }
+ assert.equal(JSON.stringify(ll),before);
+}
+assert.equal(REVIEWED_UPPER_EVIDENCE.length,9);
+console.log('PASS nine qualified references and exact multi-branch evidence; saved shared tail unchanged');

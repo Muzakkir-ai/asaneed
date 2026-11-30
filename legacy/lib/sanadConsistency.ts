@@ -157,7 +157,7 @@ export function validateRoute(lib:BuilderLibrary,route:BuilderChain,witnesses=na
  // reading texts. This checks lexical coverage only, not branch equivalence.
  if(explicit){
   checked=paths.length;
-  if(explicit.valid&&paths.length===1){
+  if(explicit.valid&&paths.length>0){
    if(explicit.ref.kind==='independent'){
     const e=orderedNameEvidence(paths[0],explicit.sourceText,witnesses);
     if(!e.issues.length)matched=1;
@@ -165,7 +165,7 @@ export function validateRoute(lib:BuilderLibrary,route:BuilderChain,witnesses=na
    }else{
     // Exact, reviewed identity mapping to indexed printed names. The
     // passage is not the old riwayah record or a verbatim transcription.
-    matched=1;
+    matched=paths.length;
     add('upper-source-identity-match','info','طابق تسلسل الهويات المحدد في '+(explicit.ref.kind==='published'?'شاهد المستنير المنشور':'شاهد التلاوة')+'؛ ألفاظ الأسماء المختصرة موثقة في الفهرس، وليست نقلا حرفيا');
    }
   }
@@ -193,11 +193,12 @@ export function compareExplicitUpperSanad(lib:BuilderLibrary,route:BuilderChain,
  const parent=lib.chains.find(c=>c.id===route.book_chain_id&&!c.archived&&c.kind==='book');
  if(!book||!parent)return null;
  const base=compareStructuredRoute(book,parent,route,lib.people,[]);
- const match=explicit.valid&&audit.pathsChecked===1&&audit.pathsMatched===1&&audit.status!=='error';
+ const match=explicit.valid&&audit.pathsChecked>0&&audit.pathsChecked===audit.pathsMatched&&audit.status!=='error';
+ const completed=base.paths.map((p,i)=>{const child=route.branches[i%route.branches.length];const ids=explicit.completedBranches[i%route.branches.length]||[];const tail=ids.slice(child?.length||0).map(id=>lib.people.find(person=>person.id===id)?.name||'');return {...p,names:[...p.names,...tail]};});
  return {...base,status:'review',sourceIds:explicit.sourceId?[explicit.sourceId]:[],sourceText:explicit.ref.citation+'\n'+explicit.ref.url+'\n\n'+explicit.sourceText,
-  paths:match?base.paths.map(p=>({...p,matched:p.names,missing:[]})):base.paths,
+  paths:match?completed.map(p=>({...p,matched:p.names,missing:[]})):base.paths,
   notes:[...base.notes.filter(n=>!n.startsWith('نص الدرة يبدأ بعد مؤلف الكتاب؛')),match?'طابق ترتيب الهويات المرجع المحدد.':'يلزم مراجعة المرجع المحدد أو تسلسل الهويات.',
-   'مرجع مستقل للمقارنة فقط؛ لا اعتماد تلقائي ولا استبدال للنص التاريخي أو التتمة.']};
+   ...(explicit.ref.notes||[]),'مرجع مستقل للمقارنة فقط؛ لا اعتماد تلقائي ولا استبدال للنص التاريخي أو التتمة.']};
 }
 export function validateLinkedRecord(lib:BuilderLibrary,record:LinkedSanadRecord,witnesses=nameWitnesses(lib.people)):ConsistencyEntry|null{
  const p=record.payload,u=object(p.unifiedSanad),legacy=string(p.builderRouteId),structured=string(u.routeId),routeId=structured||legacy;
