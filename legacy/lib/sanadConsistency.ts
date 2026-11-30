@@ -1,3 +1,4 @@
+import {linkedContentEvidence,type LinkedContentEvidence} from './linkedSanadEvidence';
 import {sanadKey,resolveSanadContinuation,compareStructuredRoute,type ChainComparison} from './unifiedSanad';
 import {nameWitnesses,orderedNameEvidence,implicitDurrahBoundary} from './sanadNameEvidence';
 export {nameWitnesses,orderedNameEvidence} from './sanadNameEvidence';
@@ -7,7 +8,7 @@ import {readingIdentityLink} from './qurraRouteIdentities';
 import type {BuilderLibrary,BuilderPerson,BuilderChain} from './bookBuilder';
 
 export type ConsistencyIssue={code:string;severity:'error'|'review'|'info';message:string;personId?:string;personName?:string;branch?:number};
-export type ConsistencyEntry={id:string;kind:'route'|'holding'|'reading';label:string;issues:ConsistencyIssue[];status:'error'|'review'|'consistent';pathsChecked:number;pathsMatched:number};
+export type ConsistencyEntry={id:string;kind:'route'|'holding'|'reading';label:string;issues:ConsistencyIssue[];status:'error'|'review'|'consistent';pathsChecked:number;pathsMatched:number;linkedContent?:LinkedContentEvidence;revisionState?:'current'|'historical'|'unknown'};
 export type LinkedSanadRecord={id:string;kind:string;payload:Record<string,unknown>};
 const string=(x:unknown)=>typeof x==='string'?x:'';
 const object=(x:unknown):Record<string,unknown>=>x&&typeof x==='object'&&!Array.isArray(x)?x as Record<string,unknown>:{};
@@ -222,10 +223,17 @@ export function validateLinkedRecord(lib:BuilderLibrary,record:LinkedSanadRecord
   issues.push(...e.issues.map(i=>({...i,branch:branch+1})));
   issues.push(...aliasNotes(e.aliasesUsed,branch+1));
  }
- if(body.trim()&&paths.length&&matched<paths.length&&(typeof revision!=='number'||revision!==route.revision))add('snapshot-text-difference','review','النص المحفوظ يختلف عن الطريق الحالي؛ تُراجع النسخة ولا يُعاد توليدها آليًا');
- // A legacy snapshot can contain only one variant, or additional personal
- // narrators; neither an old revision nor extra text is corruption.
- return result(record.id,kind,label,issues,paths.length,matched);
+ const evidence=linkedContentEvidence(paths,body,route.continuation,witnesses);
+ const revisionState=typeof revision!=='number'?'unknown':revision===route.revision?'current':'historical';
+ if(evidence.status==='compatible'&&!issues.some(i=>i.severity!=='info')){
+  add(revisionState==='historical'?'compatible-historical-revision':'compatible-current-content','info',evidence.reason);
+  if(evidence.structuredBoundary)add('structured-rawi-boundary','info','الراوي موجود في النص عند حد صاحب الرواية؛ تمثيله بعقدة مستقلة لا يستلزم إعادة كتابة النص');
+  if(evidence.aliasesUsed&&!issues.some(i=>i.code==='preserved-alias'))add('preserved-alias','info','طابق المقطع اسمًا بديلًا مسجلًا فريدًا؛ يبقى لفظ المصدر محفوظًا');
+ }else if(evidence.status==='narrators-differ'||evidence.status==='continuation-differs'){
+  add('snapshot-text-difference','review','اختلاف نصي يحتاج مراجعة؛ لا إعادة توليد تلقائية');
+  add(evidence.status==='narrators-differ'?'linked-narrator-discrepancy':'linked-continuation-discrepancy','review',evidence.reason);
+ }else if(evidence.status==='unverified')add('linked-content-unverified','review',evidence.reason);
+ return {...result(record.id,kind,label,issues,paths.length,matched),linkedContent:evidence,revisionState};
 }
 export function auditSanadConsistency(lib:BuilderLibrary,records:readonly LinkedSanadRecord[]=[]){
  const witnesses=nameWitnesses(lib.people);
@@ -241,13 +249,13 @@ export type ConsistencyCategory='integrity'|'names'|'snapshots'|'branches'|'alia
 export const CONSISTENCY_CATEGORIES:readonly ConsistencyCategory[]=['integrity','names','snapshots','branches','aliases','boundaries','kubra','completion','other'];
 export function consistencyCategory(issue:ConsistencyIssue,entry:ConsistencyEntry):ConsistencyCategory{
  if(issue.severity==='error')return 'integrity';
- if(['snapshot-revision','unknown-snapshot-revision','snapshot-text-difference'].includes(issue.code))return 'snapshots';
- if(['name-not-found','name-out-of-order','ambiguous-name'].includes(issue.code))return 'names';
- if(['shared-tail','tahweel-preserved','rawi-endpoint-missing','missing-branches'].includes(issue.code))return 'branches';
+ if(['snapshot-revision','unknown-snapshot-revision','snapshot-text-difference','compatible-historical-revision','compatible-current-content','linked-content-unverified'].includes(issue.code))return 'snapshots';
+ if(['name-not-found','name-out-of-order','ambiguous-name','linked-narrator-discrepancy'].includes(issue.code))return 'names';
+ if(['shared-tail','tahweel-preserved','rawi-endpoint-missing','missing-branches','structured-rawi-boundary'].includes(issue.code))return 'branches';
  if(issue.code==='preserved-alias')return 'aliases';
  if(issue.code==='author-boundary-unverified'||issue.code.startsWith('upper-source-'))return 'boundaries';
  if(issue.code.startsWith('kubra-'))return 'kubra';
- if(['parent-unreviewed','route-unreviewed','missing-continuation','legacy-continuation'].includes(issue.code))return 'completion';
+ if(['parent-unreviewed','route-unreviewed','missing-continuation','legacy-continuation','linked-continuation-discrepancy'].includes(issue.code))return 'completion';
  return 'other';
 }
 export function groupConsistencyIssues(entry:ConsistencyEntry){
