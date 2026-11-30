@@ -24,11 +24,11 @@ console.log('Branch change wording, structured/textual convergence, source prese
 const repeated=[['j','b','a','q','i'],['j','c','a','m','i']];
 const repeatedText=renderBranchedSanad(repeated,name,subject,'','عن خلف');
 assert.equal(repeatedText.match(/سبط الخياط/g)?.length,1);
-assert.ok(repeatedText.includes('وهما قرآ على أبي محمد سبط الخياط'));
-assert.ok(repeatedText.includes('عن القطيعي، والمطوعي، وهما قرآ على إدريس'));
+assert.ok(repeatedText.includes('عن أبي محمد سبط الخياط'));
+assert.ok(repeatedText.includes('عن القطيعي، والمطوعي، عن إدريس'));
 assert.ok(!repeatedText.includes('(ح)'));
 const mixed=renderBranchedSanad([['j','b','a','c','q'],['j','d','a','e','m']],name,subject,'','عن إدريس');
-assert.ok(mixed.includes('وهما قرآ على أبي محمد سبط الخياط'));
+assert.ok(mixed.includes('عن أبي محمد سبط الخياط'));
 assert.ok(mixed.includes('(ح). وقرأ سبط الخياط أيضًا على'));
 
 const dirty=['عن الشيخ مُحَمَّد،،','عَنْ عن إبراهيم العُبيدي.','عن عبد الله والشيخة مريم؛'];
@@ -38,3 +38,24 @@ assert.equal(JSON.stringify(dirty),unchanged);
 assert.equal(renderSanadSequence(['عنترة بن شداد']),'عن عنترة بن شداد');
 assert.throws(()=>renderSanadSequence(['عن ']),/أكمل اسم الراوي/);
 assert.equal(renderBranchedSanad([['a','b']],id=>id==='a'?dirty[0]:dirty[1],id=>id,'','عن نص محفوظ؛'),'عن الشيخ مُحَمَّد، عن إبراهيم العُبيدي، عن نص محفوظ؛');
+
+ // Direct teachers of Zakariyya share a proven single onward narrator.
+ const zNames:Record<string,string>={z:'شيخ الإسلام زين الدين زكريا بن محمد الأنصاري',a:'أبي العباس أحمد بن أسد الأميوطي',q:'أبي العباس أحمد بن أبي بكر القلقيلي',n:'أبي الحسن طاهر بن محمد النويري',u:'أبي النعيم رضوان بن محمد العقبي',j:'إمام المقرئين أبي الخير محمد بن محمد الجزري',p:'الشيخ الأول',s:'الشيخ الثاني',t:'الشيخ الثالث'};
+ const zName=(id:string)=>zNames[id];
+ const direct=['a','q','n','u'].map(id=>['z',id,'j']);
+ const directBefore=JSON.stringify(direct);
+ const grouped=renderBranchedSanad(direct,zName,zName,'','عن بقية السند');
+ assert.equal(grouped,'عن '+zNames.z+'، عن '+[zNames.a,zNames.q,zNames.n,zNames.u].join('، و')+'، عن '+zNames.j+'، عن بقية السند');
+ assert.equal(JSON.stringify(direct),directBefore);
+ assert.ok(!grouped.includes('(ح)')&&!grouped.includes('أيضًا'));
+ // A real earlier tahweel shares Amyuti with one lane, but does not split Zakariyya's teachers.
+ const crossing=[['p','s','a','j'],...['a','q','n','u'].map(id=>['p','t','z',id,'j'])];
+ const crossingBefore=JSON.stringify(crossing);
+ const crossingText=renderBranchedSanad(crossing,zName,zName,'','عن بقية السند');
+ assert.equal(crossingText.match(/\(ح\)/g)?.length,1);
+ assert.equal(crossingText.split(zNames.z).length-1,1);
+ assert.ok(crossingText.includes('عن '+zNames.z+'، عن '+[zNames.a,zNames.q,zNames.n,zNames.u].join('، و')+'، عن '+zNames.j));
+ assert.equal(JSON.stringify(crossing),crossingBefore);
+ // Equal display names alone must never create a common identity.
+ const distinct=renderBranchedSanad([['z','a','j'],['z','q','j2']],id=>id==='j2'?zNames.j:zName(id),zName,'','عن بقية السند');
+ assert.ok(distinct.includes('(ح)'));
