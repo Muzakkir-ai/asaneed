@@ -1,3 +1,4 @@
+import {sanadPresentation} from '../legacy/lib/sanadPresentation';
 import {combinedSanad} from '../legacy/lib/combinedSanad';
 import {placeSanad} from '../legacy/lib/sanadPlacement';
 import {optimizeSanadPorts,routeSanadConnectors} from '../legacy/lib/sanadConnectorRouting';
@@ -586,3 +587,16 @@ for(const order of [['right','left','middle'],['middle','right','left'],['left',
 console.log('Teacher arrival order survives shuffled saved paths and both routing modes: PASS');
 
 
+
+// Numeric presentation must not alter the source paths or lose secondary positions.
+const numberPaths=[['root','a','meeting','end'],['root','b','c','meeting','end']];
+const originalNumberPaths=JSON.stringify(numberPaths);
+const numberLabels=sanadPresentation(numberPaths);
+assert.deepEqual(numberLabels.get('a'),[{position:2,parallel:''}]);
+assert.deepEqual(numberLabels.get('b'),numberLabels.get('a'));
+assert.deepEqual(numberLabels.get('meeting')?.map(p=>p.position),[3,4]);
+assert.deepEqual(numberLabels.get('end')?.map(p=>p.position),[4,5]);
+assert.ok([...numberLabels.values()].flat().every(p=>p.parallel===''));
+assert.deepEqual(sanadPresentation([numberPaths[1]]).get('meeting')?.map(p=>p.position),[4]);
+assert.equal(JSON.stringify(numberPaths),originalNumberPaths);
+console.log('PASS numeric-only rank labels, secondary positions and unchanged saved paths');
