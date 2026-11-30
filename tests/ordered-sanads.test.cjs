@@ -137,6 +137,27 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
  assert.ok(zMerged.includes('عن '+zNames.z+'، عن '+['umy','qal','nuwa','uqbi'].map(id=>zNames[id]).join('، و')+'، عن '+zNames.jaz));
  assert.equal((zMerged.match(/\(ح\)/gu)||[]).length,1,'genuine earlier tahweel remains');
  assert.equal(JSON.stringify([zTexts,zBranches]),zBefore);
+ // One selected additional-shaykh source with two incoming and five onward paths.
+ const exactUwaisNames={wa:'الشيخ عبد الوهاب بن قحطان',dar:'الشيخ عبد الغفار الدُّروبي',eyes:'الشيخ عبد العزيز عيون السود',bkri:'الشيخ بكري الطرابيشي',salim:'الشيخ محمد سليم الحلواني',mar:'الشيخ أحمد بن محمد المرزوقي',ub:'إبراهيم العُبيدي',aj:'أبي زيد عبد الرحمن بن حسن الأجهوري',smah:'أبي السماح أحمد بن رجب البقري',baq:'شمس الدين محمد بن عمر بن قاسم البقري',yam:'عبد الرحمن بن شحاذة اليمني',ibnghan:'نور الدين علي بن محمد الخزرجي المعروف بـ ابن غانم المقدسي',samad:'أبي الفتح محمد بن إبراهيم السمديسي',umy:'أبو العباس أحمد بن أسد الأُميُوطِيُّ',sun:'شهاب الدين أحمد بن أحمد بن عبد الحق السنباطي',shad:'أبي عبد الرحمن شحاذة اليمني',tab:'ناصر الدين محمد بن سالم الطبلاوي',zak:'شيخ الإسلام زين الدين زكريا بن محمد الأنصاري',qal:'أبو العباس أحمد بن أبي بكر القلقيلي',nuwa:'أبو الحسن طاهر بن محمد النويري',uqbi:'أبو النعيم رضوان بن محمد العقبي',jaz:'إمام المقرئين أبي الخير محمد بن محمد الجزري'};
+ const ten=[...fullRoutes[0],...fullRoutes[1]];
+ const tenText=ten.map(p=>'كما أخذته عن '+p.map(n=>exactUwaisNames[n]).join('، عن ')).join('\n\n(ح)\n\n');
+ const tenBranch={sourceId:'fixture-uwais',continuationId:null,routeId:null,label:'fixture',paths:ten.map(p=>[...p].reverse()),names:exactUwaisNames};
+ const singleSource={holding:{qariId:'asim',rawi:'حفص',junction:'jazari',personalChain:tenText},branch:tenBranch};
+ const originalTen=JSON.stringify(singleSource);
+ const {assembleOrderedSanads}=load('legacy/lib/assembleOrderedSanads.ts');
+ const singleResult=await assembleOrderedSanads([singleSource],sections,library);
+ assert.equal((singleResult.isnad.match(/كما أخذته عن/gu)||[]).length,1,'single source must not repeat complete paths');
+ assert.equal((singleResult.isnad.match(/\(ح\)/gu)||[]).length,2,'two genuine switches only');
+ assert.equal(singleResult.isnad.split(exactUwaisNames.zak).length-1,1);
+ assert.ok(singleResult.isnad.includes('عن أبي العباس أحمد بن أسد الأُميُوطِيُّ، وأبي العباس أحمد بن أبي بكر القلقيلي، وأبي الحسن طاهر بن محمد النويري، وأبي النعيم رضوان بن محمد العقبي'));
+ assert.ok(!singleResult.isnad.includes('عن أبو'));
+ assert.equal(singleResult.isnad.split('عن الإمام الداني').length-1,1,'common continuation appears once');
+ assert.equal(JSON.stringify(singleSource),originalTen);
+ assert.equal(mergeOrderedSanadText([tenText.split('\n\n(ح)\n\n').slice(1).join('\n\n(ح)\n\n')],[{...tenBranch,paths:tenBranch.paths.slice(1)}]),null,'incomplete correlated graph cannot be compacted');
+ const {sanadNarratorCount}=load('legacy/lib/sanadNarratorCount.ts');
+ const countSections=require('./fixtures/sanad-count-sources.json');
+ assert.equal(sanadNarratorCount(singleSource.holding,tenBranch,countSections),28,'shortest route excludes the issuing shaykh and the Prophet');
+
  assert.ok(!compact.includes('ثم تلتقي الطرق عند'));
  assert.match(compact,/عن الشيخ salim \(ح\) وقرأ الشيخ wa أيضًا على الشيخ bkri، عن الشيخ salim، عن الشيخ mar، عن الشيخ ub \(ح\) وقد أخذت أيضًا عن الشيخ ay/u);
  // Dropping one correlated input route must not be mistaken for a complete DAG.
