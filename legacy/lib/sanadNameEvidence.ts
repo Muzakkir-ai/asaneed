@@ -19,19 +19,20 @@ export function orderedNameEvidence(ids:readonly string[],body:string,witnesses:
  const source=' '+normalizedSanadName(body)+' ';let cursor=0;
  const issues:ConsistencyIssue[]=[];
  const aliasesUsed:{personId:string;personName?:string}[]=[];
- for(const id of ids){
+ const matchedPositions:number[]=[];
+ for(const [position,id] of ids.entries()){
   const keys=witnesses.names.get(id)||[];
   const safe=keys.filter(k=>witnesses.owners.get(k)?.size===1);
   // A written conjunction is not part of the narrator's name. Accept attached
   // waw only for the explicit kunya forms, and never override another identity.
   const variants=(k:string)=>[k,...(/^اب[ويا] /u.test(k)&&!witnesses.owners.get('و'+k)?.size?['و'+k]:[])];
   const positions=safe.flatMap(variants).flatMap(k=>{const i=source.indexOf(' '+k+' ',Math.max(0,cursor-1));return i<0||i+1<cursor?[]:[i+1+k.length];});
-  if(positions.length){const end=Math.min(...positions);const canonical=normalizedSanadName(witnesses.peopleById.get(id)||'');const canonicalAtEnd=safe.includes(canonical)&&variants(canonical).some(k=>source.slice(end-k.length,end)===k&&source[end-k.length-1]===' ');if(!canonicalAtEnd)aliasesUsed.push({personId:id,personName:witnesses.peopleById.get(id)});cursor=end;continue;}
+  if(positions.length){const end=Math.min(...positions);const canonical=normalizedSanadName(witnesses.peopleById.get(id)||'');const canonicalAtEnd=safe.includes(canonical)&&variants(canonical).some(k=>source.slice(end-k.length,end)===k&&source[end-k.length-1]===' ');if(!canonicalAtEnd)aliasesUsed.push({personId:id,personName:witnesses.peopleById.get(id)});matchedPositions.push(position);cursor=end;continue;}
   const has=(k:string)=>variants(k).some(v=>source.includes(' '+v+' '));
   const code=safe.some(has)?'name-out-of-order':keys.some(has)?'ambiguous-name':'name-not-found';
   issues.push({code,severity:'review',personId:id,personName:witnesses.peopleById.get(id),message:code==='name-out-of-order'?'الاسم موجود خارج الموضع المتوقع أو تكرر بلا شاهد مستقل':code==='ambiguous-name'?'اسم مشترك بين هويات؛ يلزم تعيين الراوي':'لم يُعثر على الاسم أو بديل فريد في النص المحدد'});
  }
- return {matched:ids.length-issues.length,issues,aliasesUsed};
+ return {matched:ids.length-issues.length,issues,aliasesUsed,matchedPositions};
 }
 
 /** The Durrah source convention omits the author's implicit junction. Never infer the first teacher's connection from that omission. */
