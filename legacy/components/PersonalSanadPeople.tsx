@@ -16,6 +16,7 @@ import {appendPersonalSanadBranches,composePersonalSanadBranches} from '../lib/p
 type Node={name:string;personId?:string;key:string};
 export default function PersonalSanadPeople({library,onPersonCreated,onApply,initialPersonIds=[],onPendingChange,beforeApply,preparation:initialPreparation,onwardIds,readOnly=false,adoptLabel}:{library:BuilderLibrary;onPersonCreated:(person:BuilderPerson)=>void;onApply:(text:string,ids:string[])=>void;initialPersonIds?:string[];onPendingChange?:(pending:boolean)=>void;beforeApply?:ReactNode|((move:(name:string,changing:boolean)=>boolean)=>ReactNode);preparation?:PreparedSanadPeople|null;onwardIds?:ReadonlySet<string>;readOnly?:boolean;adoptLabel?:string}){
  const [preparation,setPreparation]=useState(initialPreparation);
+ const [insertedEdge,setInsertedEdge]=useState(false);
  const matches=(name:string)=>library.people.filter(p=>!p.archived&&[p.name,...(Array.isArray(p.aliases)?p.aliases:[]).flatMap(a=>a&&typeof a.name==='string'?[a.name]:[])].some(value=>sanadKey(value)===sanadKey(name)));
  const [nodes,setNodes]=useState<Node[]>(()=>preparation?preparation.tokens.map((t,i)=>{const found=matches(t.name);return {key:`prepared-${i}`,name:t.name,personId:initialPersonIds.length===preparation.tokens.length?initialPersonIds[i]:found.length===1?found[0].id:undefined};}):initialPersonIds.length?initialPersonIds.map((id,i)=>({key:`saved-${i}`,personId:id,name:library.people.find(p=>p.id===id)?.name||'راوٍ غير متاح'})):[{name:'',key:'first'}]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  type Parallel={id:string;origin:string;join:string;nodes:Node[]};
@@ -90,7 +91,7 @@ export default function PersonalSanadPeople({library,onPersonCreated,onApply,ini
     const person=existing[0]||created.get(sanadKey(node.name))||await create(node.name,'',false);
     created.set(sanadKey(node.name),person);node.personId=person.id;
    }
-   if(preparation&&!preparedSanadGraph(preparation,next))throw Error('راجع اتصالات الرواة؛ لا يمكن اعتماد سند غير متصل');
+   if(insertedEdge&&preparation&&!preparedSanadGraph(preparation,next))throw Error('راجع اتصالات الرواة؛ لا يمكن اعتماد سند غير متصل');
    setNodes(next);
    const generated=generate(next);onApply(generated.text,generated.ids);
   }catch(e){setError(e instanceof Error?e.message:'تعذر اعتماد الرواة');}finally{setBusy(false);}
@@ -103,7 +104,7 @@ export default function PersonalSanadPeople({library,onPersonCreated,onApply,ini
   const result=insertPreparedNarrator(preparation,nodes,from,to,draft);
   if(!result){setError('تعذر إضافة راوٍ في هذا الموضع مع حفظ الفروع؛ راجع السند');return;}
   setError('');onPendingChange?.(true);
-  setPreparation(result.preparation);setNodes(result.people);
+  setInsertedEdge(true);setPreparation(result.preparation);setNodes(result.people);
  };
  const insertionControls=(id:string)=>graph?.edges.filter(e=>e.from===id).map(edge=>{
   const target=graph.nodes.find(n=>n.id===edge.to);
