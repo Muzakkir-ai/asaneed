@@ -13,7 +13,7 @@ import {preparedSanadText,type PreparedSanadPeople} from '../lib/preparedSanadPe
 import type {BuilderLibrary,BuilderPerson} from '../lib/bookBuilder';
 import ChainNarratorRow from './ChainNarratorRow';
 import {appendPersonalSanadBranches,composePersonalSanadBranches} from '../lib/personalSanadBranches';
-type Node={name:string;personId?:string;key:string};
+type Node={name:string;personId?:string;draftId?:string;key:string};
 export default function PersonalSanadPeople({library,onPersonCreated,onApply,initialPersonIds=[],onPendingChange,beforeApply,preparation:initialPreparation,onwardIds,readOnly=false,adoptLabel}:{library:BuilderLibrary;onPersonCreated:(person:BuilderPerson)=>void;onApply:(text:string,ids:string[])=>void;initialPersonIds?:string[];onPendingChange?:(pending:boolean)=>void;beforeApply?:ReactNode|((move:(name:string,changing:boolean)=>boolean)=>ReactNode);preparation?:PreparedSanadPeople|null;onwardIds?:ReadonlySet<string>;readOnly?:boolean;adoptLabel?:string}){
  const [preparation,setPreparation]=useState(initialPreparation);
  const [insertedEdge,setInsertedEdge]=useState(false);
@@ -96,7 +96,7 @@ export default function PersonalSanadPeople({library,onPersonCreated,onApply,ini
    const generated=generate(next);onApply(generated.text,generated.ids);
   }catch(e){setError(e instanceof Error?e.message:'تعذر اعتماد الرواة');}finally{setBusy(false);}
  };
- const graph=preparation?preparedSanadGraph(preparation,nodes):null;
+ const graph=preparation?preparedSanadGraph(preparation,nodes.map(node=>({...node,personId:node.personId||node.draftId}))):null;
  const renderRow=(i:number,ordinal:number|null=i+1,indices=[i],labels?:string[],turn=false)=>{const node=nodes[i];return <ChainNarratorRow node={{...node,editorKey:node.key,source:false}} number={ordinal} badgeLabels={labels} sourceMarker={turn?'(ح)':undefined} index={i} count={nodes.length} lib={library} roles={false} readOnly={readOnly} lockedLayout={!!preparation} initialEditing={preparation?!library.people.some(p=>p.id===node.personId&&!p.archived):undefined} previous={preparation?undefined:nodes[i-1]?.personId} next={preparation?undefined:nodes[i+1]?.personId} onCreate={create} onPersonUpdated={(sourceId,person)=>{const source=library.people.find(p=>p.id===sourceId);if(source&&sourceId!==person.id)onPersonCreated({...source,archived:true});onPersonCreated(person);update(v=>v.map(n=>n.personId===sourceId?{...n,personId:person.id,name:person.name}:n));}} onChange={value=>{if(value.personId)keepRowInPlace(node.key);update(v=>v.map((n,j)=>indices.includes(j)?{...n,...value}:n));}} onRemove={()=>update(v=>v.filter((_,j)=>j!==i))} onMove={direction=>update(v=>{const next=[...v];[next[i],next[i+direction]]=[next[i+direction],next[i]];return next;})}/>;};
  const insertEdge=(from:string,to:string)=>{
   if(!preparation||!graph)return;
@@ -104,7 +104,7 @@ export default function PersonalSanadPeople({library,onPersonCreated,onApply,ini
   const result=insertPreparedNarrator(preparation,nodes,from,to,draft);
   if(!result){setError('تعذر إضافة راوٍ في هذا الموضع مع حفظ الفروع؛ راجع السند');return;}
   setError('');onPendingChange?.(true);
-  setInsertedEdge(true);setPreparation(result.preparation);setNodes(result.people);
+  setInsertedEdge(true);setPreparation(result.preparation);setNodes(result.people.map(node=>node.personId===draft.personId?{...node,personId:undefined,draftId:draft.personId}:node));
  };
  const insertionControls=(id:string)=>graph?.edges.filter(e=>e.from===id).map(edge=>{
   const target=graph.nodes.find(n=>n.id===edge.to);
