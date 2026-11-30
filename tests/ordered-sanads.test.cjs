@@ -122,6 +122,21 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
   'newest meeting comes first: Salim, then Ubaydi, then al-Baqari');
 
  assert.ok(compact.endsWith('عن الشيخ jaz.'));
+ assert.equal(compact.split(nameById.zak).length-1,1,'Zakariyya must be mentioned once even when one teacher also joins the earlier route');
+ assert.ok(compact.includes('عن '+nameById.zak+'، عن '+['umy','qal','nuwa','uqbi'].map(id=>nameById[id]).join('، و')+'، عن '+nameById.jaz),'all four direct teachers are grouped in the first mention');
+ assert.ok(!compact.includes('وقرأ '+nameById.zak+' أيضًا'),'no artificial second tahweel at Zakariyya');
+ // Exact Arabic example, including the earlier real shared al-Umyuti path.
+ const zNames={p:'الشيخ عبد الرحمن',s:'الشيخ السمديسي',t:'الشيخ الطبلاوي',z:'شيخ الإسلام زين الدين زكريا بن محمد الأنصاري',umy:'أبي العباس أحمد بن أسد الأميوطي',qal:'أبي العباس أحمد بن أبي بكر القلقيلي',nuwa:'أبي الحسن طاهر بن محمد النويري',uqbi:'أبي النعيم رضوان بن محمد العقبي',jaz:'إمام المقرئين أبي الخير محمد بن محمد الجزري'};
+ const zPaths=[['p','s','umy','jaz'],...['qal','nuwa','uqbi','umy'].map(id=>['p','t','z',id,'jaz'])];
+ const zTexts=zPaths.map(path=>'عن '+path.map(id=>zNames[id]).join('، عن '));
+ const zBranches=zPaths.map(path=>graphBranch(path,zNames));
+ const zBefore=JSON.stringify([zTexts,zBranches]);
+ const zMerged=mergeOrderedSanadText(zTexts,zBranches);
+ assert.ok(zMerged);
+ assert.equal(zMerged.split(zNames.z).length-1,1);
+ assert.ok(zMerged.includes('عن '+zNames.z+'، عن '+['umy','qal','nuwa','uqbi'].map(id=>zNames[id]).join('، و')+'، عن '+zNames.jaz));
+ assert.equal((zMerged.match(/\\(ح\\)/gu)||[]).length,1,'genuine earlier tahweel remains');
+ assert.equal(JSON.stringify([zTexts,zBranches]),zBefore);
  assert.ok(!compact.includes('ثم تلتقي الطرق عند'));
  assert.match(compact,/عن الشيخ salim \(ح\) وقرأ الشيخ wa أيضًا على الشيخ bkri، عن الشيخ salim، عن الشيخ mar، عن الشيخ ub \(ح\) وقد أخذت أيضًا عن الشيخ ay/u);
  // Dropping one correlated input route must not be mistaken for a complete DAG.
