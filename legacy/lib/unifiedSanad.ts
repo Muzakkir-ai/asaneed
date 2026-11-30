@@ -88,19 +88,9 @@ export function compareStructuredRoute(book:BuilderBook,parent:BuilderChain,rout
   const scoped=boundary&&ids[0]===book.author_id?ids.slice(1):ids;
   const evidence=orderedNameEvidence(scoped,sourceText,witnesses);
   evidence.aliasesUsed.forEach(a=>aliasesUsed.add(a.personName||a.personId));
-  // Consume failures by sequence position rather than treating a repeated
-  // narrator's first successful occurrence as a match for all occurrences.
   const matched:string[]=[],missing:string[]=[];
-  let nextIssue=0;
-  // The helper emits one issue for each unmatched occurrence, in path order.
-  // Re-evaluate prefixes to map repeated-ID occurrences without changing the
-  // evidence algorithm or treating names as IDs.
-  let prior=0;
-  scoped.forEach((id,i)=>{
-   const n=orderedNameEvidence(scoped.slice(0,i+1),sourceText,witnesses).issues.length;
-   if(n>prior){missing.push(names.get(id)||'هوية غير متاحة');nextIssue++;}else matched.push(names.get(id)||'هوية غير متاحة');
-   prior=n;
-  });
+  const positions=new Set(evidence.matchedPositions);
+  scoped.forEach((id,i)=>(positions.has(i)?matched:missing).push(names.get(id)||'هوية غير متاحة'));
   return {names:ns,matched,missing};
  }));
  const incomplete=!sources.length||!parent.branches.length||!route.branches.length||!route.continuation.trim();
