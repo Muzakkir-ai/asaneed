@@ -493,5 +493,3 @@
 }
 
 /* Position suffixes distinguish parallel narrators without changing the stored path index. */
-.zite-app [data-narrator-level][data-parallel-label]::after{content:attr(data-parallel-label);font-size:10px;line-height:1;color:inherit}
-.zite-app [data-narrator-secondary-level][data-parallel-label]::after{content:attr(data-parallel-label);font-size:9px;margin-inline-start:2px;line-height:1}
