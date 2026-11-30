@@ -11,7 +11,14 @@ export async function assembleOrderedSanads(sources:{holding:UnifiedHolding;bran
   (holding.tariqNumber||'')!==(first.tariqNumber||'')||(holding.tariqName||'')!==(first.tariqName||''))) {
   throw Error('اختر أسانيد تشترك في الرواية والطريق لعنوان إجازة واحد');
  }
- const results=await Promise.all(sources.map(({holding})=>assembleHoldingIjazah(holding,sections,library)));
+ // A single selected sanad may itself contain many verified paths.
+ // Compact its identity-backed personal prefix before attaching the common
+ // continuation; never parse or rewrite the independently saved tail.
+ const results=await Promise.all(sources.map(({holding,branch})=>{
+  const compact=sources.length===1&&!holding.unifiedSanad&&!holding.tariqNumber&&holding.chainMode!=='complete'
+   ?mergeOrderedSanadText([holding.personalChain],[branch]):null;
+  return assembleHoldingIjazah(compact?{...holding,personalChain:compact}:holding,sections,library);
+ }));
  for(const result of results)if(result.missing.length||!result.isnad)throw Error('أكمل السند قبل الدمج: '+result.missing.join('، '));
  const assembled=sources.length===1?results[0]:assembleIjazah({
   ...first,chainMode:'complete',personalChain:mergeOrderedSanadText(results.map(result=>result.isnad),sources.map(source=>source.branch))

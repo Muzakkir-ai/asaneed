@@ -87,7 +87,7 @@ export default function OrderedSanadPicker({options,ids,onChange,disabled,loadCo
      <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[hsl(var(--primary))]" checked={selected} disabled={disabled||!selected&&ids.length>=maxOrderedSanads}
       onChange={()=>onChange(selected?ids.filter(id=>id!==option.id):[...ids,option.id])}/>
      <span className="min-w-0 space-y-1"><span className="block font-medium leading-6">{option.name}</span>
-      {loadCount&&<span className="block text-xs text-muted-foreground" title="أطول مسار بحسب النصوص المحفوظة، من أول شيخ مذكور، دون احتساب النبي ﷺ. ليس حكمًا على صحة السند.">{count===undefined?'حساب الرواة…':count===null?'العدد يحتاج مراجعة':arabicDigits(count)+' راوياً إلى النبي ﷺ'}</span>}
+      {loadCount&&<span className="block text-xs text-muted-foreground" title="أقصر مسار (السند العالي) بحسب النصوص المحفوظة، من أول شيخ مذكور، دون احتساب النبي ﷺ. ليس حكمًا على صحة السند.">{count===undefined?'حساب الرواة…':count===null?'العدد يحتاج مراجعة':arabicDigits(count)+' راوياً إلى النبي ﷺ'}</span>}
      </span>
     </label>;
    })}
