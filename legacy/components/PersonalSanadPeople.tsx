@@ -1,3 +1,4 @@
+import {insertPreparedNarrator} from '../lib/insertPreparedNarrator';
 import {renderSanadSequence} from '../lib/branchedSanad';
 import {arabicDigits} from '../lib/arabicDigits';
 import SanadPathView from './SanadPathView';
@@ -12,8 +13,10 @@ import {preparedSanadText,type PreparedSanadPeople} from '../lib/preparedSanadPe
 import type {BuilderLibrary,BuilderPerson} from '../lib/bookBuilder';
 import ChainNarratorRow from './ChainNarratorRow';
 import {appendPersonalSanadBranches,composePersonalSanadBranches} from '../lib/personalSanadBranches';
-type Node={name:string;personId?:string;key:string};
-export default function PersonalSanadPeople({library,onPersonCreated,onApply,initialPersonIds=[],onPendingChange,beforeApply,preparation,onwardIds,readOnly=false,adoptLabel}:{library:BuilderLibrary;onPersonCreated:(person:BuilderPerson)=>void;onApply:(text:string,ids:string[])=>void;initialPersonIds?:string[];onPendingChange?:(pending:boolean)=>void;beforeApply?:ReactNode|((move:(name:string,changing:boolean)=>boolean)=>ReactNode);preparation?:PreparedSanadPeople|null;onwardIds?:ReadonlySet<string>;readOnly?:boolean;adoptLabel?:string}){
+type Node={name:string;personId?:string;draftId?:string;key:string};
+export default function PersonalSanadPeople({library,onPersonCreated,onApply,initialPersonIds=[],onPendingChange,beforeApply,preparation:initialPreparation,onwardIds,readOnly=false,adoptLabel}:{library:BuilderLibrary;onPersonCreated:(person:BuilderPerson)=>void;onApply:(text:string,ids:string[])=>void;initialPersonIds?:string[];onPendingChange?:(pending:boolean)=>void;beforeApply?:ReactNode|((move:(name:string,changing:boolean)=>boolean)=>ReactNode);preparation?:PreparedSanadPeople|null;onwardIds?:ReadonlySet<string>;readOnly?:boolean;adoptLabel?:string}){
+ const [preparation,setPreparation]=useState(initialPreparation);
+ const [insertedEdge,setInsertedEdge]=useState(false);
  const matches=(name:string)=>library.people.filter(p=>!p.archived&&[p.name,...(Array.isArray(p.aliases)?p.aliases:[]).flatMap(a=>a&&typeof a.name==='string'?[a.name]:[])].some(value=>sanadKey(value)===sanadKey(name)));
  const [nodes,setNodes]=useState<Node[]>(()=>preparation?preparation.tokens.map((t,i)=>{const found=matches(t.name);return {key:`prepared-${i}`,name:t.name,personId:initialPersonIds.length===preparation.tokens.length?initialPersonIds[i]:found.length===1?found[0].id:undefined};}):initialPersonIds.length?initialPersonIds.map((id,i)=>({key:`saved-${i}`,personId:id,name:library.people.find(p=>p.id===id)?.name||'راوٍ غير متاح'})):[{name:'',key:'first'}]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  type Parallel={id:string;origin:string;join:string;nodes:Node[]};
@@ -88,12 +91,29 @@ export default function PersonalSanadPeople({library,onPersonCreated,onApply,ini
     const person=existing[0]||created.get(sanadKey(node.name))||await create(node.name,'',false);
     created.set(sanadKey(node.name),person);node.personId=person.id;
    }
+   if(insertedEdge&&next.some(node=>node.draftId&&next.some(other=>other.personId===node.personId&&other.draftId!==node.draftId)))throw Error('الراوي المضاف موجود في موضع آخر من السند؛ راجع هويته');
+   if(insertedEdge&&preparation&&!preparedSanadGraph(preparation,next))throw Error('راجع اتصالات الرواة؛ لا يمكن اعتماد سند غير متصل');
    setNodes(next);
    const generated=generate(next);onApply(generated.text,generated.ids);
   }catch(e){setError(e instanceof Error?e.message:'تعذر اعتماد الرواة');}finally{setBusy(false);}
  };
- const graph=preparation?preparedSanadGraph(preparation,nodes):null;
- const renderRow=(i:number,ordinal:number|null=i+1,indices=[i],labels?:string[],turn=false)=>{const node=nodes[i];return <ChainNarratorRow node={{...node,editorKey:node.key,source:false}} number={ordinal} badgeLabels={labels} sourceMarker={turn?'(ح)':undefined} index={i} count={nodes.length} lib={library} roles={false} readOnly={readOnly} lockedLayout={!!preparation} initialEditing={preparation?false:undefined} previous={preparation?undefined:nodes[i-1]?.personId} next={preparation?undefined:nodes[i+1]?.personId} onCreate={create} onPersonUpdated={(sourceId,person)=>{const source=library.people.find(p=>p.id===sourceId);if(source&&sourceId!==person.id)onPersonCreated({...source,archived:true});onPersonCreated(person);update(v=>v.map(n=>n.personId===sourceId?{...n,personId:person.id,name:person.name}:n));}} onChange={value=>{if(value.personId)keepRowInPlace(node.key);update(v=>v.map((n,j)=>indices.includes(j)?{...n,...value}:n));}} onRemove={()=>update(v=>v.filter((_,j)=>j!==i))} onMove={direction=>update(v=>{const next=[...v];[next[i],next[i+direction]]=[next[i+direction],next[i]];return next;})}/>;};
+ const graph=preparation?preparedSanadGraph(preparation,nodes.map(node=>({...node,personId:node.personId||node.draftId}))):null;
+ const renderRow=(i:number,ordinal:number|null=i+1,indices=[i],labels?:string[],turn=false)=>{const node=nodes[i];return <ChainNarratorRow node={{...node,editorKey:node.key,source:false}} number={ordinal} badgeLabels={labels} sourceMarker={turn?'(ح)':undefined} index={i} count={nodes.length} lib={library} roles={false} readOnly={readOnly} lockedLayout={!!preparation} initialEditing={preparation?!library.people.some(p=>p.id===node.personId&&!p.archived):undefined} previous={preparation?undefined:nodes[i-1]?.personId} next={preparation?undefined:nodes[i+1]?.personId} onCreate={create} onPersonUpdated={(sourceId,person)=>{const source=library.people.find(p=>p.id===sourceId);if(source&&sourceId!==person.id)onPersonCreated({...source,archived:true});onPersonCreated(person);update(v=>v.map(n=>n.personId===sourceId?{...n,personId:person.id,name:person.name}:n));}} onChange={value=>{if(value.personId)keepRowInPlace(node.key);update(v=>v.map((n,j)=>indices.includes(j)?{...n,...value}:n));}} onRemove={()=>update(v=>v.filter((_,j)=>j!==i))} onMove={direction=>update(v=>{const next=[...v];[next[i],next[i+direction]]=[next[i+direction],next[i]];return next;})}/>;};
+ const insertEdge=(from:string,to:string)=>{
+  if(!preparation||!graph)return;
+  const key=crypto.randomUUID(),draft={name:'',personId:'draft:'+key,key};
+  const result=insertPreparedNarrator(preparation,nodes,from,to,draft);
+  if(!result){setError('تعذر إضافة راوٍ في هذا الموضع مع حفظ الفروع؛ راجع السند');return;}
+  setError('');onPendingChange?.(true);
+  setInsertedEdge(true);setPreparation(result.preparation);setNodes(result.people.map(node=>node.personId===draft.personId?{...node,personId:undefined,draftId:draft.personId}:node));
+ };
+ const insertionControls=(id:string)=>graph?.edges.filter(e=>e.from===id).map(edge=>{
+  const target=graph.nodes.find(n=>n.id===edge.to);
+  if(!target)return null;
+  const test=insertPreparedNarrator(preparation!,nodes,id,edge.to,{name:'',personId:'@insertion-preview',key:'@insertion-preview'});
+  if(!test)return null;
+  return <Button key={edge.to} type="button" size="sm" variant="outline" className="min-h-8 h-auto whitespace-normal gap-1.5" aria-label={'إضافة راوٍ قبل '+target.name} onClick={()=>insertEdge(id,edge.to)}><Plus aria-hidden="true" className="h-4 w-4 shrink-0"/>إضافة راوٍ{graph.edges.filter(e=>e.from===id).length>1?' قبل '+target.name:''}</Button>;
+ });
  const routeNodes=graph?.paths[0].map(id=>nodes.find(node=>node.personId===id)!).filter(Boolean)??nodes;
  const addAfter=(index:number)=>{
   const origin=routeNodes[index-1];
@@ -128,7 +148,7 @@ export default function PersonalSanadPeople({library,onPersonCreated,onApply,ini
  }
  return <fieldset disabled={busy} className="space-y-3 min-w-0" aria-busy={busy}>
  {!readOnly&&<p className="text-xs text-muted-foreground">{preparation?'الرواة مُعدّون من النص السابق للمراجعة. تبقى ألفاظ الاتصال والفروع والتكرارات كما كُتبت، وتُحفظ الأسماء عند التأكيد.':'أضف شيوخ سندك بالترتيب، من شيخك المباشر حتى نهاية سندك الشخصي.'}</p>}
- {graph?<PreparedSanadGraph graph={graph} renderNode={(entry,ordinal,labels)=>renderRow(entry.indices[0],ordinal,entry.indices,labels,entry.turn)} extraPaths={extraPreparedPaths} renderExtraNode={renderParallel} afterNode={!readOnly?entry=>{const i=graph.paths[0].indexOf(entry.id);return i>=0?addAfter(i+1):null;}:undefined}/>:<SanadPathView paths={preparation?[]:displayPaths} unconnected={preparation?nodes.map(node=>node.key):undefined} renderPerson={(key,positions)=>{
+ {graph?<PreparedSanadGraph graph={graph} renderNode={(entry,ordinal,labels)=>renderRow(entry.indices[0],ordinal,entry.indices,labels,entry.turn)} extraPaths={extraPreparedPaths} renderExtraNode={renderParallel} afterNode={!readOnly?entry=>{const i=graph.paths[0].indexOf(entry.id);return <div className="flex flex-wrap items-center justify-end gap-2">{i>=0?addAfter(i+1):null}{insertionControls(entry.id)}</div>;}:undefined}/>:<SanadPathView paths={preparation?[]:displayPaths} unconnected={preparation?nodes.map(node=>node.key):undefined} renderPerson={(key,positions)=>{
   const i=nodes.findIndex(node=>node.key===key);
   if(i<0)return renderParallel(key,positions);
   return <>{preparation&&i>0&&<p className="text-xs text-muted-foreground">{preparation.tokens[i].before.trim()}</p>}{renderRow(i,positions[0]??null,[i],positions.map(arabicDigits))}</>;
