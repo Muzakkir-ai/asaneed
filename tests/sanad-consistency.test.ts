@@ -1,3 +1,5 @@
+import {explicitUpperSanadEvidence,REVIEWED_UPPER_EVIDENCE} from '../legacy/lib/upperSanadEvidence';
+import {compareExplicitUpperSanad} from '../legacy/lib/sanadConsistency';
 import assert from 'node:assert/strict';
 import {orderedNameEvidence,nameWitnesses,auditSanadConsistency,validateRoute,validateLinkedRecord,selectKubraRawiSuffix,groupConsistencyIssues,prepareRouteContinuation} from '../legacy/lib/sanadConsistency';
 import type {BuilderLibrary,BuilderChain,BuilderPerson} from '../legacy/lib/bookBuilder';
@@ -145,3 +147,38 @@ const sughra={...originalKubra,reading_scope:'sughra' as const};
 assert.deepEqual(prepareRouteContinuation({...scoped,chains:[parent,sughra]},sughra).continuation_ids,selected.continuation_ids,'ordinary Sughra resolution unchanged');
 assert.equal(JSON.stringify(scoped),untouched);
 console.log('PASS save scope: explicit Kubra provenance, stale revision, source drift, legacy protection and Sughra compatibility');
+
+ // Explicit upper-source associations never replace the historical source
+ // or the approved continuation. Use production identity-only fixtures;
+ // no personal data, no database writes.
+for(const ref of REVIEWED_UPPER_EVIDENCE){
+ const author=p(ref.authorId,'مؤلف الكتاب');
+ const all=[author,...ref.parents.map(w=>p(w.id,w.name)),...ref.children.map(w=>p(w.id,w.name))];
+ const pp:BuilderChain={...parent,id:ref.parentId,book_id:ref.bookId,confirmed:false,branches:[ref.parents.map(w=>node(w.id))]};
+ const rr:BuilderChain={...route,id:ref.routeId,route_code:ref.routeCode,book_id:ref.bookId,book_chain_id:ref.parentId,qari_id:ref.qariId,rawi:ref.rawi,reading_scope:ref.scope as BuilderChain['reading_scope'],confirmed:false,continuation_ids:null,continuation:'عن الإمام نص محفوظ',branches:[ref.children.map(w=>node(w.id))]};
+ const ss={id:ref.sourceId,title:ref.kind==='independent'?'مرجع مستقل':'CHAIN:'+ref.qariId+':'+ref.rawi,body:ref.kind==='independent'?[...ref.parents.map(w=>w.name),author.name,...ref.children.map(w=>w.name)].join('، عن '):'نص الرواية القديم المحفوظ بلا تغيير'};
+ const ll:BuilderLibrary={...lib,people:all,books:[{id:ref.bookId,title:ref.kind==='independent'?'المصباح':'الدرة',author_id:ref.authorId,archived:false}],chains:[pp,rr],continuationSections:[ss]};
+ const original=JSON.stringify(ll);
+ assert.equal(explicitUpperSanadEvidence(ll,rr)?.valid,true);
+ const audit=validateRoute(ll,rr);
+ assert.equal(audit.pathsChecked,1);
+ assert.equal(audit.pathsMatched,1);
+ assert.ok(audit.issues.some(i=>i.code==='upper-source-selected'));
+ assert.ok(!audit.issues.some(i=>['name-not-found','author-boundary-unverified','kubra-independent-source-needed'].includes(i.code)));
+ const result=compareExplicitUpperSanad(ll,rr,audit)!;
+ assert.equal(result.status,'review','separate scholarly confirmation still required');
+ assert.equal(result.paths[0].missing.length,0);
+ assert.ok(result.sourceText.includes(ref.citation));
+ assert.deepEqual(result.sourceIds,ref.kind==='independent'?[ref.sourceId]:[]);
+ assert.equal(JSON.stringify(ll),original,'source texts, continuation and identity arrays unchanged');
+ for(const bad of [{...rr,rawi:'other'},{...rr,reading_scope:ref.scope==='kubra'?'sughra' as const:'kubra' as const},{...rr,branches:[rr.branches[0].slice(1)]},{...rr,book_chain_id:'other'}]){
+  assert.equal(explicitUpperSanadEvidence(ll,bad)?.valid,false);
+  assert.equal(validateRoute(ll,bad).pathsMatched,0,'scope or graph changes fail closed, no old witness fallback');
+ }
+ assert.equal(explicitUpperSanadEvidence(ll,{...rr,id:'unrelated-route'}),null);
+ assert.equal(compareExplicitUpperSanad(ll,{...rr,id:'unrelated-route'}),null);
+ assert.equal(validateRoute({...ll,continuationSections:[]},rr).pathsMatched,0,'missing reference not inferred');
+ assert.equal(validateRoute({...ll,people:all.map(person=>person.id===ref.children[0].id?{...person,archived:true}:person)},rr).pathsMatched,0);
+ if(ref.kind==='independent')assert.equal(validateRoute({...ll,continuationSections:[{...ss,body:'نص غير مطابق'}]},rr).pathsMatched,0);
+}
+console.log('PASS explicit upper references: exact reviewed IDs, preserved titles and old source, scope, parent, missing reference, no automatic review');
