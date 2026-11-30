@@ -602,6 +602,26 @@ const {chromium}=require('playwright');
    }
    console.log('PASS authorized Hafs data: all 10 numbered paths and RTL bounds at three widths');
   }
+  const report=page.getByTestId('consistency-report');
+  for(const width of [1100,390,320]){
+   await page.setViewportSize({width,height:900});
+   await report.getByRole('button',{name:/النصوص المرتبطة/}).click();
+   assert.equal(await report.locator('details[data-linked-state]').count(),4);
+   for(const state of ['historical','current','review','other']){
+    const button=report.locator('[data-linked-filter="'+state+'"]');
+    await button.click();
+    assert.equal(await button.getAttribute('aria-pressed'),'true');
+    assert.equal(await report.locator('details[data-linked-state="'+state+'"]').count(),1);
+    assert.equal(await report.locator('details[data-linked-state]').count(),1);
+    const details=report.locator('details[data-linked-state="'+state+'"]');
+    await details.locator('summary').click();
+    if(state==='historical')assert.equal(await details.locator('[data-consistency-code="compatible-historical-revision"]:visible').count(),1);
+    if(state==='review')assert.equal(await details.locator('[data-consistency-code="linked-continuation-discrepancy"]:visible').count(),1);
+   }
+   assert.ok(await report.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'consistency panel stays within viewport '+width);
+   await report.getByRole('button',{name:/^الطرق \(/}).click();
+  }
+  console.log('PASS consistency report states, filters, evidence and RTL layout at 1100/390/320');
   console.log('PASS shared sanad geometry, Arabic RTL, branch positions, mobile and editing controls');
  }finally{
   await browser?.close();
