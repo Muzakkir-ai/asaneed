@@ -3,7 +3,8 @@ import {cleanSanadPunctuation,cleanSanadPartStart} from './sanadPunctuation';
 import {reachesJunction} from './personalSanadValidation';
 import type {BuilderBook,BuilderChain,BuilderPerson} from './bookBuilder';
 
-export const sanadKey=(s:string)=>s.normalize('NFKC').replace(/[\u064b-\u065f\u0670\u0640\u06d6-\u06ed]/gu,'').replace(/[أإآٱ]/gu,'ا').replace(/ى/gu,'ي').replace(/\s+/gu,' ').trim();
+export {sanadKey} from './sanadNameEvidence';
+import {sanadKey,nameWitnesses,orderedNameEvidence,implicitDurrahBoundary} from './sanadNameEvidence';
 export type ContinuationKind='rawi'|'qari'|'prophet';
 export type ContinuationMetadata={version:1;kind:ContinuationKind;qariId:string;rawi?:string;variant:string;status:'draft'|'approved';reviewedBy?:string;reviewedAt?:string};
 export type ContinuationSection={id:string;title:string;body:string;formatting?:string;continuation?:ContinuationMetadata};
@@ -77,22 +78,37 @@ export type ChainComparison={routeId:string;sourceIds:string[];status:'match'|'r
 /** Read-only evidence. Agreement of database text is not historical authentication. */
 export function compareStructuredRoute(book:BuilderBook,parent:BuilderChain,route:BuilderChain,people:BuilderPerson[],sources:ContinuationSection[]):ChainComparison{
  const names=new Map(people.map(p=>[p.id,p.name]));
+ const witnesses=nameWitnesses(people),sourceText=sources.map(s=>s.body).join('\n\n');
+ const boundary=implicitDurrahBoundary(book,parent),aliasesUsed=new Set<string>(),usedIds=new Set<string>();
  const paths=parent.branches.flatMap(a=>route.branches.map(b=>{
   const ids=[...a.map(n=>n.person_id)];if(ids[ids.length-1]!==book.author_id)ids.push(book.author_id);
   ids.push(...b.map(n=>n.person_id).filter((id,i)=>i!==0||id!==book.author_id));
   const ns=ids.map(id=>names.get(id)||'');
-  const normalized=sanadKey(sources.map(s=>s.body).join(' '));let offset=0;
+  ids.forEach(id=>usedIds.add(id));
+  const scoped=boundary&&ids[0]===book.author_id?ids.slice(1):ids;
+  const evidence=orderedNameEvidence(scoped,sourceText,witnesses);
+  evidence.aliasesUsed.forEach(a=>aliasesUsed.add(a.personName||a.personId));
+  // Consume failures by sequence position rather than treating a repeated
+  // narrator's first successful occurrence as a match for all occurrences.
   const matched:string[]=[],missing:string[]=[];
-  for(const name of ns){const key=sanadKey(name);const at=key?normalized.indexOf(key,offset):-1;if(at<0)missing.push(name||'هوية غير متاحة');else{matched.push(name);offset=at+key.length;}}
+  let nextIssue=0;
+  // The helper emits one issue for each unmatched occurrence, in path order.
+  // Re-evaluate prefixes to map repeated-ID occurrences without changing the
+  // evidence algorithm or treating names as IDs.
+  let prior=0;
+  scoped.forEach((id,i)=>{
+   const n=orderedNameEvidence(scoped.slice(0,i+1),sourceText,witnesses).issues.length;
+   if(n>prior){missing.push(names.get(id)||'هوية غير متاحة');nextIssue++;}else matched.push(names.get(id)||'هوية غير متاحة');
+   prior=n;
+  });
   return {names:ns,matched,missing};
  }));
  const incomplete=!sources.length||!parent.branches.length||!route.branches.length||!route.continuation.trim();
- let status:ChainComparison['status']=incomplete?'incomplete':paths.every(p=>!p.missing.length)?'match':'review';
+ let status:ChainComparison['status']=incomplete?'incomplete':!boundary&&paths.every(p=>!p.missing.length)?'match':'review';
  let structuredText='',renderIssue='';
  try{structuredText=composeStructuredSanad(book,parent,route,people).text;}catch(e){status='review';renderIssue=e instanceof Error?e.message:'تعذر تركيب الطريق';}
- const sourceText=sources.map(s=>s.body).join('\n\n'),pathNames=new Set(paths.flatMap(p=>p.names).map(sanadKey));
- const additional=[...new Set(people.filter(p=>!pathNames.has(sanadKey(p.name))&&sanadKey(sourceText).includes(sanadKey(p.name))).map(p=>p.name))];
- return {routeId:route.id,sourceIds:sources.map(s=>s.id),status,paths,additional,sourceText,structuredText,notes:[...(renderIssue?[renderIssue]:[]),'المطابقة بين السجلات ليست توثيقًا تاريخيًا.','الأسماء الإضافية من الهويات المحفوظة فقط؛ راجع بقية نص المصدر والفروع يدويًا.',...(!route.confirmed?['الطريق غير معتمد.']:[])]};
+ const additional=[...new Set(people.filter(p=>!p.archived&&!usedIds.has(p.id)&&!orderedNameEvidence([p.id],sourceText,witnesses).issues.length).map(p=>p.name))];
+ return {routeId:route.id,sourceIds:sources.map(s=>s.id),status,paths,additional,sourceText,structuredText,notes:[...(renderIssue?[renderIssue]:[]),...(boundary?['نص الدرة يبدأ بعد مؤلف الكتاب؛ اتصال المؤلف بأول راوٍ يحتاج مراجعة مستقلة، وليس اسمًا مفقودًا.']:[]),...([...aliasesUsed].map(name=>'طابق الاسم بواسطة بديل محفوظ فريد: '+name)),'المطابقة بين السجلات ليست توثيقًا تاريخيًا.','الأسماء الإضافية من الهويات المحفوظة فقط؛ راجع بقية نص المصدر والفروع يدويًا.',...(!route.confirmed?['الطريق غير معتمد.']:[])]};
 }
 
 /** Preparation only. Exact equality and an explicit personal boundary are required.
