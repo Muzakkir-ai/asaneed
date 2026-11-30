@@ -113,7 +113,9 @@ export default function AdditionalShaykhsPage({onSaved,issuers=[]}:{onSaved:(iss
       (row.tariqNumber||'')===readingRoute);
      setSavedReadingSanads(sanads);
      setReadingEditor({...readingEditor,newVariant:false,variantId:saved?.variantName?saved.id:undefined});
-     setReadingEditing(false);setReadingPending(false);setReadingSaveRevision(version=>version+1);
+     // Reopen the child from the persisted record, not its pre-save internal draft.
+     if(saved){setReadingText(saved.sanadText);setReadingPeople(saved.personalPersonIds||[]);setReadingPreparation(saved.preparedPeople||null);setReadingContinuation(saved.continuationId);setReadingRef(saved.unifiedSanad||null);setReadingJunction(saved.junction);}
+     setReadingEditing(false);setReadingPending(false);setReadingInputRevision(v=>v+1);setReadingSaveRevision(version=>version+1);
     }
     await load();
     toast.success('تم حفظ سند الرواية في قاعدة البيانات');
