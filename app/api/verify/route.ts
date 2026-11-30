@@ -1,3 +1,4 @@
+import {readBoundedJson,RequestTooLarge} from '../../../lib/bounded-json';
 import { createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
 import { createClient } from '@supabase/supabase-js';
@@ -10,7 +11,7 @@ export async function POST(request: Request) {
   status, headers: { 'Cache-Control': 'no-store', ...(status === 429 && { 'Retry-After': '60' }) },
  });
  let body: unknown;
- try { body = await request.json(); } catch { return reply({error:'invalid_number'},400); }
+ try { body = await readBoundedJson(request,4096); } catch (error) { return error instanceof RequestTooLarge ? reply({error:'request_too_large'},413) : reply({error:'invalid_number'},400); }
  if (!body || typeof body !== 'object' || !('number' in body) || typeof body.number !== 'string' || body.number.length > 64) return reply({error:'invalid_number'},400);
  const number = normalizeRegistration(body.number);
  if (!isRegistration(number)) return reply({error:'invalid_number'},400);
