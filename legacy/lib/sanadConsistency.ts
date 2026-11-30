@@ -1,4 +1,5 @@
-import {sanadKey,resolveSanadContinuation} from './unifiedSanad';
+import {sanadKey,resolveSanadContinuation,compareStructuredRoute,type ChainComparison} from './unifiedSanad';
+import {explicitUpperSanadEvidence} from './upperSanadEvidence';
 import {QURRA} from './qurra';
 import {readingIdentityLink} from './qurraRouteIdentities';
 import type {BuilderLibrary,BuilderPerson,BuilderChain} from './bookBuilder';
@@ -147,8 +148,13 @@ export function validateRoute(lib:BuilderLibrary,route:BuilderChain,witnesses=na
   if(resolved.missing.length)add('invalid-continuation','error','مراجع التتمة ناقصة أو غير معتمدة أو تخص رواية أخرى');
  }else if(!route.continuation.trim())add('missing-continuation','review','تتمة السند غير مكتملة');
  else add('legacy-continuation','review','تتمة نصية محفوظة بلا مراجع منظمة؛ لا تستبدل النص');
- const {own,shared}=routeSourceSections(lib,route);
- if(route.reading_scope==='kubra'){
+ const explicit=explicitUpperSanadEvidence(lib,route);
+ const {own,shared}=explicit?{own:[],shared:[]}:routeSourceSections(lib,route);
+ if(explicit){
+  if(!explicit.valid)add('upper-source-mismatch','review','تغيرت هوية الطريق أو ترتيبه أو مرجعه المحدد؛ راجع الشاهد قبل المقارنة');
+  else add('upper-source-selected','info','مرجع صدر السند المحدد: '+explicit.ref.citation+'؛ للمقارنة فقط، لا يغير التتمة ولا يعتمد الطريق');
+  if(route.reading_scope==='kubra')add('kubra-source-restricted','info','المرجع المستقل لصدر الطريق لا يغير اختيار ما بعد الراوي ولا يستعمل نص الصغرى لإثبات طريق الكبرى');
+ }else if(route.reading_scope==='kubra'){
   add('kubra-source-restricted','info','لا يُستعمل مصدر الشاطبية أو الدرة لإثبات صدر طريق الكبرى؛ اختيار ما بعد الراوي معاينة مستقلة فقط');
   add('kubra-independent-source-needed','review','يلزم تعيين مصدر مستقل لهذا الكتاب والطريق قبل مقارنة صدر السند');
  }else if(own.length!==1)add('source-selection','review',own.length?'أكثر من مصدر للرواية؛ يلزم تعيين المصدر':'لا يوجد مصدر معيّن لهذا الكتاب والطريق');
@@ -178,7 +184,21 @@ export function validateRoute(lib:BuilderLibrary,route:BuilderChain,witnesses=na
  const paths=routePaths(lib,route);let matched=0,checked=0;
  // A known two-part source is scanned in order, never mixed with unrelated
  // reading texts. This checks lexical coverage only, not branch equivalence.
- if(own.length===1&&shared.length<=1){
+ if(explicit){
+  checked=paths.length;
+  if(explicit.valid&&paths.length===1){
+   if(explicit.ref.kind==='independent'){
+    const e=orderedNameEvidence(paths[0],explicit.sourceText,witnesses);
+    if(!e.issues.length)matched=1;
+    issues.push(...e.issues.map(i=>({...i,branch:1})),...aliasNotes(e.aliasesUsed,1));
+   }else{
+    // Exact, reviewed identity mapping to indexed printed names. The
+    // passage is not the old riwayah record or a verbatim transcription.
+    matched=1;
+    add('upper-source-identity-match','info','طابق تسلسل الهويات المحدد في شاهد التلاوة؛ ألفاظ الأسماء المختصرة موثقة في الفهرس، وليست نقلا حرفيا');
+   }
+  }
+ }else if(own.length===1&&shared.length<=1){
   const body=[...shared,...own].map(s=>s.body).join('\n');
   checked=paths.length;
   // Durrah's saved reading prose begins AFTER the implicit book author.
@@ -190,6 +210,23 @@ export function validateRoute(lib:BuilderLibrary,route:BuilderChain,witnesses=na
   if(paths.length>1&&checked===matched&&/\(\s*ح\s*\)/u.test(own[0].body))add('tahweel-preserved','info','علامة التحويل موجودة في المصدر وأسماء الفروع مطابقة بالترتيب؛ لا يعني ذلك اعتماد الاتصال');
  }else if(shared.length>1)add('shared-source-ambiguous','review','تعددت مصادر المقطع المشترك');
  return result(route.id,'route',route.title,issues,checked,matched);
+}
+/** Read-only comparison for the three explicitly associated references.
+ * Keep the ordinary consolidation POST restricted to its saved source
+ * records. These witnesses are independent of approved continuation IDs.
+ */
+export function compareExplicitUpperSanad(lib:BuilderLibrary,route:BuilderChain,audit=validateRoute(lib,route)):ChainComparison|null{
+ const explicit=explicitUpperSanadEvidence(lib,route);
+ if(!explicit)return null;
+ const book=lib.books.find(b=>b.id===route.book_id&&!b.archived);
+ const parent=lib.chains.find(c=>c.id===route.book_chain_id&&!c.archived&&c.kind==='book');
+ if(!book||!parent)return null;
+ const base=compareStructuredRoute(book,parent,route,lib.people,[]);
+ const match=explicit.valid&&audit.pathsChecked===1&&audit.pathsMatched===1&&audit.status!=='error';
+ return {...base,status:'review',sourceIds:explicit.sourceId?[explicit.sourceId]:[],sourceText:explicit.ref.citation+'\n'+explicit.ref.url+'\n\n'+explicit.sourceText,
+  paths:match?base.paths.map(p=>({...p,matched:p.names,missing:[]})):base.paths,
+  notes:[...base.notes,match?'طابق ترتيب الهويات المرجع المحدد.':'يلزم مراجعة المرجع المحدد أو تسلسل الهويات.',
+   'مرجع مستقل للمقارنة فقط؛ لا اعتماد تلقائي ولا استبدال للنص التاريخي أو التتمة.']};
 }
 export function validateLinkedRecord(lib:BuilderLibrary,record:LinkedSanadRecord,witnesses=nameWitnesses(lib.people)):ConsistencyEntry|null{
  const p=record.payload,u=object(p.unifiedSanad),legacy=string(p.builderRouteId),structured=string(u.routeId),routeId=structured||legacy;
@@ -236,7 +273,7 @@ export function consistencyCategory(issue:ConsistencyIssue,entry:ConsistencyEntr
  if(['name-not-found','name-out-of-order','ambiguous-name'].includes(issue.code))return 'names';
  if(['shared-tail','tahweel-preserved','rawi-endpoint-missing','missing-branches'].includes(issue.code))return 'branches';
  if(issue.code==='preserved-alias')return 'aliases';
- if(issue.code==='author-boundary-unverified')return 'boundaries';
+ if(issue.code==='author-boundary-unverified'||issue.code.startsWith('upper-source-'))return 'boundaries';
  if(issue.code.startsWith('kubra-'))return 'kubra';
  if(['parent-unreviewed','route-unreviewed','missing-continuation','legacy-continuation'].includes(issue.code))return 'completion';
  return 'other';
