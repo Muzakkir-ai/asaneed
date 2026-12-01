@@ -1,4 +1,6 @@
 'use client';
+import {useState} from 'react';
+import BookTariqBuilder from '../../legacy/components/BookTariqBuilder';
 import {MISBAH_PARENT_WITNESS,REVIEWED_UPPER_EVIDENCE} from '../../legacy/lib/upperSanadEvidence';
 import SanadConsistencyPanel from '../../legacy/components/SanadConsistencyPanel';
 import {auditSanadConsistency} from '../../legacy/lib/sanadConsistency';
@@ -131,6 +133,10 @@ const misbah=REVIEWED_UPPER_EVIDENCE.find(r=>r.routeCode==='1021')!;
 const misbahPaths=[misbah.parents,[MISBAH_PARENT_WITNESS.teacher,...misbah.parents.slice(1)]].map(branch=>['jazari',...branch.map(p=>p.id),misbah.authorId,...misbah.children.map(p=>p.id)]);
 const misbahNames:Record<string,string>={jazari:'الإمام ابن الجزري',[misbah.authorId]:sample.people[misbah.parents.length].name,...Object.fromEntries([...misbah.parents,MISBAH_PARENT_WITNESS.teacher,...misbah.children].map(p=>[p.id,p.name]))};
 
+function NoopBuilderFixture(){
+ const [show,setShow]=useState(false);
+ return <div data-testid="builder-noop"><button type="button" onClick={()=>setShow(v=>!v)}>اختبار حفظ المكتبة</button>{show&&<BookTariqBuilder inline initialRouteId="noop-route"/>}</div>;
+}
 export default function Review(){
  return <main className="zite-app min-w-0 space-y-4" dir="rtl">
   <script type="application/json" id="fixture-library" dangerouslySetInnerHTML={{__html:JSON.stringify(library)}}/>
@@ -158,5 +164,6 @@ export default function Review(){
   <div data-testid="coordinated-mixed-rank"><CombinedSanadView paths={mixedRankFanInPaths} spacious renderPerson={drawSynthetic}/></div>
   <div data-testid="coordinated-partial-mixed"><CombinedSanadView paths={partialMixedPaths} spacious renderPerson={drawSynthetic}/></div>
   <div data-testid="coordinated-staggered-fanin"><CombinedSanadView paths={staggeredFanInPaths} spacious renderPerson={drawSynthetic}/></div>
+   <NoopBuilderFixture/>
  </main>;
 }
