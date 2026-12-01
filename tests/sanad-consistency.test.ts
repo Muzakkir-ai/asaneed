@@ -292,3 +292,39 @@ assert.equal(linkedContentEvidence([['author','teacher','rawi']],body.replace('�
 assert.equal(linkedContentEvidence([['author','teacher','rawi']],body.replace('عن أَبُو محمد علي','عن راو زائد، عن أَبُو محمد علي'),'عن أبي عبد الرحمن نافع المدني صاحب القراءة',witness).status,'narrators-differ');
 assert.equal(linkedContentEvidence([['author','teacher','rawi']],body,'عن أبي عبد الرحمن نافع المدني صاحب القراءة',nameWitnesses([...people,p('ambiguous','شخص آخر',['أبو محمد علي'])])).status,'narrators-differ');
 console.log('PASS all 22 anonymized holdings, 17 routes, historical and current classifications, missing and extra narrators, changed continuation, ambiguous names and unverified branches');
+
+import {MISBAH_PARENT_WITNESS} from '../legacy/lib/upperSanadEvidence';
+{
+ const ref=REVIEWED_UPPER_EVIDENCE.find(r=>r.routeCode==='1021')!;
+ const fixture=linkedHoldingFixtures.find(f=>f.route==='1021')!;
+ const known=[...ref.parents,{id:ref.authorId,name:fixture.people[ref.parents.length].name},...ref.children];
+ const people=known.map((w,i)=>({...fixture.people[i],id:w.id}));
+ people.push(p(MISBAH_PARENT_WITNESS.teacher.id,MISBAH_PARENT_WITNESS.teacher.name));
+ const pp:BuilderChain={...parent,id:ref.parentId,book_id:ref.bookId,confirmed:true,revision:8,branches:[ref.parents.map(w=>node(w.id)),[node(MISBAH_PARENT_WITNESS.teacher.id),...ref.parents.slice(1).map(w=>node(w.id))]]};
+ const rr:BuilderChain={...route,id:ref.routeId,route_code:ref.routeCode,book_id:ref.bookId,book_chain_id:pp.id,qari_id:ref.qariId,rawi:ref.rawi,reading_scope:'kubra',revision:7,confirmed:true,continuation:fixture.continuation,continuation_ids:null,branches:[ref.children.map(w=>node(w.id))]};
+ const source={id:ref.sourceId!,title:'مرجع مستقل',body:known.map(w=>w.name).join('، عن ')};
+ const ll:BuilderLibrary={...lib,people,books:[{id:ref.bookId,title:'المصباح',author_id:ref.authorId,archived:false}],chains:[pp,rr],continuationSections:[source]};
+ const rec={id:'holding',kind:'ijazahHoldings',payload:{qariId:rr.qari_id,rawi:rr.rawi,builderRouteId:rr.id,builderRevision:1,personalChain:fixture.body}};
+ const before=JSON.stringify({ll,rec});
+ assert.equal(explicitUpperSanadEvidence(ll,rr)?.parallelParent,true);
+ assert.equal(explicitUpperSanadEvidence(ll,rr)?.valid,true);
+ const audit=validateRoute(ll,rr);assert.equal(audit.pathsChecked,2);assert.equal(audit.pathsMatched,2);
+ assert.ok(audit.issues.some(i=>i.code==='upper-source-parallel-parent'));
+ const cmp=compareExplicitUpperSanad(ll,rr,audit)!;
+ assert.equal(cmp.paths.length,2);assert.equal(cmp.paths[0].names.length,cmp.paths[1].names.length);
+ assert.ok(cmp.paths.every(x=>x.missing.length===0));assert.ok(cmp.sourceText.includes(MISBAH_PARENT_WITNESS.url));
+ assert.equal(cmp.paths[0].names[0],ref.parents[0].name);assert.equal(cmp.paths[1].names[0],MISBAH_PARENT_WITNESS.teacher.name);
+ assert.equal(validateLinkedRecord(ll,rec)?.status,'consistent');
+ assert.equal(validateLinkedRecord(ll,rec)?.pathsMatched,1);
+ assert.ok(validateLinkedRecord(ll,rec)?.issues.some(i=>i.code==='linked-selected-book-path'));
+ const reading={...rec,kind:'additionalShaykhReadingSanads',payload:{...rec.payload,personalChain:undefined,sanadText:fixture.body}};
+ assert.equal(validateLinkedRecord(ll,reading)?.status,'consistent');
+ const wrong={...pp,branches:[pp.branches[0],[node('unverified'),...pp.branches[1].slice(1)]]};
+ assert.equal(explicitUpperSanadEvidence({...ll,chains:[wrong,rr]},rr)?.valid,false);
+ assert.equal(validateRoute({...ll,chains:[wrong,rr]},rr).pathsMatched,0);
+ assert.equal(validateRoute({...ll,continuationSections:[{...source,body:'غير مطابق'}]},rr).pathsMatched,0);
+ assert.equal(explicitUpperSanadEvidence({...ll,people:people.map(x=>x.id===MISBAH_PARENT_WITNESS.teacher.id?{...x,archived:true}:x)},rr)?.valid,false);
+ assert.equal(validateLinkedRecord(ll,{...rec,payload:{...rec.payload,personalChain:fixture.body+' نص زائد'}})?.status,'review');
+ assert.equal(JSON.stringify({ll,rec}),before);
+}
+console.log('PASS Misbah exact parallel parent evidence, equal path counts, legacy personal path selection and invalid branch rejection');
