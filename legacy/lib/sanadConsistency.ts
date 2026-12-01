@@ -5,7 +5,7 @@ export {nameWitnesses,orderedNameEvidence} from './sanadNameEvidence';
 import {explicitUpperSanadEvidence} from './upperSanadEvidence';
 import {QURRA} from './qurra';
 import {readingIdentityLink} from './qurraRouteIdentities';
-import type {BuilderLibrary,BuilderPerson,BuilderChain} from './bookBuilder';
+import {builderSaveMatches,type BuilderSavePayload,type BuilderLibrary,type BuilderPerson,type BuilderChain} from './bookBuilder';
 
 export type ConsistencyIssue={code:string;severity:'error'|'review'|'info';message:string;personId?:string;personName?:string;branch?:number};
 export type ConsistencyEntry={id:string;kind:'route'|'holding'|'reading';label:string;issues:ConsistencyIssue[];status:'error'|'review'|'consistent';pathsChecked:number;pathsMatched:number;linkedContent?:LinkedContentEvidence;revisionState?:'current'|'historical'|'unknown'|'future'};
@@ -82,6 +82,15 @@ export function prepareRouteContinuation(lib:BuilderLibrary,input:RouteContinuat
  const resolved=resolveSanadContinuation(sections,input.qari_id,input.rawi,input.continuation_ids||undefined);
  if(input.confirmed&&resolved.missing.length)throw Error(resolved.missing.join('، '));
  return {reading_scope:scope,continuation:resolved.text,continuation_ids:resolved.missing.length?null:resolved.sectionIds,continuation_override:false};
+}
+
+/** Validate every request, including unchanged saves. Never replace a saved
+ * text with freshly composed prose solely because Save was pressed. The
+ * database RPC still locks the row and rejects stale revisions. */
+export function prepareBuilderRouteSave(lib:BuilderLibrary,input:BuilderSavePayload):BuilderSavePayload{
+ const prepared=prepareRouteContinuation(lib,input);
+ const prior=lib.chains.find(c=>c.id===input.id);
+ return builderSaveMatches(prior,input)?input:{...input,...prepared};
 }
 
 function result(id:string,kind:ConsistencyEntry['kind'],label:string,issues:ConsistencyIssue[],pathsChecked=0,pathsMatched=0):ConsistencyEntry{
