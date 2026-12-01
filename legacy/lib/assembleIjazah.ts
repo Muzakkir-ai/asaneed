@@ -5,6 +5,35 @@ import {QURRA,routeFor,readingText} from './qurra';
 import {vocalizeReadingLabel} from './vocalizedReading';
 export type AssemblyHolding={chainMode?:'junction'|'complete';tariqNumber?:string;tariqName?:string;qariId:string;rawi?:string;personalChain:string;junction:string;introductionId?:string;wordingId?:string};
 export type AssemblySection={id:string;title:string;body:string;sectionType:string;formatting?:string};
+
+// Owner-reviewed wording corrections apply to generated text only. Restrict
+// them to the named classical CHAIN source and exact comma-delimited clauses.
+// Never expand optional lineages or rewrite a personal prefix / source record.
+const preparedWordingCorrections:Readonly<Record<string,readonly (readonly [string,string])[]>>={
+ 'CHAIN:hamza:خلف':[
+  ['عن أبي الحسن إدريس بن عبد الكريم الحداد','عن أبي الحسن إدريس بن عبد الكريم الحداد الكوفي'],
+ ],
+ 'CHAIN:abujafar:ابن جمّاز':[
+  ['عن أبي علي الحسن بن الفضل الشرمقاني','عن أبي علي الحسن بن أبي الفضل الشرمقاني'],
+  ['عن الإمام أبي الربيع سليمان بن محمد المعروف بـ ابن جمّاز صاحب الرواية','عن الإمام أبي الربيع سليمان بن مسلم المعروف بـ ابن جمّاز صاحب الرواية'],
+ ],
+};
+export function correctPreparedSourceWording(title:string,body:string):string{
+ const rules=preparedWordingCorrections[title];
+ if(!rules)return body;
+ const clauses=body.split('،');
+ const matches=rules.map(([oldName,newName])=>clauses.flatMap((clause,index)=>clause.trim()===oldName||clause.trim()===newName?[index]:[]));
+ // Other editions/fixtures with none of the exact reviewed clauses are not
+ // inferred from names alone. A partial or duplicate match is ambiguous.
+ if(matches.every(m=>m.length===0))return body;
+ if(matches.some(m=>m.length!==1))throw Error('تحتاج أسماء الرواة في المصدر إلى مراجعة');
+ for(const [i,[oldName,newName]] of rules.entries()){
+  const index=matches[i][0];
+  if(clauses[index].trim()===oldName)clauses[index]=clauses[index].replace(oldName,newName);
+ }
+ return clauses.join('،');
+}
+
 export function assembleIjazah(holding:AssemblyHolding,sections:AssemblySection[]){
  const imam=QURRA.find(q=>q.id===holding.qariId);
  if(!imam)return {chain:'',heading:'',isnad:'',missing:['القارئ غير معروف'],sectionIds:[] as string[]};
@@ -14,7 +43,9 @@ export function assembleIjazah(holding:AssemblyHolding,sections:AssemblySection[
  const byTitle=(title:string,required:boolean)=>{
   const item=sections.find(s=>s.title===title);
   if(!item?.body?.trim()){if(required)missing.push(title);return '';}
-  used.push(item);return item.body.trim();
+  const body=correctPreparedSourceWording(title,item.body);
+  if(body!==item.body&&sections.filter(s=>s.title===title).length!==1)throw Error('تعددت مصادر الرواية');
+  used.push(item);return body.trim();
  };
  const customRoute=Boolean(holding.tariqNumber&&holding.tariqName);
  const completeChain=customRoute||holding.chainMode==='complete';
