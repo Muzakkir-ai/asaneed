@@ -360,3 +360,37 @@ for(const code of ['1070','1073']){
  assert.equal(JSON.stringify({holding,library,chain}),snapshot);
 }
 console.log('PASS exact prepared Durrah refresh, preserved prefix and suffix, idempotence, stale revision and ambiguous route rejection');
+
+
+import {assembleIjazah,correctPreparedSourceWording} from '../legacy/lib/assembleIjazah';
+{
+ const oldKhalaf='عن شيخ محفوظ، عن أبي الحسن إدريس بن عبد الكريم الحداد، عن راو محفوظ';
+ const newKhalaf='عن شيخ محفوظ، عن أبي الحسن إدريس بن عبد الكريم الحداد الكوفي، عن راو محفوظ';
+ const oldJammaz='عن شيخ محفوظ، عن أبي علي الحسن بن الفضل الشرمقاني، عن الإمام أبي الربيع سليمان بن محمد المعروف بـ ابن جمّاز صاحب الرواية، عن إمام محفوظ';
+ const newJammaz='عن شيخ محفوظ، عن أبي علي الحسن بن أبي الفضل الشرمقاني، عن الإمام أبي الربيع سليمان بن مسلم المعروف بـ ابن جمّاز صاحب الرواية، عن إمام محفوظ';
+ assert.equal(correctPreparedSourceWording('CHAIN:hamza:خلف',oldKhalaf),newKhalaf);
+ assert.equal(correctPreparedSourceWording('CHAIN:abujafar:ابن جمّاز',oldJammaz),newJammaz);
+ assert.equal(correctPreparedSourceWording('CHAIN:abujafar:ابن جمّاز',newJammaz),newJammaz);
+ assert.throws(()=>correctPreparedSourceWording('CHAIN:abujafar:ابن جمّاز',oldJammaz.replace('سليمان بن محمد','سليمان بن آخر')));
+ assert.throws(()=>correctPreparedSourceWording('CHAIN:hamza:خلف',oldKhalaf+'، عن أبي الحسن إدريس بن عبد الكريم الحداد'));
+ const shortDuri='عن الإمام أبي عمر حفص بن عمر البغدادي الدوري صاحب الرواية';
+ assert.equal(correctPreparedSourceWording('CHAIN:kisai:حفص الدوري',shortDuri),shortDuri);
+ assert.equal(correctPreparedSourceWording('CHAIN:khalaf:إدريس',oldKhalaf),oldKhalaf);
+ const sourceRows=[
+  {id:'synthetic-rawi',title:'CHAIN:abujafar:ابن جمّاز',body:oldJammaz,sectionType:'narrator'},
+  {id:'synthetic-sahaba',title:'CHAIN:abujafar:sahaba',body:'عن الصحابي',sectionType:'narrator'},
+  {id:'synthetic-prophet',title:'CHAIN:abujafar:prophet',body:'عن رسول الله ﷺ',sectionType:'narrator'},
+  {id:'synthetic-bridge',title:'من إبراهيم العُبيدي إلى ابن الجزري — فرعا السند',body:'عن ابن الجزري',sectionType:'narrator'},
+ ];
+ const h={qariId:'abujafar',rawi:'ابن جمّاز',junction:'ubaydi',personalChain:'عن الشيخ سليمان بن محمد، عن إبراهيم العبيدي'};
+ const snapshot=JSON.stringify({sourceRows,h});
+ const result=assembleIjazah(h,sourceRows);
+ assert.equal(result.missing.length,0);
+ assert.ok(result.chain.includes('عن الشيخ سليمان بن محمد'));
+ assert.ok(result.chain.includes('الحسن بن أبي الفضل الشرمقاني'));
+ assert.ok(result.chain.includes('سليمان بن مسلم المعروف بـ ابن جمّاز'));
+ assert.ok(result.sectionIds.includes('synthetic-rawi'));
+ assert.equal(JSON.stringify({sourceRows,h}),snapshot);
+ assert.throws(()=>assembleIjazah(h,[...sourceRows,{...sourceRows[0],id:'duplicate'}]));
+}
+console.log('PASS generated narrator wording, unchanged source records and prefixes, optional short names, and ambiguous source rejection');
