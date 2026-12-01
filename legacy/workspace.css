@@ -269,7 +269,9 @@
  .zite-app :is([data-workspace-button],.sidebar-link,[data-workspace-tab],[data-workspace-field],input,select,textarea,summary,.workspace-action-card):focus-visible:not(:is(.print-area *,.certificate-heading-preview *,.palette-preview *,.matn-a4-paper *)){outline:2px solid var(--ui-focus);outline-offset:2px}
  .zite-app .workspace-action-card{position:relative;min-width:0;overflow:hidden;border:1px solid hsl(var(--border));border-radius:var(--ui-card-radius);background:hsl(var(--card));color:hsl(var(--foreground));padding:var(--ui-card-pad);cursor:pointer;box-shadow:none}
  .zite-app :is(.workspace-action-card,.workspace-icon-card[role=button]){position:relative;isolation:isolate;overflow:hidden;transform:none}
- .zite-app :is(.workspace-action-card,.workspace-icon-card[role=button])::before{content:none}
+ .zite-app :is(.workspace-action-card,.workspace-icon-card[role=button])::before{content:'';position:absolute;inset-block-start:0;inset-inline:16px;height:3px;border-radius:0 0 4px 4px;background:var(--workspace-fill-gradient);opacity:0;pointer-events:none}
+ .zite-app :is(.workspace-action-card,.workspace-icon-card[role=button]):not(:disabled):not([aria-disabled=true]):is([data-card-touch=true],:focus-visible,[aria-pressed=true])::before{opacity:1}
+ @media(hover:hover) and (pointer:fine){.zite-app :is(.workspace-action-card,.workspace-icon-card[role=button]):not(:disabled):not([aria-disabled=true]):hover::before{opacity:1}}
  .zite-app .workspace-card-icon{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:44px;height:44px;border-radius:var(--ui-control-radius);background:hsl(var(--primary)/.09);color:hsl(var(--primary));transition:background-color .15s ease,color .15s ease;transform:none}
  .zite-app .workspace-card-icon>svg{width:23px;height:23px;stroke:currentColor}
  .zite-app .workspace-card-arrow{position:absolute;inset-inline-end:14px;bottom:14px;display:inline-flex;color:hsl(var(--primary));opacity:0;transform:none;transition:opacity .15s ease}
