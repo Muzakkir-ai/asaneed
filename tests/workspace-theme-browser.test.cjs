@@ -19,6 +19,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   const originalPaper=await paperStyle();
   for(const darkMode of [false,true]){
    await page.evaluate(dark=>document.documentElement.classList.toggle('dark',dark),darkMode);
+   await page.waitForFunction(()=>document.getAnimations().every(a=>a.playState!=='running'||a.effect?.getTiming().iterations===Infinity));
    for(const width of [1280,768,390,320]){
     await page.setViewportSize({width,height:900});
     await page.mouse.move(0,0);
@@ -176,7 +177,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});await mobile.waitForTimeout(260);
   assert.equal(await touch.getAttribute('data-card-touch'),'true');
   assert.equal(await touch.locator('.workspace-card-icon').evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)');
-  assert.equal(await touch.evaluate(e=>getComputedStyle(e,'::before').content),'""');
+  assert.equal(await touch.evaluate(e=>getComputedStyle(e,'::before').content),'""');assert.equal(await touch.evaluate(e=>getComputedStyle(e,'::before').opacity),'1','static accent is visible on touch');
   assert.notEqual(await touch.locator('.workspace-card-icon').evaluate(e=>getComputedStyle(e).backgroundImage),'none','touch icon has a filled gradient');await mobile.screenshot({path:path.join(out,'workspace-theme-touch.png')});
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   assert.equal(await mobile.getByRole('status').textContent(),' tap','one touch immediately activates once');
