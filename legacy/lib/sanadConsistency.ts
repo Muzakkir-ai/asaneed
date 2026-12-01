@@ -160,8 +160,8 @@ export function validateRoute(lib:BuilderLibrary,route:BuilderChain,witnesses=na
   checked=paths.length;
   if(explicit.valid&&paths.length>0){
    if(explicit.ref.kind==='independent'){
-    const e=orderedNameEvidence(paths[0],explicit.sourceText,witnesses);
-    if(!e.issues.length)matched=1;
+    const e=orderedNameEvidence(paths[0],explicit.independentText,witnesses);
+    if(!e.issues.length){matched=explicit.parallelParent?2:1;if(explicit.parallelParent)add('upper-source-parallel-parent','info','الفرع الثاني ثابت بشاهد النشر المستقل؛ لا يُنسب إلى النص المحفوظ للفرع الأول');}
     issues.push(...e.issues.map(i=>({...i,branch:1})),...aliasNotes(e.aliasesUsed,1));
    }else{
     // Exact, reviewed identity mapping to indexed printed names. The
@@ -215,7 +215,13 @@ export function validateLinkedRecord(lib:BuilderLibrary,record:LinkedSanadRecord
  const revision=structured?u.routeRevision:p.builderRevision;
  if(typeof revision==='number'&&revision!==route.revision)add('snapshot-revision','info','نسخة نصية محفوظة من مراجعة أخرى؛ لا تحديث آلي');
  else if(typeof revision!=='number')add('unknown-snapshot-revision','info','لا يوجد رقم مراجعة محفوظ للمقارنة');
- const paths=routePaths(lib,route),body=string(p.personalChain)||string(p.sanadText);let matched=0;
+ const allPaths=routePaths(lib,route),body=string(p.personalChain)||string(p.sanadText);let matched=0;
+ // The second book route is not a second personal transmission. Select only
+ // the unique explicitly witnessed complete path for this exact reviewed pair.
+ const explicit=explicitUpperSanadEvidence(lib,route);
+ const candidate=explicit?.valid&&explicit.parallelParent?allPaths.filter(ids=>linkedContentEvidence([ids],body,route.continuation,witnesses).status==='compatible'):[];
+ const paths=candidate.length===1?candidate:allPaths;
+ if(candidate.length===1)add('linked-selected-book-path','info','النص الشخصي يوافق فرعًا محددًا من الطريق؛ لا تُنسب إليه الفروع الأخرى تلقائيًا');
  if(!body.trim())add('empty-saved-text','error','النص المحفوظ فارغ');
  if(!paths.length)add('linked-path-unavailable','review','لا يوجد مسار منظم متاح للمقارنة');
  for(const [branch,ids] of paths.entries()){
@@ -252,7 +258,7 @@ export function consistencyCategory(issue:ConsistencyIssue,entry:ConsistencyEntr
  if(issue.severity==='error')return 'integrity';
  if(['snapshot-revision','unknown-snapshot-revision','snapshot-text-difference','compatible-historical-revision','compatible-current-content','compatible-unknown-revision','future-snapshot-revision','linked-content-unverified'].includes(issue.code))return 'snapshots';
  if(['name-not-found','name-out-of-order','ambiguous-name','linked-narrator-discrepancy'].includes(issue.code))return 'names';
- if(['shared-tail','tahweel-preserved','rawi-endpoint-missing','missing-branches','structured-rawi-boundary'].includes(issue.code))return 'branches';
+ if(['shared-tail','tahweel-preserved','rawi-endpoint-missing','missing-branches','structured-rawi-boundary','linked-selected-book-path'].includes(issue.code))return 'branches';
  if(issue.code==='preserved-alias')return 'aliases';
  if(issue.code==='author-boundary-unverified'||issue.code.startsWith('upper-source-'))return 'boundaries';
  if(issue.code.startsWith('kubra-'))return 'kubra';
