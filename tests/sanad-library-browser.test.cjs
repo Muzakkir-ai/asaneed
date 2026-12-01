@@ -32,6 +32,47 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  await page.getByText('مكتبة الكتب والطرق',{exact:true}).click();await page.getByLabel('اختيار كتاب').selectOption('book');await page.getByRole('button',{name:'إضافة طريق جديد',exact:true}).click();assert.ok(await page.getByText('التتمة المشتركة المعتمدة',{exact:true}).isVisible());assert.equal(await page.getByLabel('نص الاستثناء',{exact:true}).count(),0,'no normal free-text route continuation');await page.screenshot({path:path.join(out,'route-approved-continuation-mobile.png'),fullPage:true});
  admin=false;await page.reload();assert.equal(await page.getByRole('region',{name:'فحص اتساق الأسانيد'}).count(),0,'report hidden from nonadmin');await page.getByRole('button',{name:/تتمات الروايات/}).click();assert.equal(await page.getByRole('button',{name:'إضافة تتمة',exact:true}).count(),0);assert.equal(await page.getByText('المصادر الأصلية — للقراءة والمراجعة',{exact:true}).count(),0);await page.getByText('مكتبة الكتب والطرق',{exact:true}).click();assert.equal(await page.getByRole('button',{name:'إضافة كتاب جديد',exact:true}).count(),0);await page.getByRole('button',{name:'رجوع',exact:true}).click();await page.getByRole('button',{name:/نصوص الإجازة/}).click();await page.getByText('مقدمة محفوظة',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'تعديل مقدمة محفوظة',exact:true}).count(),0);assert.equal(await page.getByLabel('الرواية',{exact:true}).count(),0,'global certificate wording has no unrelated rawi selector');assert.deepEqual(errors,[]);console.log(JSON.stringify({cards:[1280,390,320],arabicTyping:true,readonlySource:true,centralContinuation:true,issuerControlsHidden:true,errors,out}));
 
+ // Actual book/route editors: the API transport is mocked, with authoritative
+ // SQL behavior exercised independently by unified-sanad-database.test.cjs.
+ const noOpBook={id:'parent',book_id:'book',book_chain_id:null,kind:'book',title:'سند الكتاب',route_code:'9201',revision:7,qari_id:'',rawi:'',continuation:'',continuation_ids:null,continuation_override:false,confirmed:true,archived:false,reading_scope:'sughra',upper_route_name:'',branch_route_name:'',branches:[[]]};
+ const noOpRoute={...noOpBook,id:'route-noop',book_chain_id:'parent',kind:'route',title:'طريق محفوظ',route_code:'1057',qari_id:'nafi',rawi:'قالون',continuation:'عن نص قديم محفوظ',continuation_ids:sections.slice(0,3).map(s=>s.id),branches:[[{person_id:'teacher',route_source:true,source_level:'upper'}]]};
+ const noOpLib={...lib,canManage:true,people:[...lib.people,{id:'teacher',name:'راوٍ تجريبي',display_name:'',archived:false}],chains:[noOpBook,noOpRoute]};
+ for(const width of [1100,390,320]){
+  const context=await browser.newContext({viewport:{width,height:900}}),editorPage=await context.newPage(),requests=[],editorErrors=[];
+  editorPage.on('pageerror',e=>editorErrors.push(e.message));
+  try{
+   await context.route('**/api/**',async r=>{
+    const u=new URL(r.request().url());
+    if(u.pathname==='/api/book-builder'){
+     if(r.request().method()==='POST'){const body=r.request().postDataJSON();requests.push(body);await r.fulfill({json:{id:body.record.id}});return;}
+     await r.fulfill({json:noOpLib});return;
+    }
+    if(u.pathname==='/api/sanad-library'){await r.fulfill({json:{admin:true,sections,comparisons:[],consistency}});return;}
+    await r.fulfill({json:{sections:[],templates:[]}});
+   });
+   await editorPage.goto('http://127.0.0.1:3106/sanad-review');
+   await editorPage.addStyleTag({content:'nextjs-portal{display:none}'});
+   await editorPage.getByText('مكتبة الكتب والطرق',{exact:true}).click();
+   await editorPage.getByLabel('اختيار كتاب').selectOption('book');
+   await editorPage.getByRole('button',{name:'الكتب وأسانيدها',exact:true}).click();
+   await editorPage.getByRole('button',{name:'تعديل إسناد سند الكتاب',exact:true}).click();
+   await editorPage.getByRole('button',{name:'حفظ إسناد الكتاب',exact:true}).click();
+   await editorPage.getByRole('button',{name:'تعديل الطريق طريق محفوظ',exact:true}).waitFor();
+   assert.equal(requests.length,1);
+   assert.equal(requests[0].record.unchanged,true);assert.equal(requests[0].record.revision,7);
+   assert.equal(requests[0].record.continuation,'');assert.equal(requests[0].record.continuation_ids,null);
+   await editorPage.getByRole('button',{name:'تعديل الطريق طريق محفوظ',exact:true}).click();
+   await editorPage.getByRole('button',{name:'حفظ الطريق',exact:true}).click();
+   await editorPage.getByRole('button',{name:'حفظ الطريق',exact:true}).waitFor({state:'hidden'});
+   assert.equal(requests.length,2);
+   assert.equal(requests[1].record.unchanged,true);assert.equal(requests[1].record.revision,7);
+   assert.equal(requests[1].record.continuation,noOpRoute.continuation);
+   assert.deepEqual(requests[1].record.continuation_ids,noOpRoute.continuation_ids);
+   assert.equal(requests[1].record.upper_route_name,'');
+   assert.deepEqual(editorErrors,[]);
+   console.log('PASS editor unchanged book/route payload at '+width+'px, no automatic continuation or label rewrite');
+  }finally{await context.close();}
+ }
  // Actual AdditionalShaykhsPage, PersonalSanadInput, graph and picker;
  // only transport is mocked. Each mobile context starts with an independent
  // saved fixture, intercepts all API calls, and reloads from the saved response.
