@@ -1,7 +1,7 @@
 import {explicitUpperSanadEvidence,REVIEWED_UPPER_EVIDENCE} from '../legacy/lib/upperSanadEvidence';
 import {compareExplicitUpperSanad} from '../legacy/lib/sanadConsistency';
 import assert from 'node:assert/strict';
-import {orderedNameEvidence,nameWitnesses,auditSanadConsistency,validateRoute,validateLinkedRecord,selectKubraRawiSuffix,groupConsistencyIssues,prepareRouteContinuation} from '../legacy/lib/sanadConsistency';
+import {orderedNameEvidence,nameWitnesses,auditSanadConsistency,validateRoute,validateLinkedRecord,selectKubraRawiSuffix,groupConsistencyIssues,prepareRouteContinuation,prepareBuilderRouteSave} from '../legacy/lib/sanadConsistency';
 import type {BuilderLibrary,BuilderChain,BuilderPerson} from '../legacy/lib/bookBuilder';
 import {compareStructuredRoute,type ContinuationSection} from '../legacy/lib/unifiedSanad';
 const p=(id:string,name:string,aliases:string[]=[]):BuilderPerson=>({id,name,display_name:'',archived:false,aliases:aliases.map(name=>({name,key:name}))});
@@ -328,3 +328,23 @@ import {MISBAH_PARENT_WITNESS} from '../legacy/lib/upperSanadEvidence';
  assert.equal(JSON.stringify({ll,rec}),before);
 }
 console.log('PASS Misbah exact parallel parent evidence, equal path counts, legacy personal path selection and invalid branch rejection');
+
+{
+ const old={...route,reading_scope:'sughra' as const,continuation:'عن النص القديم المحفوظ، بلا إعادة تركيب'};
+ const ll={...lib,chains:[parent,old]};
+ const before=JSON.stringify(ll);
+ const checked=prepareRouteContinuation(ll,old);
+ assert.notEqual(checked.continuation,old.continuation,'central source would otherwise silently replace text');
+ const noOp=prepareBuilderRouteSave(ll,old);
+ assert.deepEqual(noOp,old,'exact save passes original text and references to the database');
+ assert.throws(()=>prepareBuilderRouteSave(ll,{...old,revision:old.revision-1}),/changed; reload/);
+ assert.throws(()=>prepareBuilderRouteSave({...ll,continuationSections:[]},old),/التتمة|مرجع/,'no-op still validates approved continuation');
+ const changed=prepareBuilderRouteSave(ll,{...old,title:'عنوان معدّل'});
+ assert.equal(changed.continuation,checked.continuation,'actual edits use existing preparation behavior');
+ assert.equal(changed.title,'عنوان معدّل');
+ assert.equal(JSON.stringify(ll),before,'preparation never mutates saved data');
+ const unlinked={...old,confirmed:false,continuation:'',continuation_ids:null};
+ const withNewSources={...ll,chains:[parent,unlinked]};
+ assert.deepEqual(prepareBuilderRouteSave(withNewSources,unlinked),unlinked,'opening and saving a draft does not silently select newly available references');
+}
+console.log('PASS exact route-save preparation, old prose preservation, stale rejection and unchanged provenance validation');
