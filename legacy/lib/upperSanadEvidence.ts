@@ -885,6 +885,8 @@ export const REVIEWED_UPPER_EVIDENCE:readonly UpperEvidence[]=[
 }
 ];
 
+// Al-Nashr I:91 independently attests the additional teacher; the existing independent source stays verbatim.
+export const MISBAH_PARENT_WITNESS={routeId:'55453854-6ab9-4806-96c1-33e3a5d11152',parentId:'d4630280-a7c3-46a8-bbe9-4abf02226d53',teacher:{id:'7b6d48c2-ac11-4395-b0cd-13f3028776d5',name:'أبي عبد الله محمد بن عبد الرحمن الحنفي'},citation:'النشر في القراءات العشر، ج ١ ص ٩١، كتاب المصباح',url:'https://ablibrary.net/book_content/b/8339/99?lang=ar',note:'ابن الصائغ وابن البغدادي كلاهما عن الصائغ؛ استبعد فرع ابن الجندي من التمثيل بطلب المالك، مع بقاء ذكره وقيد القراءة إلى أثناء النحل في الأصل.'} as const;
 export function explicitUpperSanadEvidence(lib:BuilderLibrary,route:BuilderChain){
  const ref=REVIEWED_UPPER_EVIDENCE.find(r=>r.routeId===route.id);
  if(!ref)return null;
@@ -896,14 +898,17 @@ export function explicitUpperSanadEvidence(lib:BuilderLibrary,route:BuilderChain
  const completedBranches=expectedBranches.map(branch=>branch.map(w=>w.id));
  let sharedTailValid=true;
  for(const join of ref.sharedTails||[]){const a=completedBranches[join.branch],b=completedBranches[join.via];const end=a?.at(-1),at=b?.indexOf(end!);if(!a||!b||!end||at===undefined||at<0||at!==b.lastIndexOf(end)||at===b.length-1||new Set([...a,...b.slice(at+1)]).size!==a.length+b.length-at-1){sharedTailValid=false;continue;}completedBranches[join.branch]=[...a,...b.slice(at+1)];}
- const registry=([...ref.parents,...expectedBranches.flat()]).every(w=>lib.people.some(p=>p.id===w.id&&!p.archived&&[p.name,...(p.aliases||[]).map(a=>a.name)].some(name=>sanadKey(name)===sanadKey(w.name))));
+ const parallelParents=ref.routeId===MISBAH_PARENT_WITNESS.routeId?[[...ref.parents],[MISBAH_PARENT_WITNESS.teacher,...ref.parents.slice(1)]]:null;
+ const parallel=!!parallelParents&&parent?.branches.length===2&&parallelParents.every((branch,i)=>same([parent.branches[i]],branch));
+ const parentMatches=same(parent?.branches,ref.parents)||parallel;
+ const registry=([...ref.parents,...(parallel?[MISBAH_PARENT_WITNESS.teacher]:[]),...expectedBranches.flat()]).every(w=>lib.people.some(p=>p.id===w.id&&!p.archived&&[p.name,...(p.aliases||[]).map(a=>a.name)].some(name=>sanadKey(name)===sanadKey(w.name))));
  const source=(lib.continuationSections||[]).filter(s=>s.id===ref.sourceId&&!s.continuation&&s.body.trim());
  // Published evidence is a cited name index, not a fabricated workspace
  // source or a selectable continuation. Bind the preserved legacy rawi clause.
  const published=ref.kind==='published';
  const sourceAvailable=published?route.confirmed&&route.continuation_ids==null&&!route.continuation_override&&!!ref.rawiClause&&route.continuation.split('،',1)[0]===ref.rawiClause:source.length===1;
  const author=lib.people.find(p=>p.id===ref.authorId&&!p.archived&&p.name.trim());
- const valid=route.kind==='route'&&!route.archived&&route.route_code===ref.routeCode&&route.book_id===ref.bookId&&route.book_chain_id===ref.parentId&&route.qari_id===ref.qariId&&route.rawi===ref.rawi&&route.reading_scope===ref.scope&&book?.author_id===ref.authorId&&!!author&&registry&&same(parent?.branches,ref.parents)&&matchesBranches&&sharedTailValid&&sourceAvailable&&(!ref.authorName||[author?.name,...(author?.aliases||[]).map(a=>a.name)].some(name=>!!name&&sanadKey(name)===sanadKey(ref.authorName!)));
+ const valid=route.kind==='route'&&!route.archived&&route.route_code===ref.routeCode&&route.book_id===ref.bookId&&route.book_chain_id===ref.parentId&&route.qari_id===ref.qariId&&route.rawi===ref.rawi&&route.reading_scope===ref.scope&&book?.author_id===ref.authorId&&!!author&&registry&&parentMatches&&matchesBranches&&sharedTailValid&&sourceAvailable&&(!ref.authorName||[author?.name,...(author?.aliases||[]).map(a=>a.name)].some(name=>!!name&&sanadKey(name)===sanadKey(ref.authorName!)));
  const sourceText=ref.kind==='independent'?(source[0]?.body||''):'فهرس أسماء الشاهد (ليس نقلاً حرفياً):\n'+[ref.printed,...(ref.printedBranches||[])].map(branch=>branch.join(' ← ')).join('\n(ح)\n');
- return {ref,valid,completedBranches,sourceText:[ref.parentUrl,sourceText,...(ref.notes||[])].filter(Boolean).join('\n\n'),sourceId:ref.kind==='independent'?ref.sourceId:null};
+ return {ref,valid,parallelParent:parallel,completedBranches,sourceText:[ref.parentUrl,sourceText,...(parallel?[MISBAH_PARENT_WITNESS.citation,MISBAH_PARENT_WITNESS.url,MISBAH_PARENT_WITNESS.note]:[]),...(ref.notes||[])].filter(Boolean).join('\n\n'),independentText:source[0]?.body||'',sourceId:ref.kind==='independent'?ref.sourceId:null};
 }
