@@ -219,7 +219,7 @@ export function validateLinkedRecord(lib:BuilderLibrary,record:LinkedSanadRecord
  // The second book route is not a second personal transmission. Select only
  // the unique explicitly witnessed complete path for this exact reviewed pair.
  const explicit=explicitUpperSanadEvidence(lib,route);
- const candidate=explicit?.valid&&explicit.parallelParent?allPaths.filter(ids=>linkedContentEvidence([ids],body,route.continuation,witnesses).status==='compatible'):[];
+ const candidate=explicit?.valid&&explicit.parallelParent&&allPaths.length===2&&!orderedNameEvidence(allPaths[0],explicit.independentText,witnesses).issues.length?allPaths.filter(ids=>linkedContentEvidence([ids],body,route.continuation,witnesses).status==='compatible'):[];
  const paths=candidate.length===1?candidate:allPaths;
  if(candidate.length===1)add('linked-selected-book-path','info','النص الشخصي يوافق فرعًا محددًا من الطريق؛ لا تُنسب إليه الفروع الأخرى تلقائيًا');
  if(!body.trim())add('empty-saved-text','error','النص المحفوظ فارغ');
