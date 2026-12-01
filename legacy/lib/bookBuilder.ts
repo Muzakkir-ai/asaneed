@@ -42,3 +42,41 @@ export function builderBookScope(book:BuilderBook|undefined,chains:BuilderChain[
  return title==='الشاطبية والتيسير'||title==='الدرة والتحبير'?'sughra':'unspecified';
 }
 export function builderParentSelection(parents:Pick<BuilderChain,'id'>[],current:string){return parents.some(p=>p.id===current)?current:parents.length===1?parents[0].id:'';}
+
+
+/** Persisted values only. Draft keys, preview labels and recomposed text are
+ * not evidence of a user edit. The server still checks authorization and revision. */
+export type BuilderSavePayload=Pick<BuilderChain,'book_id'|'kind'|'title'|'qari_id'|'rawi'|'continuation'|'confirmed'|'branches'> & {
+ id?:string;revision?:number;book_chain_id?:string|null;continuation_ids?:string[]|null;continuation_override?:boolean;
+ upper_route_name?:string;branch_route_name?:string;reading_scope?:BuilderChain['reading_scope'];kubra_source_id?:string;
+};
+const nodeFields=(branches:BuilderNode[][])=>branches.map(b=>b.map(n=>[n.person_id,n.route_source,n.source_level??null]));
+export function builderSaveMatches(prior:BuilderChain|undefined,input:BuilderSavePayload){
+ return !!prior&&!prior.archived&&prior.id===input.id&&prior.revision===input.revision&&prior.kind===input.kind&&prior.book_id===input.book_id&&
+  prior.book_chain_id===(input.book_chain_id??null)&&prior.title===input.title&&prior.qari_id===input.qari_id&&prior.rawi===input.rawi&&
+  prior.continuation===input.continuation&&JSON.stringify(prior.continuation_ids??null)===JSON.stringify(input.continuation_ids??null)&&
+  !!prior.continuation_override===!!input.continuation_override&&prior.confirmed===input.confirmed&&
+  (prior.upper_route_name??'')===(input.upper_route_name??prior.upper_route_name??'')&&(prior.branch_route_name??'')===(input.branch_route_name??prior.branch_route_name??'')&&
+  (prior.reading_scope??'unspecified')===(input.reading_scope??prior.reading_scope??'unspecified')&&
+  JSON.stringify(nodeFields(prior.branches))===JSON.stringify(nodeFields(input.branches));
+}
+type BuilderEditorSaveDraft={id?:string;revision?:number;title:string;qari:string;rawi:string;continuation:string;continuationIds?:string[];kubraSourceId?:string;legacyLocked?:boolean;override:boolean;confirmed:boolean;upper:string;branch:string;scope:NonNullable<BuilderChain['reading_scope']>};
+type ResolvedSaveContinuation={text:string;sectionIds:string[];missing:string[]};
+/** No reading suffix belongs to a book save. Existing book-only hidden
+ * fields are copied verbatim. An exact route payload must not be regenerated
+ * from the preview or acquire inferred labels on an unchanged save. */
+export function buildBuilderSavePayload(kind:BuilderChain['kind'],bookId:string,parentId:string,d:BuilderEditorSaveDraft,branches:BuilderNode[][],prior:BuilderChain|undefined,resolve:()=>ResolvedSaveContinuation,infer:()=>{upper:string;branch:string}):BuilderSavePayload{
+ const existing=prior?.id===d.id&&prior?.revision===d.revision&&prior?.kind===kind?prior:undefined;
+ const base:BuilderSavePayload={id:d.id,revision:d.revision,book_id:bookId,book_chain_id:kind==='route'?parentId:null,kind,title:d.title,
+  qari_id:kind==='route'?d.qari:existing?.qari_id??'',rawi:kind==='route'?d.rawi:existing?.rawi??'',
+  continuation:kind==='route'?d.continuation:existing?.continuation??'',
+  continuation_ids:kind==='route'?d.continuationIds??null:existing?.continuation_ids??null,
+  continuation_override:kind==='route'?d.override:!!existing?.continuation_override,
+  confirmed:d.confirmed,upper_route_name:d.upper,branch_route_name:d.branch,reading_scope:d.scope,branches,
+  kubra_source_id:kind==='route'&&d.scope==='kubra'?d.kubraSourceId:undefined};
+ if(kind==='book'||builderSaveMatches(existing,base))return base;
+ const resolved=d.override||d.legacyLocked?null:resolve(),labels=infer();
+ return {...base,continuation:d.override||d.legacyLocked?d.continuation:resolved!.text,
+  continuation_ids:d.override||d.legacyLocked||resolved!.missing.length?null:resolved!.sectionIds,
+  upper_route_name:d.upper||labels.upper,branch_route_name:d.branch||labels.branch};
+}
