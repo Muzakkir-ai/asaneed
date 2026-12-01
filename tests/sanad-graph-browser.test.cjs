@@ -622,6 +622,18 @@ const {chromium}=require('playwright');
    await report.getByRole('button',{name:/^الطرق \(/}).click();
   }
   console.log('PASS consistency report states, filters, evidence and RTL layout at 1100/390/320');
+  const misbah=page.getByTestId('misbah-parallel');
+  const baghdadi='e7951df4-7dd0-483e-9bad-aeb6de85605d',ibnSaigh='7b6d48c2-ac11-4395-b0cd-13f3028776d5',meeting='b7168347-e1cf-4fc1-9cd9-d700c25ca21a';
+  for(const width of [1100,390,320]){
+   await page.setViewportSize({width,height:900});
+   assert.equal(await misbah.locator('[data-combined-narrator]').count(),13);
+   const badge=id=>misbah.locator('[data-combined-narrator="'+id+'"] [data-narrator-level]').textContent();
+   assert.equal(await badge(baghdadi),await badge(ibnSaigh),'equal rank of the two teachers');
+   assert.equal(await misbah.locator('[data-combined-narrator="'+meeting+'"]').count(),1,'one shared narrator identity');
+   for(const [a,b] of [['jazari',baghdadi],['jazari',ibnSaigh],[baghdadi,meeting],[ibnSaigh,meeting]])assert.equal(await misbah.locator('[data-from="'+a+'"][data-to="'+b+'"]').count(),1,'exact parallel edge '+a+' to '+b);
+   assert.equal(await misbah.getByText(/ابن الجندي/).count(),0);
+  }
+  console.log('PASS exact Misbah parallel graph, shared tail and equal badges at 1100/390/320');
   console.log('PASS shared sanad geometry, Arabic RTL, branch positions, mobile and editing controls');
  }finally{
   await browser?.close();

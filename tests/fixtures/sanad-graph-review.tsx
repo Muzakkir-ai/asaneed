@@ -1,4 +1,5 @@
 'use client';
+import {MISBAH_PARENT_WITNESS,REVIEWED_UPPER_EVIDENCE} from '../../legacy/lib/upperSanadEvidence';
 import SanadConsistencyPanel from '../../legacy/components/SanadConsistencyPanel';
 import {auditSanadConsistency} from '../../legacy/lib/sanadConsistency';
 import {linkedHoldingFixtures} from '../../tests/fixtures/linked-holding-revisions';
@@ -126,9 +127,14 @@ const sampleLib:BuilderLibrary={...library,people:sample.people,books:[{...libra
 const sampleRecord={id:'historical',kind:'ijazahHoldings',payload:{qariId:sampleRoute.qari_id,rawi:sampleRoute.rawi,builderRouteId:sampleRoute.id,builderRevision:sample.savedRevision,personalChain:sample.body}};
 const panelReport=auditSanadConsistency(sampleLib,[sampleRecord,{...sampleRecord,id:'current',payload:{...sampleRecord.payload,builderRevision:sample.currentRevision}},{...sampleRecord,id:'changed',payload:{...sampleRecord.payload,personalChain:sample.body+' نص زائد'}},{...sampleRecord,id:'unknown',payload:{...sampleRecord.payload,builderRevision:undefined}}]);
 
+const misbah=REVIEWED_UPPER_EVIDENCE.find(r=>r.routeCode==='1021')!;
+const misbahPaths=[misbah.parents,[MISBAH_PARENT_WITNESS.teacher,...misbah.parents.slice(1)]].map(branch=>['jazari',...branch.map(p=>p.id),misbah.authorId,...misbah.children.map(p=>p.id)]);
+const misbahNames:Record<string,string>={jazari:'الإمام ابن الجزري',[misbah.authorId]:sample.people[misbah.parents.length].name,...Object.fromEntries([...misbah.parents,MISBAH_PARENT_WITNESS.teacher,...misbah.children].map(p=>[p.id,p.name]))};
+
 export default function Review(){
  return <main className="zite-app min-w-0 space-y-4" dir="rtl">
   <script type="application/json" id="fixture-library" dangerouslySetInnerHTML={{__html:JSON.stringify(library)}}/>
+  <div data-testid="misbah-parallel"><CombinedSanadView paths={misbahPaths} renderPerson={(id,positions)=><BranchPersonCard name={misbahNames[id]} number={positions[0]??null} secondaryNumbers={positions.slice(1)}/>}/></div>
   <div data-testid="consistency-report"><SanadConsistencyPanel report={panelReport} onRefresh={()=>{}}/></div>
   <div data-testid="reading"><PersonalSanadInput value={source} personIds={personIds} complete onApply={()=>{}}/></div>
   <div data-testid="book"><ConnectedChainEditor lib={library} start={author} startId={people[0].id} end={rawi} roles branches={branches} onChange={()=>{}} onCreate={async()=>{throw Error('fixture');}}/></div>
