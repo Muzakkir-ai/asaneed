@@ -298,7 +298,7 @@ import {MISBAH_PARENT_WITNESS} from '../legacy/lib/upperSanadEvidence';
  const ref=REVIEWED_UPPER_EVIDENCE.find(r=>r.routeCode==='1021')!;
  const fixture=linkedHoldingFixtures.find(f=>f.route==='1021')!;
  const known=[...ref.parents,{id:ref.authorId,name:fixture.people[ref.parents.length].name},...ref.children];
- const people=known.map((w,i)=>({...fixture.people[i],id:w.id}));
+ const people:BuilderPerson[]=known.map((w,i)=>({...fixture.people[i],id:w.id}));
  people.push(p(MISBAH_PARENT_WITNESS.teacher.id,MISBAH_PARENT_WITNESS.teacher.name));
  const pp:BuilderChain={...parent,id:ref.parentId,book_id:ref.bookId,confirmed:true,revision:8,branches:[ref.parents.map(w=>node(w.id)),[node(MISBAH_PARENT_WITNESS.teacher.id),...ref.parents.slice(1).map(w=>node(w.id))]]};
  const rr:BuilderChain={...route,id:ref.routeId,route_code:ref.routeCode,book_id:ref.bookId,book_chain_id:pp.id,qari_id:ref.qariId,rawi:ref.rawi,reading_scope:'kubra',revision:7,confirmed:true,continuation:fixture.continuation,continuation_ids:null,branches:[ref.children.map(w=>node(w.id))]};
