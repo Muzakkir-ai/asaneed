@@ -42,3 +42,25 @@ export function builderBookScope(book:BuilderBook|undefined,chains:BuilderChain[
  return title==='الشاطبية والتيسير'||title==='الدرة والتحبير'?'sughra':'unspecified';
 }
 export function builderParentSelection(parents:Pick<BuilderChain,'id'>[],current:string){return parents.some(p=>p.id===current)?current:parents.length===1?parents[0].id:'';}
+
+/** Compare editor values, not derived previews, before materializing a save.
+ * The returned record still goes through server authorization and the locked RPC. */
+export type BuilderSaveDraft={id?:string;revision?:number;title:string;qari:string;rawi:string;continuation:string;continuationIds?:string[];kubraSourceId?:string;legacyLocked?:boolean;override:boolean;confirmed:boolean;upper:string;branch:string;scope:NonNullable<BuilderChain['reading_scope']>;branches:{name:string;source:boolean;sourceLevel?:BuilderNode['source_level']}[][]};
+export type BuilderSaveRecord=Pick<BuilderChain,'book_id'|'kind'|'title'|'qari_id'|'rawi'|'continuation'|'confirmed'|'branches'> & {id?:string;revision?:number;book_chain_id:string|null;continuation_ids:string[]|null;continuation_override:boolean;upper_route_name:string;branch_route_name:string;reading_scope:NonNullable<BuilderChain['reading_scope']>;kubra_source_id?:string;unchanged?:boolean};
+const equalIds=(a:readonly string[]|null|undefined,b:readonly string[]|null|undefined)=>JSON.stringify(a??[])===JSON.stringify(b??[]);
+const nodeValues=(branches:BuilderNode[][])=>branches.map(b=>b.map(n=>[n.person_id,!!n.route_source,n.route_source?n.source_level??null:null]));
+/** Full snapshot check also used at the API boundary. No client assertion
+ * is sufficient to bypass validation or optimistic concurrency. */
+export function sameBuilderSave(record:BuilderSaveRecord,prior:BuilderChain){
+ return !prior.archived&&record.id===prior.id&&record.revision===prior.revision&&record.kind===prior.kind&&record.book_id===prior.book_id&&record.book_chain_id===prior.book_chain_id&&record.title===prior.title&&record.qari_id===prior.qari_id&&record.rawi===prior.rawi&&record.continuation===prior.continuation&&equalIds(record.continuation_ids,prior.continuation_ids)&&record.continuation_override===!!prior.continuation_override&&record.confirmed===prior.confirmed&&record.upper_route_name===(prior.upper_route_name||'')&&record.branch_route_name===(prior.branch_route_name||'')&&record.reading_scope===(prior.reading_scope||'unspecified')&&JSON.stringify(nodeValues(record.branches))===JSON.stringify(nodeValues(prior.branches));
+}
+export function builderSaveRecord(kind:'book'|'route',bookId:string,parentId:string,d:BuilderSaveDraft,branches:BuilderNode[][],prior:BuilderChain|undefined,resolved:{text:string;sectionIds:string[];missing:unknown[]}):BuilderSaveRecord{
+ if(d.id&&(!prior||prior.id!==d.id||prior.revision!==d.revision||prior.kind!==kind||prior.archived))throw Error('This chain changed; reload before saving');
+ const raw:BuilderSaveRecord={id:d.id,revision:d.revision,book_id:bookId,book_chain_id:kind==='route'?parentId:null,kind,title:d.title,qari_id:kind==='route'?d.qari:prior?.qari_id||'',rawi:kind==='route'?d.rawi:prior?.rawi||'',continuation:kind==='book'?prior?.continuation||'':d.continuation,continuation_ids:kind==='book'?prior?.continuation_ids||null:d.continuationIds||null,continuation_override:kind==='book'?!!prior?.continuation_override:d.override,confirmed:d.confirmed,upper_route_name:d.upper,branch_route_name:d.branch,reading_scope:d.scope,branches,kubra_source_id:kind==='route'&&d.scope==='kubra'?d.kubraSourceId:undefined};
+ if(prior&&sameBuilderSave(raw,prior))return {...raw,unchanged:true};
+ // A book chain has no reading-specific continuation picker. Never derive one
+ // from hidden default Qalun fields, even when editing its title or branches.
+ if(kind==='book')return raw;
+ const names=(level:'upper'|'branch')=>[...new Set(d.branches.flat().filter(n=>n.source&&n.sourceLevel===level).map(n=>n.name))].join('، ');
+ return {...raw,continuation:d.override?d.continuation:resolved.text,continuation_ids:d.override||d.legacyLocked||resolved.missing.length?null:resolved.sectionIds,upper_route_name:d.upper||names('upper'),branch_route_name:d.branch||names('branch')};
+}
