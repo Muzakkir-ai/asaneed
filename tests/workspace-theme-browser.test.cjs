@@ -14,7 +14,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   await page.route('**/api/**',r=>r.fulfill({json:r.request().url().includes('/api/book-builder')?builderLibrary:{admin:true,sections:[],comparisons:[]}}));await page.goto('http://127.0.0.1:3107/workspace-theme-review');await page.addStyleTag({content:'nextjs-portal{display:none}'});await page.evaluate(()=>document.fonts.ready);
   // Shared component contract at desktop, tablet and mobile widths.
   const design=page.getByTestId('design-system');
-  const luminance=async(locator)=>locator.evaluate(e=>{const s=getComputedStyle(e),l=v=>{const nums=v.match(/[\d.]+/g).slice(0,3).map(Number);return nums.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);},ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);return {text:ratio(l(s.color),l(s.backgroundColor)),border:ratio(l(s.borderTopColor),l(s.backgroundColor)),radius:s.borderTopLeftRadius,height:e.getBoundingClientRect().height,color:s.backgroundColor};});
+  const luminance=async(locator)=>locator.evaluate(e=>{const s=getComputedStyle(e),l=v=>{const nums=v.match(/[\d.]+/g).slice(0,3).map(Number);return nums.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);},ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);return {text:ratio(l(s.color),l(s.backgroundColor)),border:ratio(l(s.borderTopColor),l(s.backgroundColor)),radius:s.borderTopLeftRadius,height:e.getBoundingClientRect().height,color:s.backgroundColor,ink:s.color,borderColor:s.borderTopColor,label:e.getAttribute('aria-label')};});
   const paperStyle=()=>page.getByTestId('paper-sample').evaluate(e=>{const s=getComputedStyle(e),p=getComputedStyle(e.querySelector('p'));return [s.backgroundColor,s.borderRadius,p.color,p.fontFamily]});
   const originalPaper=await paperStyle();
   for(const darkMode of [false,true]){
@@ -24,7 +24,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     await page.mouse.move(0,0);
     const primary=design.getByRole('button',{name:'حفظ تجريبي'}),field=design.getByLabel('حقل تجريبي'),native=design.getByLabel('اختيار أصلي'),custom=design.getByRole('combobox',{name:'اختيار مخصص'}),textArea=design.getByLabel('نص تجريبي');
     const p=await luminance(primary);assert.equal(p.radius,'8px');assert.ok(p.height>=44);assert.ok(p.text>=4.5,'primary text contrast '+darkMode+' '+width);
-    for(const control of [field,native,custom,textArea]){const m=await luminance(control);assert.equal(m.radius,'8px');assert.ok(m.text>=4.5,'field text contrast '+darkMode+' '+width);assert.ok(m.border>=3,'field border contrast '+darkMode+' '+width);}
+    for(const control of [field,native,custom,textArea]){const m=await luminance(control);assert.equal(m.radius,'8px');assert.ok(m.text>=4.5,'field text contrast '+darkMode+' '+width+' '+JSON.stringify(m));assert.ok(m.border>=3,'field border contrast '+darkMode+' '+width+' '+JSON.stringify(m));}
     for(const control of [field,native,custom])assert.ok((await luminance(control)).height>=44,'standard field height');
     assert.equal(await design.evaluate(e=>getComputedStyle(e).borderTopLeftRadius),'12px');
     assert.deepEqual(await paperStyle(),originalPaper,'paper ink and typography remain independent of theme');
