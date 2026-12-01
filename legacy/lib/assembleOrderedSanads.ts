@@ -4,7 +4,7 @@ import {joinOrderedSanads,type SanadBranch} from './orderedSanads';
 import {mergeOrderedSanadText} from './mergeOrderedSanadText';
 import type {BuilderLibrary} from './bookBuilder';
 
-export async function assembleOrderedSanads(sources:{holding:UnifiedHolding;branch:SanadBranch}[],sections:AssemblySection[],library?:BuilderLibrary) {
+export async function assembleOrderedSanads(sources:{holding:UnifiedHolding;branch:SanadBranch}[],sections:AssemblySection[],library?:BuilderLibrary,refresh?:(assembled:ReturnType<typeof assembleIjazah>,index:number)=>Promise<ReturnType<typeof assembleIjazah>>) {
  const first=sources[0]?.holding;
  if(!first)throw Error('اختر سندًا محفوظًا');
  if(sources.some(({holding})=>holding.qariId!==first.qariId||holding.rawi!==first.rawi||
@@ -14,10 +14,11 @@ export async function assembleOrderedSanads(sources:{holding:UnifiedHolding;bran
  // A single selected sanad may itself contain many verified paths.
  // Compact its identity-backed personal prefix before attaching the common
  // continuation; never parse or rewrite the independently saved tail.
- const results=await Promise.all(sources.map(({holding,branch})=>{
+ const results=await Promise.all(sources.map(async ({holding,branch},index)=>{
   const compact=sources.length===1&&!holding.unifiedSanad&&!holding.tariqNumber&&holding.chainMode!=='complete'
    ?mergeOrderedSanadText([holding.personalChain],[branch]):null;
-  return assembleHoldingIjazah(compact?{...holding,personalChain:compact}:holding,sections,library);
+  const assembled=await assembleHoldingIjazah(compact?{...holding,personalChain:compact}:holding,sections,library);
+  return refresh?refresh(assembled,index):assembled;
  }));
  for(const result of results)if(result.missing.length||!result.isnad)throw Error('أكمل السند قبل الدمج: '+result.missing.join('، '));
  const assembled=sources.length===1?results[0]:assembleIjazah({

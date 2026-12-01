@@ -328,3 +328,35 @@ import {MISBAH_PARENT_WITNESS} from '../legacy/lib/upperSanadEvidence';
  assert.equal(JSON.stringify({ll,rec}),before);
 }
 console.log('PASS Misbah exact parallel parent evidence, equal path counts, legacy personal path selection and invalid branch rejection');
+
+import {planPreparedRefresh} from '../legacy/lib/preparedRouteRefresh';
+import {resolveSanadContinuation} from '../legacy/lib/unifiedSanad';
+for(const code of ['1070','1073']){
+ const ref=REVIEWED_UPPER_EVIDENCE.find(r=>r.routeCode===code)!;
+ const author='إِمَامِ المُقرِئِينَ أَبِي الخَيرِ مُحَمَّدِ بنِ مُحَمَّدٍ الجَزَرِيِّ';
+ const prefix='عن الشيخ محمد التجريبي، عن الشيخ إبراهيم العبيدي';
+ const bridge='عن راو مشترك تجريبي، عن '+author;
+ const rawiClause='عن الإمام صاحب القراءة';
+ const old='عن راو سابق تجريبي، عن الإمام '+ref.children.at(-1)!.name+' صاحب الرواية، '+rawiClause;
+ const sections:ContinuationSection[]=[{id:ref.sourceId!,title:'CHAIN:'+ref.qariId+':'+ref.rawi,body:old},{id:'bridge',title:'من إبراهيم العُبيدي إلى ابن الجزري — فرعا السند',body:bridge},{id:'old-sahaba',title:'CHAIN:'+ref.qariId+':sahaba',body:'عن الصحابي'},{id:'old-prophet',title:'CHAIN:'+ref.qariId+':prophet',body:'قرأ على النبي ﷺ'},...(['rawi','qari','prophet'] as const).map((kind,i)=>({id:'new-'+kind,title:kind,body:[rawiClause,'عن الصحابي','قرأ على النبي ﷺ'][i],continuation:{version:1 as const,kind,qariId:ref.qariId,rawi:kind==='rawi'?ref.rawi:undefined,variant:'',status:'approved' as const}}))];
+ const pp:BuilderChain={...parent,id:ref.parentId,book_id:ref.bookId,confirmed:true,revision:2,branches:[[]]};
+ const rr:BuilderChain={...route,id:ref.routeId,route_code:code,book_id:ref.bookId,book_chain_id:pp.id,qari_id:ref.qariId,rawi:ref.rawi,reading_scope:'sughra',revision:9,confirmed:true,continuation_ids:['new-rawi','new-qari','new-prophet'],continuation:resolveSanadContinuation(sections,ref.qariId,ref.rawi,['new-rawi','new-qari','new-prophet']).text,branches:[ref.children.map(w=>node(w.id))]};
+ const library:BuilderLibrary={...lib,people:[p(ref.authorId,author),...ref.children.map(w=>p(w.id,w.name))],books:[{id:ref.bookId,title:'الدرة',author_id:ref.authorId,archived:false}],chains:[pp,rr],continuationSections:sections};
+ const holding={qariId:ref.qariId,rawi:'',junction:'ubaydi',personalChain:prefix};
+ const selection={routeId:rr.id,routeRevision:9,parentRevision:2,sourceId:ref.sourceId!};
+ const chain='مقدمة ثابتة\n'+prefix+'، '+bridge+'، '+old+'، عن الصحابي. قرأ على النبي ﷺ.\n\nخاتمة ثابتة';
+ const snapshot=JSON.stringify({holding,library,chain});
+ const result=planPreparedRefresh(chain,holding,ref.rawi,selection,library);
+ assert.equal(result.changed,true);assert.ok(result.chain.startsWith('مقدمة ثابتة\n'+prefix+'، '+bridge+'، '));
+ assert.ok(result.chain.endsWith('، عن الصحابي. قرأ على النبي ﷺ.\n\nخاتمة ثابتة'));assert.ok(result.chain.includes(ref.children[0].name));
+ assert.equal(planPreparedRefresh(result.chain,holding,ref.rawi,selection,library).changed,false);
+ assert.throws(()=>planPreparedRefresh(chain,holding,ref.rawi,{...selection,routeRevision:8},library));
+ assert.throws(()=>planPreparedRefresh(chain,{...holding,personalChain:prefix+'، عن آخر'},ref.rawi,selection,library));
+ assert.throws(()=>planPreparedRefresh(chain+'، '+bridge+'، '+old,holding,ref.rawi,selection,library));
+ assert.throws(()=>planPreparedRefresh(chain.replace('عن الصحابي','عن شخص آخر'),holding,ref.rawi,selection,library));
+ assert.throws(()=>planPreparedRefresh(chain,holding,'رواية أخرى',selection,library));
+ assert.throws(()=>planPreparedRefresh(chain,holding,ref.rawi,selection,{...library,chains:[pp,{...rr,reading_scope:'kubra'}]}));
+ assert.throws(()=>planPreparedRefresh(chain,holding,ref.rawi,selection,{...library,chains:[pp,{...rr,branches:[...rr.branches,...rr.branches]}]}));
+ assert.equal(JSON.stringify({holding,library,chain}),snapshot);
+}
+console.log('PASS exact prepared Durrah refresh, preserved prefix and suffix, idempotence, stale revision and ambiguous route rejection');
