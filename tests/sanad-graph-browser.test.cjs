@@ -634,6 +634,45 @@ const {chromium}=require('playwright');
    assert.equal(await misbah.getByText(/ابن الجندي/).count(),0);
   }
   console.log('PASS exact Misbah parallel graph, shared tail and equal badges at 1100/390/320');
+  // Exercise the real editor through its HTTP boundary with a deliberately
+  // different current preview, not a mock of the payload builder.
+  const baseLibrary=JSON.parse(fixture);
+  const oldParent={...baseLibrary.chains[0],id:'noop-parent',title:'إسناد تجريبي',revision:8,reading_scope:'sughra',branches:[[{person_id:'n1',route_source:false}],[{person_id:'n2',route_source:false}]],continuation_ids:null,continuation_override:false,upper_route_name:'',branch_route_name:''};
+  const oldRoute={...baseLibrary.chains[1],id:'noop-route',book_chain_id:oldParent.id,title:'طريق تجريبي',revision:7,qari_id:'nafi',rawi:'قالون',reading_scope:'sughra',continuation:'عن النص القديم المحفوظ',continuation_ids:['rawi-ref','qari-ref','prophet-ref'],continuation_override:false,upper_route_name:'',branch_route_name:'',branches:[[{person_id:'n4',route_source:true,source_level:'upper'}]]};
+  const noOpLibrary={...baseLibrary,canManage:true,unificationReady:true,chains:[oldParent,oldRoute],continuationSections:['rawi','qari','prophet'].map(kind=>({id:kind+'-ref',title:kind,body:'عن شاهد معاينة جديد '+kind,continuation:{version:1,kind,qariId:'nafi',rawi:kind==='rawi'?'قالون':undefined,variant:'',status:'approved'}}))};
+  const submissions=[];
+  await page.unroute('**/api/book-builder');
+  await page.route('**/api/book-builder',request=>{
+   if(request.request().method()==='POST'){const payload=request.request().postDataJSON();submissions.push(payload.record);return request.fulfill({json:{id:payload.record.id}});}
+   return request.fulfill({json:noOpLibrary});
+  });
+  const editor=page.getByTestId('builder-noop');
+  for(const width of [1100,390,320]){
+   await page.setViewportSize({width,height:900});
+   const start=submissions.length;
+   await editor.getByRole('button',{name:'اختبار حفظ المكتبة'}).click();
+   await editor.getByRole('button',{name:'حفظ الطريق',exact:true}).click();
+   await editor.getByRole('button',{name:'حفظ الطريق',exact:true}).waitFor({state:'hidden'});
+   assert.equal(submissions.length,start+1);
+   const savedRoute=submissions[start];
+   assert.equal(savedRoute.revision,oldRoute.revision);
+   assert.equal(savedRoute.continuation,oldRoute.continuation);
+   assert.deepEqual(savedRoute.continuation_ids,oldRoute.continuation_ids);
+   assert.equal(savedRoute.upper_route_name,'','must not infer a new label during an untouched save');
+   assert.equal(savedRoute.confirmed,true);
+   await editor.getByRole('button',{name:'تعديل إسناد الكتاب',exact:true}).click();
+   await editor.getByRole('button',{name:'حفظ إسناد الكتاب',exact:true}).click();
+   await editor.getByRole('button',{name:'حفظ إسناد الكتاب',exact:true}).waitFor({state:'hidden'});
+   assert.equal(submissions.length,start+2);
+   const savedParent=submissions[start+1];
+   assert.equal(savedParent.revision,oldParent.revision);
+   assert.equal(savedParent.continuation,'');
+   assert.equal(savedParent.continuation_ids,null);
+   assert.equal(savedParent.qari_id,'');
+   assert.deepEqual(savedParent.branches,oldParent.branches.map(b=>b.map(n=>({...n,source_level:null}))));
+   await editor.getByRole('button',{name:'اختبار حفظ المكتبة'}).click();
+  }
+  console.log('PASS exact unchanged book and route HTTP payloads at 1100/390/320');
   console.log('PASS shared sanad geometry, Arabic RTL, branch positions, mobile and editing controls');
  }finally{
   await browser?.close();
