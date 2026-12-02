@@ -1,4 +1,5 @@
 import {planPreparedRefresh,type PreparedRefreshSelection} from '../lib/preparedRouteRefresh';
+import {reviewedLegacySource,verifyReviewedLegacyPrepared} from '../lib/reviewedLegacyPreparedRefresh';
 import {loadBuilderLibrary} from '../../lib/sanad-library';
 import type {AssemblyHolding} from '../lib/assembleIjazah';
 import {sanadNarratorCount} from '../lib/sanadNarratorCount';
@@ -37,6 +38,17 @@ export default createEndpoint({
   const preparation=(id:string)=>{const found=preparations.filter(p=>p.holdingId===id&&(p.rawi||'')===selectedRawi);if(found.length>1&&found.some(p=>p.routeRefresh))throw Error('تعددت مراجع التحديث لهذا السند');return found[0];};
   let libraryPromise:ReturnType<typeof loadBuilderLibrary>|undefined;
   const library=()=>libraryPromise??=(loadBuilderLibrary(context.client,uid));
+  const reviewExisting=async(h:typeof holding,prep:typeof preparations[number]|undefined)=>{
+   if(!prep||!reviewedLegacySource(h,prep,selectedRawi))return undefined;
+   if(preparations.filter(p=>p.holdingId===h.id&&(p.rawi||'')===selectedRawi).length!==1)throw Error('تعددت مراجع التحديث لهذا السند');
+   const row=prep.sanadId?await zite.asaneed.findOne({id:prep.sanadId}).catch(()=>null):null;
+   const owner=Array.isArray(row?.shaykh)?row.shaykh[0]:row?.shaykh;
+   if(!row?.chain||owner!==uid)throw Error('السند المحضر غير متاح');
+   const evidence=verifyReviewedLegacyPrepared(row.chain,h,prep,selectedRawi,await library());
+   if(!evidence)throw Error('مرجع التحديث غير متاح');
+   return {row,evidence};
+  };
+
   const refresh=async(result:Awaited<ReturnType<typeof assembleHoldingIjazah>>,h:AssemblyHolding,selection?:PreparedRefreshSelection)=>{
    if(!selection||result.missing.length)return result;
    const lib=await library(),plan=planPreparedRefresh(result.chain,h,selectedRawi,selection,lib);
@@ -61,6 +73,7 @@ export default createEndpoint({
    if(input.holdingIds[0]!==holding.id)throw Error('اختر السند الأساسي أولًا');
    const {records}=await zite.ijazahHoldings.findAll({filters:{ownerId:uid},limit:2000});
    const selected=resolveOrderedSanads(input.holdingIds,records,h=>h.ownerId===uid&&h.qariId===q.id&&(!h.rawi||h.rawi===selectedRawi)&&canUsePersonalSanad(h));
+   for(const h of selected)await reviewExisting(h,preparation(h.id));
    const assembled=await assembleOrderedSanads(selected.map(h=>({
     holding:{...h,qariId:q.id,rawi:selectedRawi,personalChain:h.personalChain||'',junction:h.junction||'ubaydi'},
     branch:{sourceId:h.id,continuationId:null,routeId:h.unifiedSanad?.routeId??null,label:h.shortName||h.sourceTeacherName||h.name||'سند محفوظ',
@@ -82,6 +95,12 @@ export default createEndpoint({
   }
   if(input.previewOnly&&!input.readinessOnly)throw Error('اختر سندًا محفوظًا للمعاينة');
   const existing=preparation(holding.id);
+  const reviewed=await reviewExisting(holding,existing);
+  if(reviewed){
+   const heading=reviewed.row.chain!.match(/^【بيان القراءة:([^】]+)】/)?.[1];
+   if(!heading)throw Error('بيان القراءة غير متاح');
+   return input.readinessOnly?{sanadId:'',updated:false,heading,ready:true as const}:{sanadId:reviewed.row.id,updated:false,heading};
+  }
   const assembled=await refresh(await assembleHoldingIjazah({...holding,rawi:selectedRawi} as Parameters<typeof assembleHoldingIjazah>[0],visibleSections),{...holding,qariId:q.id,rawi:selectedRawi,personalChain:holding.personalChain||'',junction:holding.junction||'ubaydi'},existing?.routeRefresh);
   if(assembled.missing.length)throw new Error('لم تكتمل الأسانيد: '+assembled.missing.join('، '));
   if(input.readinessOnly)return {sanadId:'',updated:false,heading:assembled.heading,ready:true as const};

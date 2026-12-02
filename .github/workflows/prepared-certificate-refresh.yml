@@ -5,6 +5,9 @@ on:
     paths:
       - 'legacy/lib/certificateSnapshot.ts'
       - 'legacy/lib/preparedRouteRefresh.ts'
+      - 'legacy/lib/reviewedLegacyPreparedRefresh.ts'
+      - 'legacy/lib/reviewedLegacySourceWitnesses.ts'
+      - 'legacy/api/prepareIjazah.ts'
       - 'legacy/lib/assembleIjazah.ts'
       - 'legacy/lib/assembleHoldingIjazah.ts'
       - 'legacy/api/certificateDraftPreview.ts'
@@ -15,9 +18,13 @@ on:
   push:
     branches:
       - 'fix/certificate-prepared-route-refresh'
+      - 'fix/verified-legacy-source-refresh'
     paths:
       - 'legacy/lib/certificateSnapshot.ts'
       - 'legacy/lib/preparedRouteRefresh.ts'
+      - 'legacy/lib/reviewedLegacyPreparedRefresh.ts'
+      - 'legacy/lib/reviewedLegacySourceWitnesses.ts'
+      - 'legacy/api/prepareIjazah.ts'
       - 'legacy/lib/assembleIjazah.ts'
       - 'legacy/lib/assembleHoldingIjazah.ts'
       - 'tests/draft-matn-refresh.test.cjs'
@@ -48,5 +55,7 @@ jobs:
         run: npm run test:certificate-layout
       - name: Certificate selection and ordered sanad compatibility
         run: node tests/ordered-sanads.test.cjs
+      - name: Personal sanad and preparation workflows
+        run: npm run test:personal-sanads
       - name: Narrator numbering
         run: npm run test:sanad-count
