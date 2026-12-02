@@ -66,6 +66,10 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - name: Production dependency security gate
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: All dependency security gate
+        run: npm audit --audit-level=moderate
       - run: node scripts/build-studio.cjs
       - run: npm run typecheck
       - name: Exact route boundaries and narrator identity
