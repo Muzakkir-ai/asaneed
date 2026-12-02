@@ -1,0 +1,28 @@
+name: Disaster recovery regression
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  disposable-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture-only
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27596364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify disposable PostgreSQL recovery and encrypted archive round-trip
+        env:
+          ASANEED_DR_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash tests/disaster-recovery.test.sh
