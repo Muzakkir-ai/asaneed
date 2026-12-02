@@ -189,7 +189,7 @@ function PrivateApp() {
           {isAdmin&&!inspecting&&<TabsContent value="shared-mutoon"><MatnCatalogPage admin/></TabsContent>}
           {isAdmin&&!inspecting&&<TabsContent value="content-requests"><MatnCatalogPage admin requestsOnly/></TabsContent>}
           {isAdmin&&!inspecting&&<TabsContent value="shared-texts"><SharedContentPage/></TabsContent>}
-          <TabsContent value="asaneed"><IjazahHoldingsView key={user.id}/></TabsContent>
+          <TabsContent value="asaneed"><IjazahHoldingsView key={user.id+':'+String(inspecting)} adminRefresh={isAdmin&&!inspecting}/></TabsContent>
           <TabsContent value="mycerts"><MyCertificatesPage key={user.id} onPrint={setPrinting} onImported={()=>void load()}/></TabsContent>
           <TabsContent value="narrators"><SanadExplorer initialView="narrators" canViewQurra={isStaff} canViewShaykhs={isAdmin&&!inspecting}/></TabsContent>
           {isStaff&&<TabsContent value="sanad-explorer"><SanadExplorer canViewShaykhs={isAdmin&&!inspecting}/></TabsContent>}

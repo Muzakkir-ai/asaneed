@@ -16,27 +16,44 @@ import {canUsePersonalSanad,sanadBlockMessage} from '../lib/personalSanadValidat
 export default createEndpoint({
  description:'Prepare one stable, automatically assembled sanad per held ijazah, updating it instead of creating duplicates',
  authenticated:true,
- inputSchema:z.object({holdingId:z.string(),savedRefresh:z.enum(['list','one','all']).optional(),preparationId:z.string().uuid().optional(),holdingIds:orderedSanadIds.optional(),previewOnly:z.boolean().optional(),readinessOnly:z.boolean().optional(),refreshRouteId:z.string().uuid().optional(),rawi:z.string().optional(),ownerId:z.string().optional()}),
- outputSchema:z.object({sanadId:z.string(),updated:z.boolean(),heading:z.string(),savedRefreshRows:z.array(z.object({id:z.string(),label:z.string(),rawi:z.string(),state:z.enum(['pending','verified','historical','review']),message:z.string(),before:z.string().optional(),after:z.string().optional()})).optional(),ready:z.literal(true).optional(),preview:orderedSanadPreviewSchema.optional(),refreshPreview:z.object({chain:z.string(),changed:z.boolean(),beforeUpper:z.string(),afterUpper:z.string(),routeCode:z.string(),routeRevision:z.number(),parentRevision:z.number(),sectionIds:z.array(z.string()),citation:z.string(),url:z.string()}).optional()}),
+ inputSchema:z.object({holdingId:z.string(),savedRefresh:z.enum(['list','one','all']).optional(),refreshScope:z.enum(['admin','personal']).optional(),refreshIssuer:z.string().max(100).optional(),preparationId:z.string().uuid().optional(),holdingIds:orderedSanadIds.optional(),previewOnly:z.boolean().optional(),readinessOnly:z.boolean().optional(),refreshRouteId:z.string().uuid().optional(),rawi:z.string().optional(),ownerId:z.string().optional()}),
+ outputSchema:z.object({sanadId:z.string(),updated:z.boolean(),heading:z.string(),savedRefreshRows:z.array(z.object({id:z.string(),label:z.string(),rawi:z.string(),issuerKey:z.string().optional(),issuerName:z.string().optional(),draftCount:z.number().optional(),state:z.enum(['pending','verified','historical','review']),message:z.string(),before:z.string().optional(),after:z.string().optional()})).optional(),ready:z.literal(true).optional(),preview:orderedSanadPreviewSchema.optional(),refreshPreview:z.object({chain:z.string(),changed:z.boolean(),beforeUpper:z.string(),afterUpper:z.string(),routeCode:z.string(),routeRevision:z.number(),parentRevision:z.number(),sectionIds:z.array(z.string()),citation:z.string(),url:z.string()}).optional()}),
  execute:async({input,context})=>{
   const admin=(await isAppAdmin(context.user.email));
   const uid=admin&&input.ownerId?input.ownerId:context.user.id;
   if(!admin&&uid!==context.user.id)throw new Error('غير مصرح');
+  if(input.refreshScope==='admin'&&!input.savedRefresh)throw Error('غير مصرح');
   if(input.savedRefresh){
-   // This operation is restricted to the signed-in owner's saved preparations.
-   // Neither new preparations nor certificate records are ever created here.
+   const global=input.refreshScope==='admin';
+   if(global&&(!admin||context.account?.role!=='admin'||!context.account.active||!context.scope?.system||context.scope.inspection||context.scope.readOnly||input.ownerId!==undefined))throw Error('غير مصرح');
    if(uid!==context.user.id||input.holdingIds||input.refreshRouteId||input.readinessOnly||input.previewOnly)throw Error('غير مصرح');
-   const {records:all,hasMore}=await zite.preparedIjazahs.findAll({filters:{ownerId:uid},limit:2000});
+   const {records:all,hasMore}=await zite.preparedIjazahs.findAll({...(global?{}:{filters:{ownerId:uid}}),limit:2000});
    if(hasMore)throw Error('تجاوز عدد الأسانيد الحد المتاح؛ راجع الإدارة');
-   const own=all.filter(p=>p.ownerId===uid);
-   const selected=input.savedRefresh==='one'?own.filter(p=>p.id===input.preparationId):own;
+   const own=all.filter(p=>global?Boolean(p.ownerId):p.ownerId===uid);
+   const issuerKey=(p:typeof own[number])=>p.ownerId?.startsWith('guest:')?p.ownerId:'user:'+(p.ownerId||'');
+   const eligible=own.filter(p=>!input.refreshIssuer||input.refreshIssuer==='all'||issuerKey(p)===input.refreshIssuer);
+   const selected=input.savedRefresh==='one'?eligible.filter(p=>p.id===input.preparationId):eligible;
    if(input.savedRefresh==='one'&&selected.length!==1)throw Error('السند المحضّر غير متاح');
-   const rows:{id:string;label:string;rawi:string;state:'pending'|'verified'|'historical'|'review';message:string;before?:string;after?:string}[]=[];
-   let libPromise:ReturnType<typeof loadBuilderLibrary>|undefined;
-   const lib=()=>libPromise??=loadBuilderLibrary(context.client,uid);
+   const names=new Map<string,string>();
+   if(global){
+    const [users,guests]=await Promise.all([zite.auth.findAllUsers({limit:2000}),zite.additionalShaykhs.findAll({limit:2000})]);
+    for(const u of users.records)names.set('user:'+u.id,u.name||'حساب محفوظ');
+    for(const g of guests.records)names.set('guest:'+g.id,g.name||'شيخ إضافي');
+   }
+   const {records:certs,hasMore:moreCerts}=await zite.certificates.findAll({limit:2000});
+   if(moreCerts)throw Error('تجاوز عدد الشهادات الحد المتاح؛ راجع الإدارة');
+   const first=(v:string|string[]|undefined)=>Array.isArray(v)?v[0]:v;
+   const ownerOf=(r:{additionalShaykh?:string;shaykh?:string|string[]})=>r.additionalShaykh?'guest:'+r.additionalShaykh:first(r.shaykh);
+   const rows:{id:string;label:string;rawi:string;issuerKey:string;issuerName:string;draftCount:number;state:'pending'|'verified'|'historical'|'review';message:string;before?:string;after?:string}[]=[];
+   const libraries=new Map<string,ReturnType<typeof loadBuilderLibrary>>();
+   const lib=(owner:string)=>{let p=libraries.get(owner);if(!p){p=loadBuilderLibrary(context.client,owner);libraries.set(owner,p);}return p;};
    for(const prep of selected){
+    const uid=prep.ownerId||'';
     const rawi=prep.rawi||'';
-    const base={id:prep.id,label:prep.name||rawi||'سند محضّر',rawi};
+    const linked=certs.filter(c=>first(c.sanad)===prep.sanadId&&c.publicationStatus==='draft');
+    const draftCount=linked.filter(c=>ownerOf(c)===uid).length;
+    const key=issuerKey(prep);
+    const base={id:prep.id,label:prep.name||rawi||'سند محضّر',rawi,issuerKey:key,issuerName:names.get(key)||'حساب محفوظ',draftCount};
     if(input.savedRefresh==='list'){rows.push({...base,state:'pending',message:'لم يُتحقق منه بعد'});continue;}
     try{
      const h=prep.holdingId?await zite.ijazahHoldings.findOne({id:prep.holdingId}).catch(()=>null):null;
@@ -44,14 +61,14 @@ export default createEndpoint({
      if(h.ownerId!==uid||!canUsePersonalSanad(h)||!rawi||(h.rawi&&h.rawi!==rawi)||!QURRA.find(q=>q.id===h.qariId)?.rawis.some(r=>r===rawi))throw Error('ملكية الإجازة أو حدود السند غير مطابقة');
      if(own.filter(p=>p.holdingId===h.id&&p.rawi===rawi).length!==1||own.filter(p=>p.sanadId===prep.sanadId).length!==1)throw Error('تعددت مراجع السند');
      const saved=prep.sanadId?await zite.asaneed.findOne({id:prep.sanadId}).catch(()=>null):null;
-     const owner=Array.isArray(saved?.shaykh)?saved.shaykh[0]:saved?.shaykh;
-     if(!saved?.chain||owner!==uid||saved.additionalShaykh||saved.orderedSanads)throw Error('السند المحضّر غير متاح أو يحتاج مراجعة');
+     const owner=saved?ownerOf(saved):undefined;
+     if(!saved?.chain||owner!==uid||saved.orderedSanads||linked.length!==draftCount)throw Error('السند المحضّر غير متاح أو يحتاج مراجعة');
      const label=h.shortName?base.label+' — '+h.shortName:base.label;
      if(prep.routeRefresh){
-      const plan=planPreparedRefresh(saved.chain,{...h,qariId:h.qariId||'',personalChain:h.personalChain||'',junction:h.junction||''},rawi,prep.routeRefresh,await lib());
+      const plan=planPreparedRefresh(saved.chain,{...h,qariId:h.qariId||'',personalChain:h.personalChain||'',junction:h.junction||''},rawi,prep.routeRefresh,await lib(uid));
       if(plan.changed){rows.push({...base,label,state:'review',message:'توجد فروق تحتاج مراجعة واعتمادًا قبل الحفظ؛ لم يُغيّر النص',before:plan.beforeUpper,after:plan.afterUpper});continue;}
      }else if(reviewedLegacySource(h,prep,rawi)){
-      if(!verifyReviewedLegacyPrepared(saved.chain,h,prep,rawi,await lib()))throw Error('مرجع غير متاح');
+      if(!verifyReviewedLegacyPrepared(saved.chain,h,prep,rawi,await lib(uid)))throw Error('مرجع غير متاح');
      }else{rows.push({...base,label,state:'review',message:'لا يوجد مرجع تحديث معتمد؛ النص محفوظ'});continue;}
      rows.push({...base,label,state:'verified',message:'السند مطابق للمصدر المعتمد؛ لا يحتاج إلى تغيير'});
     }catch(error){rows.push({...base,state:'review',message:error instanceof Error?error.message:'تعذر التحقق؛ النص محفوظ'});}

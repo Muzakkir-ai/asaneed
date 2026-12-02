@@ -27,7 +27,10 @@ export async function POST(request:Request,{params}:{params:Promise<{endpoint:st
   const body=input as Record<string,unknown>;
   if(!account.can_issue&&(['issueQiraah','prepareIjazah','finalizeCertificate','saveCertificate','certificateDraftFormatting','receivedSanad'].includes(endpoint)||endpoint==='matnCertificates'&&body.action==='save'||['mutoonHoldings','ijazahHoldings'].includes(endpoint)&&body.action!=='list'&&body.action!==undefined))return NextResponse.json({error:'صلاحية الإصدار غير مفعّلة لهذا الحساب'},{status:403});
   // Administrative directories use existing RLS grants, independently of list filters.
-  const system=administrativeWorkspaceRequest(endpoint);
+  // Only the explicit read-only refresh operation can request admin-wide visibility.
+  const adminRefresh=endpoint==='prepareIjazah'&&body.refreshScope==='admin';
+  if(adminRefresh&&(account.role!=='admin'||!['list','one','all'].includes(String(body.savedRefresh))||body.ownerId!==undefined||body.holdingId!==''||body.holdingIds!==undefined||body.refreshRouteId!==undefined||body.previewOnly!==undefined||body.readinessOnly!==undefined))return NextResponse.json({error:'Administrator refresh only'},{status:403});
+  const system=administrativeWorkspaceRequest(endpoint)||adminRefresh;
   let scope=await resolveWorkspaceScope(client,{...account,auth_user_id:user.id},request,system);
   scope=await issuanceTargetScope(client,scope,account.role,endpoint,body);
   if(endpoint==='myCertificates')scope.certificateAccess='recipient';
