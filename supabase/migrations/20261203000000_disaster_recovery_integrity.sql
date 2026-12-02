@@ -70,7 +70,7 @@ begin
  execute format('select last_value,is_called from %s',target) into current_value,called;
  required_next:=greatest(used::numeric+1,current_value::numeric+case when called then 1 else 0 end);
  if required_next>maximum then raise exception 'Recovery sequence exhausted: %',target;end if;
- if required_next>current_value::numeric+case when called then 1 else 0 end then
+ if required_next>(current_value::numeric+(case when called then 1 else 0 end)) then
   execute format('alter sequence %s restart with %s',target,required_next::bigint);
  end if;
 end $$;
