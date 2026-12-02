@@ -26,6 +26,7 @@ on:
       - 'fix/verified-legacy-source-refresh'
       - 'fix/prepared-sanad-refresh-controls'
       - 'fix/admin-prepared-refresh'
+      - 'fix/canonical-sughra-sources'
     paths:
       - 'legacy/lib/certificateSnapshot.ts'
       - 'legacy/lib/preparedRouteRefresh.ts'
