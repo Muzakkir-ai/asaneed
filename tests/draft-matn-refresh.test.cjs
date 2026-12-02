@@ -48,12 +48,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const originalSnapshot=JSON.stringify(savedSnapshot);
  const lib={chains:[],people:[]};
  let writes=0,readsOfSnapshot=0;
+ let reviewedLegacy=false,legacyStale=false;
+ class LegacyError extends Error {}
  const quranZite={asaneed:{findOne:async()=>preserved,update:async()=>{writes++;}},preparedIjazahs:{findAll:async({filters})=>{assert.equal(filters.ownerId,'owner');return {records:duplicate?[prep,{...prep,id:'another'}]:[prep]};}},ijazahHoldings:{findOne:async()=>{if(missingHolding)throw Error('missing');return {...holding,ownerId:wrongOwner?'other':'owner'};}},sanadSections:{findAll:async()=>({records:[]})},certificateSnapshots:{findAll:async()=>{readsOfSnapshot++;return {records:[savedSnapshot]};}}};
  const quran=await load('legacy/lib/certificateSnapshot.ts',{
   'zitejs/db':{zite:quranZite},
   './assembleHoldingIjazah':{assembleHoldingIjazah:async(h)=>({chain:h.personalChain+' | old | suffix',missing:missingParts?['source']:[]})},
   './personalSanadValidation':{canUsePersonalSanad:()=>true,sanadInChain:(chain,prefix)=>chain.startsWith(prefix),sanadBlockMessage:'invalid prefix'},
   '../../lib/sanad-library':{loadBuilderLibrary:async(c,uid)=>{assert.equal(c,client);assert.equal(uid,'owner');if(lookupFailure)throw Error('library unavailable');return lib;}},
+  './reviewedLegacyPreparedRefresh':{ReviewedLegacySourceError:LegacyError,reviewedLegacySource:()=>reviewedLegacy,verifyReviewedLegacyPrepared:(chain,h,p,rawi,l)=>{assert.equal(chain,preserved.chain);assert.equal(h.ownerId,'owner');assert.equal(p,prep);assert.equal(l,lib);if(legacyStale)throw new LegacyError('changed source');return {chain,changed:false};}},
   './preparedRouteRefresh':{planPreparedRefresh:(chain,h,rawi,selection,library)=>{assert.equal(library,lib);assert.equal(h.personalChain,'personal');assert.equal(h.junction,'ubaydi');assert.equal(rawi,prep.rawi);assert.equal(selection,prep.routeRefresh);seen.push(rawi);if(stale)throw Error('stale reviewed route');return {chain:chain.replace(' | old | ',' | corrected | ')};}}
  });
  const resolve=()=>quran.getDraftSanadForCertificate(preserved.id,'owner','cert');
@@ -69,6 +72,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  prep.routeRefresh=undefined;assert.deepEqual(await resolve(),{chain:'personal | old | suffix',source:'current'});
  missingHolding=true;assert.deepEqual(await resolve(),{chain:'historical snapshot',source:'saved'});
  assert.equal(readsOfSnapshot,1,'unlinked historical drafts retain existing owner-bound fallback');
+ missingHolding=false;reviewedLegacy=true;
+ assert.deepEqual(await resolve(),{chain:preserved.chain,source:'current'});
+ legacyStale=true;await assert.rejects(resolve,/changed source/);legacyStale=false;
+ lookupFailure=true;await assert.rejects(resolve,/library unavailable/);lookupFailure=false;
+ duplicate=true;await assert.rejects(resolve,/تعددت/);duplicate=false;
+ assert.equal(readsOfSnapshot,1,'reviewed legacy failure cannot fall back to stale snapshot');
+
  assert.equal(writes,0,'draft resolution must never rewrite a sanad or historical snapshot');
  assert.equal(JSON.stringify(savedSnapshot),originalSnapshot);
  console.log('PASS certificate draft and issuance route pin, fail-closed stale or ambiguous pin, preserved historical fallback and no writes');
