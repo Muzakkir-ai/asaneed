@@ -3,6 +3,8 @@ name: Prepared certificate refresh regression
 on:
   pull_request:
     paths:
+      - 'package-lock.json'
+      - 'package.json'
       - 'legacy/lib/certificateSnapshot.ts'
       - 'legacy/lib/preparedRouteRefresh.ts'
       - 'legacy/lib/reviewedLegacyPreparedRefresh.ts'
@@ -18,7 +20,6 @@ on:
       - 'legacy/lib/assembleIjazah.ts'
       - 'legacy/lib/assembleHoldingIjazah.ts'
       - 'legacy/api/certificateDraftPreview.ts'
-      - 'legacy/api/finalizeCertificate.ts'
       - 'tests/draft-matn-refresh.test.cjs'
       - 'tests/sanad-consistency.test.ts'
       - '.github/workflows/prepared-certificate-refresh.yml'
@@ -31,6 +32,8 @@ on:
       - 'fix/canonical-sughra-sources'
       - 'fix/certificate-snapshot-safety'
     paths:
+      - 'package-lock.json'
+      - 'package.json'
       - 'legacy/lib/certificateSnapshot.ts'
       - 'legacy/lib/preparedRouteRefresh.ts'
       - 'legacy/lib/reviewedLegacyPreparedRefresh.ts'
