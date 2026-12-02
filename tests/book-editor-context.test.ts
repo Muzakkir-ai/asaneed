@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {builderBookScope,builderParentSelection,type BuilderChain} from '../legacy/lib/bookBuilder';
+import {builderBookScope,builderParentSelection,builderSaveRecord,sameBuilderSave,type BuilderChain} from '../legacy/lib/bookBuilder';
 const book={id:'book',title:'كتاب',author_id:'author',archived:false};
 const route=(scope:'sughra'|'kubra'|'unspecified',archived=false)=>({id:scope,kind:'route',book_id:'book',reading_scope:scope,archived} as BuilderChain);
 assert.equal(builderBookScope(book,[route('sughra')]),'sughra');
@@ -14,3 +14,29 @@ assert.equal(builderParentSelection([{id:'a'},{id:'b'}],'b'),'b');
 assert.equal(builderParentSelection([{id:'a'}],'archived'),'a');
 assert.equal(builderParentSelection([],'archived'),'');
 console.log('Shared book scope inheritance and sole/multiple/archived parent selection: PASS');
+
+const saved:BuilderChain={id:'saved',book_id:'book',book_chain_id:null,route_code:'1020',kind:'book',title:'المصباح',qari_id:'',rawi:'',continuation:'',continuation_ids:null,continuation_override:false,confirmed:true,archived:false,revision:8,upper_route_name:'',branch_route_name:'',reading_scope:'kubra',branches:[[{person_id:'baghdadi',route_source:false},{person_id:'saigh',route_source:false}],[{person_id:'ibn-saigh',route_source:false},{person_id:'saigh',route_source:false}]]};
+const draft={id:saved.id,revision:saved.revision,title:saved.title,qari:'nafi',rawi:'قالون',continuation:'',override:false,confirmed:true,upper:'',branch:'',scope:'kubra' as const,branches:[]};
+const noResolve=()=>{throw Error('unchanged save must not resolve a reading suffix');};
+const untouched=builderSaveRecord('book','book','',draft,saved.branches,saved,noResolve);
+assert.ok(sameBuilderSave(untouched,saved));assert.equal(untouched.unchanged,true);
+assert.equal(untouched.continuation,'');assert.equal(untouched.continuation_ids,null);assert.equal(untouched.qari_id,'');
+const bookEdit=builderSaveRecord('book','book','',{...draft,title:'المصباح — تحرير'},saved.branches,saved,noResolve);
+assert.equal(bookEdit.continuation,'');assert.equal(bookEdit.continuation_ids,null);assert.equal(bookEdit.title,'المصباح — تحرير');
+const newBook=builderSaveRecord('book','book','',{...draft,id:undefined,revision:undefined,confirmed:false},[[]],undefined,noResolve);
+assert.equal(newBook.continuation,'');assert.equal(newBook.continuation_ids,null);
+const routePrior:BuilderChain={...saved,id:'route',kind:'route',route_code:'1021',book_chain_id:'saved',qari_id:'asim',rawi:'حفص',continuation:'عن النص الأصلي المحفوظ',continuation_ids:['rawi','qari','prophet'],reading_scope:'kubra',branches:[[{person_id:'hafs',route_source:true,source_level:'upper'}]]};
+const rd={...draft,id:'route',qari:'asim',rawi:'حفص',continuation:routePrior.continuation,continuationIds:routePrior.continuation_ids!,kubraSourceId:'selected-source',branches:[[{name:'حفص',source:true,sourceLevel:'upper' as const}]]]};
+const raw=builderSaveRecord('route','book','saved',rd,routePrior.branches,routePrior,noResolve);
+assert.ok(sameBuilderSave(raw,routePrior));assert.equal(raw.unchanged,true);assert.equal(raw.kubra_source_id,'selected-source');assert.equal(raw.upper_route_name,'');
+for(const input of [{...raw,revision:7},{...raw,continuation:'نص مختلف'},{...raw,continuation_ids:['qari','rawi','prophet']},{...raw,confirmed:false},{...raw,title:'عنوان آخر'},{...raw,book_chain_id:'other'},{...raw,upper_route_name:'اسم آخر'},{...raw,branches:[[{person_id:'hafs',route_source:true,source_level:'branch' as const}]]}]){
+ assert.equal(sameBuilderSave(input,routePrior),false,'real or stale difference must not take no-op path');
+}
+assert.equal(sameBuilderSave({...untouched,branches:[...saved.branches].reverse()},saved),false);
+const modified=builderSaveRecord('route','book','saved',{...rd,confirmed:false},routePrior.branches,routePrior,()=>({text:'new continuation',sectionIds:['new','qari','prophet'],missing:[]}));
+assert.equal(modified.continuation,'new continuation');assert.equal(modified.upper_route_name,'حفص');assert.equal(modified.confirmed,false);assert.equal(modified.revision,8);
+assert.throws(()=>builderSaveRecord('route','book','saved',{...rd,revision:7},routePrior.branches,routePrior,noResolve),/changed; reload/);
+const locked={...routePrior,continuation_ids:null};
+const legacy=builderSaveRecord('route','book','saved',{...rd,title:'عنوان',legacyLocked:true,continuationIds:undefined,kubraSourceId:undefined},locked.branches,locked,noResolve);
+assert.equal(legacy.continuation,locked.continuation);assert.equal(legacy.continuation_ids,null);
+console.log('PASS recovered PR176 no-op payloads: parallel parent, Kubra selection, real edits, stale rejection and lazy resolution');
