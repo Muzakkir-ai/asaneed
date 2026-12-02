@@ -394,3 +394,43 @@ import {assembleIjazah,correctPreparedSourceWording} from '../legacy/lib/assembl
  assert.throws(()=>assembleIjazah(h,[...sourceRows,{...sourceRows[0],id:'duplicate'}]));
 }
 console.log('PASS generated narrator wording, unchanged source records and prefixes, optional short names, and ambiguous source rejection');
+
+import {reviewedSourceFingerprint,verifyReviewedLegacyPrepared} from '../legacy/lib/reviewedLegacyPreparedRefresh';
+import {REVIEWED_LEGACY_SOURCES,type LegacySourceWitness} from '../legacy/lib/reviewedLegacySourceWitnesses';
+{
+ assert.equal(REVIEWED_LEGACY_SOURCES.length,18);
+ assert.equal(new Set(REVIEWED_LEGACY_SOURCES.map(w=>w.route_id)).size,18);
+ const rawi='إدريس',qari='khalaf';
+ const prefix='عن الشيخ صاحب السند الشخصي، عن إبراهيم العبيدي';
+ const sections=[
+  {id:'bridge',legacyId:'old-bridge',title:'من إبراهيم العُبيدي إلى ابن الجزري — فرعا السند',body:'عن الإمام ابن الجزري'},
+  {id:'rawi-section',legacyId:'old-rawi',title:'CHAIN:khalaf:إدريس',body:'عن شيخ أول، (ح) وعن شيخ ثان، وهما عن إدريس'},
+  {id:'sahaba',title:'CHAIN:khalaf:sahaba',body:'عن الصحابي'},
+  {id:'prophet',title:'CHAIN:khalaf:prophet',body:'عن رسول الله ﷺ'},
+ ];
+ const parentRoute:BuilderChain={...parent,id:'legacy-parent',book_id:'legacy-book',revision:5};
+ const child:BuilderChain={...route,id:'legacy-route',book_id:'legacy-book',book_chain_id:parentRoute.id,route_code:'1075',qari_id:qari,rawi,reading_scope:'sughra',revision:9,continuation_ids:['rawi-section','sahaba','prophet'],branches:[[{person_id:'a',route_source:false},{person_id:'c',route_source:false}],[{person_id:'b',route_source:false},{person_id:'c',route_source:false}]]};
+ const lib:BuilderLibrary={people:[p('author','ابن الجزري'),p('a','شيخ أول'),p('b','شيخ ثان'),p('c','إدريس')],books:[{id:'legacy-book',title:'الكتاب',author_id:'author',archived:false}],chains:[parentRoute,child],continuationSections:sections,suggestions:[],continuations:{}};
+ const witness:LegacySourceWitness={code:'1075',route_id:child.id,revision:9,parent_rev:5,qari,rawi,parts:4,tails:3,witness:''};
+ witness.witness=reviewedSourceFingerprint(witness,lib).fingerprint;
+ const holding={id:'holding',ownerId:'owner',legacyId:'old-holding',junction:'ubaydi',qariId:qari,personalChain:prefix};
+ const prep={ownerId:'owner',holdingId:'holding',rawi,sourceSignature:JSON.stringify({holdingId:'old-holding',rawi,sectionIds:['old-bridge','old-rawi','sahaba','prophet'],chain:'older customized wording'})};
+ const chain='مقدمة مخصصة\n'+[prefix,...sections.map(s=>s.body)].join('، ')+'\nخاتمة محفوظة';
+ const verify=(c=chain,h=holding,pr=prep,l=lib)=>verifyReviewedLegacyPrepared(c,h,pr,rawi,l,[witness]);
+ const snapshot=JSON.stringify({lib,holding,prep,chain});
+ assert.equal(verify()?.chain,chain);
+ assert.equal(verify()?.changed,false);
+ assert.equal(verify(chain.replace('شيخ أول','شَيْخ أَوَّل'))?.changed,false);
+ assert.throws(()=>verify(chain.replace('(ح)','')));
+ assert.throws(()=>verify(chain.replace('وهما','وهو')));
+ assert.throws(()=>verify(chain+'\n'+chain));
+ assert.throws(()=>verify(chain,{...holding,ownerId:'other'}));
+ assert.throws(()=>verify(chain,holding,{...prep,sourceSignature:JSON.stringify({holdingId:'holding',rawi,sectionIds:['bridge']})}));
+ assert.throws(()=>verify(chain,holding,prep,{...lib,chains:[parentRoute,{...child,revision:10}]}));
+ assert.throws(()=>verify(chain,holding,prep,{...lib,chains:[parentRoute,{...child,branches:[child.branches[1],child.branches[0]]}]}));
+ assert.throws(()=>verify(chain,holding,prep,{...lib,continuationSections:[...sections,{...sections[0],id:'duplicate'}]}));
+ assert.throws(()=>verify(chain,holding,prep,{...lib,continuationSections:sections.map(s=>s.id==='rawi-section'?{...s,body:s.body+' تغيير'}:s)}));
+ assert.equal(verifyReviewedLegacyPrepared(chain,holding,{...prep,routeRefresh:{}},rawi,lib,[witness]),undefined);
+ assert.equal(JSON.stringify({lib,holding,prep,chain}),snapshot);
+}
+console.log('PASS reviewed legacy source fingerprint, complete branch text, legacy IDs, unchanged customized text, and stale evidence rejection');
