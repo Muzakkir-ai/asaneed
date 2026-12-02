@@ -395,6 +395,27 @@ import {assembleIjazah,correctPreparedSourceWording} from '../legacy/lib/assembl
 }
 console.log('PASS generated narrator wording, unchanged source records and prefixes, optional short names, and ambiguous source rejection');
 
+// Shared classical sources feed personal, guest, ordered and preview assembly.
+{
+ const obsoleteRawh='عن أبي محمد عبد الرحمن بن أحمد البغدادي، عن أبي عبد الله محمد بن أحمد الصائغ المصري';
+ const obsoleteWardan='عن أبي حفص عمر بن الحسن الدمشقي، عن أبي الحسن علي بن أحمد المقدسي';
+ const correctedRawh='عن أبي المعالي محمد بن أحمد ابن اللبان الدمشقي، عن أبي عبد الله محمد بن أحمد الصائغ المصري، عن أبي طاهر أحمد بن علي ابن سوار البغدادي، عن أبي القاسم المسافر بن طيب البصري';
+ const correctedWardan='عن أبي عبد الله محمد بن عبد الرحمن الحنفي، عن أبي منصور محمد بن عبد الملك ابن خيرون البغدادي';
+ assert.throws(()=>correctPreparedSourceWording('CHAIN:yaqub:رَوح',obsoleteRawh),/مصدر السند قديم/);
+ assert.throws(()=>correctPreparedSourceWording('CHAIN:abujafar:ابن وردان',obsoleteWardan),/مصدر السند قديم/);
+ assert.equal(correctPreparedSourceWording('CHAIN:yaqub:رَوح',correctedRawh),correctedRawh);
+ assert.equal(correctPreparedSourceWording('CHAIN:abujafar:ابن وردان',correctedWardan),correctedWardan);
+ assert.equal(correctPreparedSourceWording('CHAIN:yaqub:رُويس',obsoleteRawh),obsoleteRawh);
+ for(const [qariId,rawi,corrected,obsolete] of [['yaqub','رَوح',correctedRawh,obsoleteRawh],['abujafar','ابن وردان',correctedWardan,obsoleteWardan]]){
+  const sections=[{id:'bridge',title:'من إبراهيم العُبيدي إلى ابن الجزري — فرعا السند',body:'عن الإمام ابن الجزري',sectionType:'chain'},...[[rawi,corrected],['sahaba','عن الصحابي'],['prophet','عن رسول الله ﷺ']].map(([key,body],i)=>({id:'canonical-'+i,title:'CHAIN:'+qariId+':'+key,body,sectionType:'chain'}))];
+  const holding={qariId,rawi,personalChain:'كما أخذته عن الشيخ إبراهيم العُبيدي',junction:'ubaydi'};
+  const generated=assembleIjazah(holding,sections);
+  assert.equal(generated.missing.length,0);
+  assert.ok(generated.chain.includes(corrected));
+  assert.throws(()=>assembleIjazah(holding,sections.map(s=>s.title==='CHAIN:'+qariId+':'+rawi?{...s,body:obsolete}:s)),/مصدر السند قديم/);
+ }
+ console.log('PASS canonical Durrah assembly rejects obsolete Rawh and Ibn Wardan sources without affecting other readings');
+}
 import {reviewedSourceFingerprint,verifyReviewedLegacyPrepared} from '../legacy/lib/reviewedLegacyPreparedRefresh';
 import {REVIEWED_LEGACY_SOURCES,type LegacySourceWitness} from '../legacy/lib/reviewedLegacySourceWitnesses';
 {
