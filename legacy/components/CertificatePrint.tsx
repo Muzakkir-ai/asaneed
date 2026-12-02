@@ -507,6 +507,16 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     setExporting(true);
     printArea.current.classList.add('certificate-export-original-paper');
     try{
+      // An open draft can outlive a correction. Revalidate just before export;
+      // don't export stale DOM or reset the user's unsaved print settings.
+      if(isDraft){
+        const fresh=await certificateDraftPreview({certificateId:cert.id});
+        if(!draftData||fresh.chain!==draftData.chain){
+          setDraftData(null);setPrintPermission('checking');setPreviewAttempt(v=>v+1);
+          toast.error('تغير نص السند؛ راجع المعاينة الجديدة قبل حفظ PDF');
+          return;
+        }
+      }
       await document.fonts.ready;
       await Promise.all(Array.from(printArea.current.querySelectorAll('img')).map(img=>img.decode().catch(()=>{})));
       // iOS Safari's native print sheet often does not provide a reliable PDF
@@ -518,7 +528,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
         // Desktop PDF retains native text/heading vectors; issuer images are 600dpi.
         window.print();
       }
-    }catch(e){console.error(e);toast.error('تعذّر فتح نافذة الطباعة');}
+    }catch(e){console.error(e);if(isDraft){setDraftData(null);setPrintPermission('blocked');setPrintMessage(e instanceof Error?e.message:'تعذرت معاينة هذه المسودة');}toast.error('تعذّر فتح نافذة الطباعة');}
     finally{printArea.current?.classList.remove('certificate-export-original-paper');setExporting(false);}
   };
   const areaStyle=(area:Area):React.CSSProperties=>{const t=typography[area],scale=(t.scalePercent??100)/100;return {fontFamily:`'${t.font}', serif`,fontWeight:t.font==='Sakkal Kitab'?700:undefined,fontSynthesis:t.font==='Sakkal Kitab'?'none':undefined,fontSize:`${(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`,lineHeight:t.lineSpacing??(area==='sanad'?`${16*scale}pt`:undefined),color:resolvedColor(t.color,borderColor,accentColor),textAlign:(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),textAlignLast:t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),textIndent:t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined,'--certificate-text-scale':scale,'--certificate-paragraph-gap':t.paragraphSpacing!==undefined?`${t.paragraphSpacing}pt`:undefined,'--certificate-alignment':(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),'--certificate-last-alignment':t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),'--certificate-line-height':t.lineSpacing?`${t.lineSpacing*(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`:undefined,'--certificate-first-indent':t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined} as React.CSSProperties;};
@@ -550,7 +560,8 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     if(measureOverflow()){toast.error('لا يمكن اعتماد الشهادة قبل معالجة تجاوز مساحة الطباعة.');return;}
     setFinalizing(true);
     try{
-      const result=await finalizeCertificate({certificateId:cert.id,settings:printSettings()});
+      if(!draftData)throw Error('راجع معاينة الشهادة أولًا');
+      const result=await finalizeCertificate({certificateId:cert.id,settings:printSettings(),expectedChain:draftData.chain});
       setConfirmFinal(false);
       toast.success('اعتمدت الشهادة وأُنشئت نسختها النهائية');
       onFinalized(result);

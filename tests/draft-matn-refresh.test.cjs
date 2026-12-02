@@ -79,6 +79,48 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  duplicate=true;await assert.rejects(resolve,/تعددت/);duplicate=false;
  assert.equal(readsOfSnapshot,1,'reviewed legacy failure cannot fall back to stale snapshot');
 
+ // Every affected standard reading must reject known obsolete clauses even
+ // if the generic historical fallback is eligible or an additional shaykh
+ // or ordered chain bypasses the preparation pin.
+ const cases=[
+ ['برواية رَوح عن الإمام يعقوب الحضرمي من طَرِيقَيِ الدُّرَّةِ والتَّحْبِيرِ','محمد بن محمد الجزري، عن أبي محمد عبد الرحمن بن أحمد البغدادي،','محمد بن محمد الجزري، عن أبي المعالي محمد بن أحمد ابن اللبان الدمشقي،'],
+ ['برواية ابن وردان عن الإمام أبي جعفر من طريقي الدرة والتحبير','عن أبي حفص عمر بن الحسن الدمشقي، عن أبي الحسن علي بن أحمد المقدِسي','عن أبي عبد الله محمد بن عبد الرحمن الحنفي، عن أبي عبد الله محمد بن أحمد الصائغ المصري'],
+ ['برواية ابن جمّاز عن الإمام أبي جعفر من طريقي الدرة والتحبير','عن أبي علي الحسن بن الفضل الشرمقاني،','عن أبي علي الحسن بن أبي الفضل الشرمقاني،'],
+ ['برواية خلف عن الإمام حمزة الزيات مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ','عن أبي الحسن إدريس بن عبد الكريم الحداد،','عن أبي الحسن إدريس بن عبد الكريم الحداد الكوفي،']
+ ];
+ for(const [heading,oldText,newText] of cases){
+  const old='【بيان القراءة:'+heading+'】\nمقدمة مخصصة، '+oldText+' خاتمة محفوظة';
+  const corrected=old.replace(oldText,newText);
+  assert.throws(()=>quran.assertCurrentDraftSanad(old),/نصًا قديمًا/);
+  assert.equal(quran.assertCurrentDraftSanad(corrected),corrected);
+  assert.equal(quran.assertCurrentDraftSanad(old.replace(heading,'من طريق المستنير')),old.replace(heading,'من طريق المستنير'));
+  // A missing holding can still preview an unrelated safe historical
+  // snapshot, but never a snapshot with known obsolete wording.
+  reviewedLegacy=false;missingHolding=true;savedSnapshot.chain=old;
+  await assert.rejects(resolve,/نصًا قديمًا/);
+  savedSnapshot.chain=corrected;
+  assert.deepEqual(await resolve(),{chain:corrected,source:'saved'});
+  missingHolding=false;preserved.orderedSanads={version:1};preserved.chain=old;
+  await assert.rejects(resolve,/نصًا قديمًا/);
+  await assert.rejects(()=>quran.getCurrentSanadForIssuance(preserved.id,'owner',{persist:false}),/نصًا قديمًا/);
+  preserved.chain=corrected;
+  assert.deepEqual(await resolve(),{chain:corrected,source:'current'});
+  delete preserved.orderedSanads;
+ }
+ savedSnapshot.chain='historical snapshot';
+ preserved.chain='personal | corrected | suffix';
+ // Exercise the server's final approval guard, not just its helper.
+ const safeFinalize=(await load('legacy/api/finalizeCertificate.ts',{'../lib/certificateSnapshot':{getDraftSanadForCertificate:quran.getDraftSanadForCertificate,collectSnapshotFormatting:async()=>JSON.stringify({phrases:[]})}})).default;
+ cert.sanad=[preserved.id];cert.publicationStatus='draft';
+ preserved.orderedSanads={version:1};preserved.chain='【بيان القراءة:'+cases[0][0]+'】\n'+cases[0][1];
+ const beforeCalls=finalizeCalls;
+ await assert.rejects(()=>safeFinalize.execute({input:{certificateId:'cert',settings},context:ctx}),/نصًا قديمًا/);
+ assert.equal(finalizeCalls,beforeCalls);
+ preserved.chain='【بيان القراءة:'+cases[0][0]+'】\n'+cases[0][2];
+ await assert.rejects(()=>safeFinalize.execute({input:{certificateId:'cert',settings,expectedChain:'stale preview'},context:ctx}),/تغير نص السند/);
+ assert.equal(finalizeCalls,beforeCalls);
+ delete preserved.orderedSanads;
+ console.log('PASS obsolete draft snapshot and current text blocked for four readings, scoped Kubra preservation, final approval rejects stale reviewed text');
  assert.equal(writes,0,'draft resolution must never rewrite a sanad or historical snapshot');
  assert.equal(JSON.stringify(savedSnapshot),originalSnapshot);
  console.log('PASS certificate draft and issuance route pin, fail-closed stale or ambiguous pin, preserved historical fallback and no writes');
