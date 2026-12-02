@@ -19,6 +19,16 @@ const preparedWordingCorrections:Readonly<Record<string,readonly (readonly [stri
  ],
 };
 export function correctPreparedSourceWording(title:string,body:string):string{
+ // Canonical legacy Durrah sources must not be regenerated from superseded
+ // upper-chain text. The same check covers personal and additional-shaykh
+ // preparation, ordered preparation, and previews. Do not touch Kubra or
+ // complete personal texts, or names in other readings.
+ const obsoleteUpper:Record<string,readonly string[]>={
+  'CHAIN:yaqub:رَوح':['عن أبي محمد عبد الرحمن بن أحمد البغدادي، عن أبي عبد الله محمد بن أحمد الصائغ المصري','عن أبي الفضل عبد القاهر بن عبد السلام الشريف المكي، عن أبي عبد الله محمد بن الحسين الكارزِينِي'],
+  'CHAIN:abujafar:ابن وردان':['عن أبي حفص عمر بن الحسن الدمشقي،','عن أبي محمد عبد الله بن علي البغدادي المعروف بـ سبط الخياط، عن أبي الفضل عبد القاهر بن عبد السلام الشريف المكي'],
+ };
+ const normalize=(v:string)=>v.replace(/[ً-ْٰـ]/gu,'').replace(/\s+/gu,' ');
+ if(obsoleteUpper[title]?.some(old=>normalize(body).includes(normalize(old))))throw Error('مصدر السند قديم؛ يلزم اعتماد نص الطريق المصحح قبل الإصدار');
  const rules=preparedWordingCorrections[title];
  if(!rules)return body;
  const clauses=body.split('،');
