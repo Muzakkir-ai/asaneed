@@ -23,23 +23,23 @@ const savedRoute:BuilderChain={...savedBook,id:'route',kind:'route',book_chain_i
 const snapshot=JSON.stringify({savedBook,savedRoute});
 for(const chain of [savedBook,{...savedBook,reading_scope:'sughra' as const},savedRoute,{...savedRoute,reading_scope:'sughra' as const},{...savedRoute,confirmed:false,continuation:'',continuation_ids:null}, {...savedRoute,continuation_ids:null,continuation:'عن نص سابق محفوظ'}]){
  const d=draft(chain),nodes=chain.branches.map(b=>b.map(n=>({...n})));
- const record=builderSaveRecord(chain.kind,chain.book_id,chain.book_chain_id||'',d,nodes,chain,resolution);
+ const record=builderSaveRecord(chain.kind,chain.book_id,chain.book_chain_id||'',d,nodes,chain,()=>resolution);
  assert.equal(record.unchanged,true,chain.kind+' '+chain.reading_scope);
  assert.ok(sameBuilderSave(record,chain));
  assert.equal(record.continuation,chain.continuation);
  assert.deepEqual(record.continuation_ids,chain.continuation_ids);
  assert.equal(record.upper_route_name,chain.upper_route_name);
  assert.equal(record.branch_route_name,chain.branch_route_name);
- assert.throws(()=>builderSaveRecord(chain.kind,chain.book_id,chain.book_chain_id||'',{...d,revision:chain.revision-1},nodes,chain,resolution),/reload/);
+ assert.throws(()=>builderSaveRecord(chain.kind,chain.book_id,chain.book_chain_id||'',{...d,revision:chain.revision-1},nodes,chain,()=>resolution),/reload/);
  assert.equal(sameBuilderSave({...record,title:'تعديل'},chain),false);
  assert.equal(sameBuilderSave({...record,branches:[...record.branches,[]]},chain),false);
  assert.equal(sameBuilderSave({...record,revision:record.revision!+1},chain),false);
- const changed=builderSaveRecord(chain.kind,chain.book_id,chain.book_chain_id||'',{...d,title:'اسم آخر'},nodes,chain,resolution);
+ const changed=builderSaveRecord(chain.kind,chain.book_id,chain.book_chain_id||'',{...d,title:'اسم آخر'},nodes,chain,()=>resolution);
  assert.equal(changed.unchanged,undefined);
  assert.equal(changed.title,'اسم آخر');
  if(chain.kind==='book'){assert.equal(changed.continuation,'');assert.equal(changed.continuation_ids,null);}
 }
-const newBook=builderSaveRecord('book','book','',{...draft(savedBook),id:undefined,revision:undefined},savedBook.branches,undefined,resolution);
+const newBook=builderSaveRecord('book','book','',{...draft(savedBook),id:undefined,revision:undefined},savedBook.branches,undefined,()=>resolution);
 assert.equal(newBook.continuation,'');assert.equal(newBook.continuation_ids,null);assert.equal(newBook.unchanged,undefined);
 assert.equal(JSON.stringify({savedBook,savedRoute}),snapshot);
 console.log('PASS exact unchanged save payloads, stale snapshot rejection, no hidden Qalun continuation, explicit edit and immutable source');
