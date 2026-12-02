@@ -18,6 +18,31 @@ import {canUsePersonalSanad,sanadInChain,sanadBlockMessage,reachesJunction} from
 const one=(v?:string|string[])=>Array.isArray(v)?v[0]:v;
 // A pinned scholarly correction must never silently fall back to an older certificate snapshot.
 class PreparedRouteRefreshError extends Error {}
+/** Draft-only defense in depth. Match the reviewed wrong transmission clauses
+ * within their specific standard reading, never delete names from other paths.
+ * Do not transform the text, custom wording, or immutable issued snapshots. */
+export class ObsoleteDraftSanadError extends Error {}
+export function assertCurrentDraftSanad(chain:string){
+ const normalize=(v:string)=>v.replace(/[ً-ْٰـ]/gu,'').replace(/ى/g,'ي').replace(/\s+/gu,' ').trim();
+ const heading=normalize(chain.match(/^【بيان القراءة:([^】]+)】/)?.[1]||'');
+ const text=normalize(chain);
+ const durrah=heading.includes('الدرة')&&heading.includes('التحبير');
+ const shatibi=heading.includes('الشاطبية')&&heading.includes('التيسير');
+ const rules:string[]=[];
+ if(durrah&&heading.includes('روح')&&heading.includes('يعقوب'))rules.push(
+  'محمد بن محمد الجزري، عن أبي محمد عبد الرحمن بن أحمد البغدادي،',
+  'عن أبي الفضل عبد القاهر بن عبد السلام الشريف المكي، عن أبي عبد الله محمد بن الحسين الكارزيني،');
+ if(durrah&&heading.includes('ابن وردان'))rules.push(
+  'عن أبي حفص عمر بن الحسن الدمشقي، عن أبي الحسن علي بن أحمد المقدسي',
+  'عن أبي محمد عبد الله بن علي البغدادي المعروف بـ سبط الخياط، عن أبي الفضل عبد القاهر بن عبد السلام الشريف المكي،');
+ if(durrah&&heading.includes('ابن جماز'))rules.push(
+  'عن أبي علي الحسن بن الفضل الشرمقاني،','سليمان بن محمد المعروف بـ ابن جماز صاحب الرواية');
+ if(shatibi&&heading.includes('خلف')&&heading.includes('حمزة'))rules.push(
+  'عن أبي الحسن إدريس بن عبد الكريم الحداد،');
+ if(rules.some(rule=>text.includes(normalize(rule))))throw new ObsoleteDraftSanadError('السند المحفوظ يحتوي نصًا قديمًا قبل التصحيح؛ راجع السند المعتمد قبل المعاينة أو الإصدار');
+ return chain;
+}
+
 /** Resolve only an issuer-owned source. Never guess between equally named holdings. */
 async function currentMatnDocument(sanad:any,uid:string){
  const metadata=JSON.parse(sanad.matnFormatting||'{}');
@@ -104,7 +129,7 @@ async function resolveCurrentIssuance(sanadId:string,uid:string,{persist=true}:{
  if(persist&&chain!==sanad.chain&&!context().scope?.readOnly)await zite.asaneed.update({id:sanad.id,record:{chain}});
  return {chain};
 }
-export async function getCurrentSanadForIssuance(sanadId:string,uid:string,options:{persist?:boolean}={}){return (await resolveCurrentIssuance(sanadId,uid,options)).chain;}
+export async function getCurrentSanadForIssuance(sanadId:string,uid:string,options:{persist?:boolean}={}){return assertCurrentDraftSanad((await resolveCurrentIssuance(sanadId,uid,options)).chain);}
 
 export async function collectSnapshotFormatting(sanadId:string,uid:string,chain:string,resolvedMatnDocument?:any){
  const sanad=await zite.asaneed.findOne({id:sanadId});
@@ -171,12 +196,12 @@ export async function collectSnapshotFormatting(sanadId:string,uid:string,chain:
 /** Resolve a draft afresh; old certificates with an unavailable original holding
  * still preview safely from their issuer-owned preserved text, not another sanad. */
 export async function getDraftSanadForCertificate(sanadId:string,issuer:string,certificateId:string){
- try{return {...await resolveCurrentIssuance(sanadId,issuer,{persist:false}),source:'current' as const};}
+ try{const current=await resolveCurrentIssuance(sanadId,issuer,{persist:false});return {...current,chain:assertCurrentDraftSanad(current.chain),source:'current' as const};}
  catch(error){
-  if(error instanceof PreparedRouteRefreshError||error instanceof ReviewedLegacySourceError)throw error;
+  if(error instanceof PreparedRouteRefreshError||error instanceof ReviewedLegacySourceError||error instanceof ObsoleteDraftSanadError)throw error;
   const {records}=await zite.certificateSnapshots.findAll({filters:{certificateId},limit:100});
   const saved=records.find(s=>s.ownerId===issuer&&!!s.chain?.trim());
-  if(saved?.chain)return {chain:saved.chain,source:'saved' as const};
+  if(saved?.chain)return {chain:assertCurrentDraftSanad(saved.chain),source:'saved' as const};
   throw error;
  }
 }
