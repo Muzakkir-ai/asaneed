@@ -5,10 +5,10 @@ end $$;
 create function pg_temp.fixture_id(n integer) returns uuid language sql immutable as $$select ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid$$;
 insert into auth.users(id,email) select pg_temp.fixture_id(n),'fixture'||n||'@example.invalid' from generate_series(1,4) n;
 insert into public.accounts(id,auth_user_id,display_name,role,active,username,can_issue,created_at) values
-(pg_temp.fixture_id(101),pg_temp.fixture_id(1),'Fixture admin','admin',true,'fixture_admin',true,'2026-01-01Z'),
-(pg_temp.fixture_id(102),pg_temp.fixture_id(2),'Fixture issuer','shaykh',true,'fixture_issuer',true,'2026-01-01Z'),
-(pg_temp.fixture_id(103),pg_temp.fixture_id(3),'Fixture student','student',true,'fixture_student',false,'2026-01-01Z'),
-(pg_temp.fixture_id(104),pg_temp.fixture_id(4),'Fixture inactive','shaykh',false,'fixture_inactive',false,'2026-01-01Z');
+(pg_temp.fixture_id(101),pg_temp.fixture_id(1),'Fixture admin','admin',true,'fixture_admin',true,'2026-01-01 00:00:00+00'),
+(pg_temp.fixture_id(102),pg_temp.fixture_id(2),'Fixture issuer','shaykh',true,'fixture_issuer',true,'2026-01-01 00:00:00+00'),
+(pg_temp.fixture_id(103),pg_temp.fixture_id(3),'Fixture student','student',true,'fixture_student',false,'2026-01-01 00:00:00+00'),
+(pg_temp.fixture_id(104),pg_temp.fixture_id(4),'Fixture inactive','shaykh',false,'fixture_inactive',false,'2026-01-01 00:00:00+00');
 insert into public.issuers(id,display_name,issuer_code) values(pg_temp.fixture_id(201),'Synthetic issuer','01');
 insert into public.issuer_accounts(issuer_id,account_id) values(pg_temp.fixture_id(201),pg_temp.fixture_id(102));
 insert into public.students(id,display_name) values(pg_temp.fixture_id(301),'Synthetic student');
