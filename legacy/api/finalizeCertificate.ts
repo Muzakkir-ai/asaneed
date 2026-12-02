@@ -19,7 +19,7 @@ const first=(v?:string|string[])=>Array.isArray(v)?v[0]:v;
 export default createEndpoint({
  description:'Publish a drafted shahada and permanently snapshot its text and selected print settings',
  authenticated:true,
- inputSchema:z.object({certificateId:z.string(),settings:style}),
+ inputSchema:z.object({certificateId:z.string(),settings:style,expectedChain:z.string().min(1).optional()}),
  outputSchema:z.object({chain:z.string(),heading:z.string(),formatting:z.string()}),
  execute:async({input,context})=>{
   const cert=await zite.certificates.findOne({id:input.certificateId}).catch(()=>null);
@@ -41,6 +41,7 @@ export default createEndpoint({
   if(!sanadId)throw new Error('لا يوجد سند لهذه الشهادة');
   const resolved=await getDraftSanadForCertificate(sanadId,issuer,cert.id);
   const chain=resolved.chain;
+  if(input.expectedChain!==undefined&&input.expectedChain!==chain)throw Error('تغير نص السند؛ افتح المعاينة الجديدة قبل الاعتماد النهائي');
   const current=JSON.parse(await collectSnapshotFormatting(sanadId,issuer,chain,'matnDocument' in resolved?resolved.matnDocument:undefined));
   const [{records:profiles},{records:extras}]=await Promise.all([zite.shaykhPrintProfiles.findAll({filters:{ownerId:cert.additionalShaykh?'guest:'+cert.additionalShaykh:issuer},limit:50}),zite.additionalShaykhs.findAll({limit:2000})]);
   const profile=profiles.find(p=>p.ownerId===(cert.additionalShaykh?'guest:'+cert.additionalShaykh:issuer));
