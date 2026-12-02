@@ -5,7 +5,7 @@ export {nameWitnesses,orderedNameEvidence} from './sanadNameEvidence';
 import {explicitUpperSanadEvidence} from './upperSanadEvidence';
 import {QURRA} from './qurra';
 import {readingIdentityLink} from './qurraRouteIdentities';
-import type {BuilderLibrary,BuilderPerson,BuilderChain} from './bookBuilder';
+import {sameBuilderSave,type BuilderSaveRecord,type BuilderLibrary,type BuilderPerson,type BuilderChain} from './bookBuilder';
 
 export type ConsistencyIssue={code:string;severity:'error'|'review'|'info';message:string;personId?:string;personName?:string;branch?:number};
 export type ConsistencyEntry={id:string;kind:'route'|'holding'|'reading';label:string;issues:ConsistencyIssue[];status:'error'|'review'|'consistent';pathsChecked:number;pathsMatched:number;linkedContent?:LinkedContentEvidence;revisionState?:'current'|'historical'|'unknown'|'future'};
@@ -82,6 +82,15 @@ export function prepareRouteContinuation(lib:BuilderLibrary,input:RouteContinuat
  const resolved=resolveSanadContinuation(sections,input.qari_id,input.rawi,input.continuation_ids||undefined);
  if(input.confirmed&&resolved.missing.length)throw Error(resolved.missing.join('، '));
  return {reading_scope:scope,continuation:resolved.text,continuation_ids:resolved.missing.length?null:resolved.sectionIds,continuation_override:false};
+}
+
+/** Recheck provenance even for exact saves. Never trust the client's no-op
+ * assertion or replace original prose solely because Save was pressed. */
+export function prepareBuilderRouteSave(lib:BuilderLibrary,input:BuilderSaveRecord):BuilderSaveRecord{
+ const prepared=prepareRouteContinuation(lib,input);
+ const prior=lib.chains.find(c=>c.id===input.id),exact=!!prior&&sameBuilderSave(input,prior);
+ if(input.unchanged&&!exact)throw Error('This chain changed; reload before saving');
+ return exact?input:{...input,...prepared};
 }
 
 function result(id:string,kind:ConsistencyEntry['kind'],label:string,issues:ConsistencyIssue[],pathsChecked=0,pathsMatched=0):ConsistencyEntry{

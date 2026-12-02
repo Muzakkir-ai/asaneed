@@ -12,6 +12,9 @@ on:
       - 'tests/sanad-fanin-policy.test.ts'
       - 'tests/fixtures/sanad-graph-review.tsx'
       - '.github/workflows/sanad-graph-regression.yml'
+  push:
+    branches:
+      - 'fix/builder-noop-recovery-176'
   workflow_dispatch:
 
 permissions:

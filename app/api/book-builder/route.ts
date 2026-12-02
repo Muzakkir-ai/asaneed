@@ -1,6 +1,6 @@
 import {readBoundedJson,RequestTooLarge} from '../../../lib/bounded-json';
 import {loadBuilderLibrary as library} from '../../../lib/sanad-library';
-import {prepareRouteContinuation} from '../../../legacy/lib/sanadConsistency';
+import {prepareBuilderRouteSave} from '../../../legacy/lib/sanadConsistency';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {NextResponse} from 'next/server';
 import {z} from 'zod';
@@ -26,11 +26,7 @@ export async function POST(request:Request){if(request.headers.get('origin')!==n
  else if(input.action==='editPerson'){const value=name.parse(input.name);const current=check(await client.from('builder_people').select('search_key').eq('id',uuid.parse(input.id)).single());if(!current)throw Error('Person unavailable');const discriminator=current.search_key.match(/ #[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u)?.[0]||'';result=check(await client.from('builder_people').update({name:value,search_key:builderNameKey(value)+discriminator}).eq('id',uuid.parse(input.id)).select().single());}
  else if(input.action==='book'){const value=z.object({id:uuid.optional(),title:name,author_id:uuid}).parse(input);check(await client.from('builder_people').select('id').eq('id',value.author_id).eq('archived',false).single());result=value.id?check(await client.from('builder_books').update({title:value.title,author_id:value.author_id}).eq('id',value.id).select().single()):check(await client.from('builder_books').insert({owner_id:scope.accountId,title:value.title,author_id:value.author_id}).select().single());}
  else if(input.action==='chain'){const ready=await client.from('builder_chains').select('continuation_ids').limit(0);if(ready.error)throw Error('يلزم تطبيق تحديث مكتبة الأسانيد قبل حفظ البناء الجديد');const value=chainSchema.parse(input.record);if(value.kind==='route'){const q=QURRA.find(q=>q.id===value.qari_id);if(!q||!q.rawis.includes(value.rawi as never))throw Error('اختر القراءة والرواية');const lib=await library(client,scope.authUserId);
- const prepared=prepareRouteContinuation(lib,value);
- if(value.unchanged){const prior=lib.chains.find(c=>c.id===value.id);if(!prior||!sameBuilderSave(value as BuilderSaveRecord,prior))throw Error('This chain changed; reload before saving');
- // Keep the exact saved bytes, not a newly materialized continuation. Still
- // run the full provenance checks above and the atomic SQL validation below.
- }else Object.assign(value,prepared);
+ Object.assign(value,prepareBuilderRouteSave(lib,value as BuilderSaveRecord));
  }else if(value.unchanged){
  const lib=await library(client,scope.authUserId),prior=lib.chains.find(c=>c.id===value.id);
  if(!prior||!sameBuilderSave(value as BuilderSaveRecord,prior))throw Error('This chain changed; reload before saving');
