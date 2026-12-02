@@ -12,6 +12,16 @@ on:
       - 'tests/draft-matn-refresh.test.cjs'
       - 'tests/sanad-consistency.test.ts'
       - '.github/workflows/prepared-certificate-refresh.yml'
+  push:
+    branches:
+      - 'fix/certificate-prepared-route-refresh'
+    paths:
+      - 'legacy/lib/certificateSnapshot.ts'
+      - 'legacy/lib/preparedRouteRefresh.ts'
+      - 'legacy/lib/assembleIjazah.ts'
+      - 'legacy/lib/assembleHoldingIjazah.ts'
+      - 'tests/draft-matn-refresh.test.cjs'
+      - '.github/workflows/prepared-certificate-refresh.yml'
   workflow_dispatch:
 
 permissions:
