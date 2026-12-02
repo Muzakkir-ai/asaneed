@@ -49,6 +49,35 @@ async function checkDownloadPdf(page){
  }
 }
 
+
+async function checkIPadSharePdf(page){
+ // iPadOS Safari may advertise a desktop Mac user agent. Emulate the
+ // device classification and Web Share API; the physical sheet still
+ // requires real-device acceptance.
+ await page.evaluate(()=>{
+  Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15'});
+  Object.defineProperty(navigator,'platform',{configurable:true,value:'MacIntel'});
+  Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:5});
+  Object.defineProperty(navigator,'canShare',{configurable:true,value:({files})=>files?.length===1&&files[0].type==='application/pdf'});
+  Object.defineProperty(navigator,'share',{configurable:true,value:async ({files})=>{
+   window.__certificateSharedPdf={name:files[0].name,bytes:Array.from(new Uint8Array(await files[0].arrayBuffer()))};
+  }});
+ });
+ try{
+  await page.getByRole('button',{name:'معاينة PDF بدون اعتماد'}).click();
+  await page.waitForFunction(()=>!!window.__certificateSharedPdf,{},{timeout:30000});
+  const shared=await page.evaluate(()=>window.__certificateSharedPdf);
+  assert.match(shared.name,/^ijazah-.*\.pdf$/);
+  assertA4Pdf(await PDFDocument.load(Uint8Array.from(shared.bytes)));
+  await page.getByRole('button',{name:'معاينة PDF بدون اعتماد'}).waitFor();
+ }finally{
+  await page.evaluate(()=>{
+   for(const key of ['userAgent','platform','maxTouchPoints','canShare','share'])delete navigator[key];
+   delete window.__certificateSharedPdf;
+  });
+ }
+}
+
 (async()=>{
  const temp=fs.mkdtempSync('app/certificate-layout-review-');
  const slug=temp.slice(4),url='http://127.0.0.1:3112/'+slug;
@@ -176,6 +205,7 @@ async function checkDownloadPdf(page){
    'system restore clears this certificate-specific khatima adjustment');
   await checkPrintPdf(page,'matn');
   await checkDownloadPdf(page);
+  await checkIPadSharePdf(page);
   await page.setViewportSize({width:390,height:844});
   if(process.env.ASANEED_CERTIFICATE_REVIEW_SCREENSHOTS){
    await page.locator('.print-area').screenshot({
