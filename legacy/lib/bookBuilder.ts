@@ -54,13 +54,14 @@ const nodeValues=(branches:BuilderNode[][])=>branches.map(b=>b.map(n=>[n.person_
 export function sameBuilderSave(record:BuilderSaveRecord,prior:BuilderChain){
  return !prior.archived&&record.id===prior.id&&record.revision===prior.revision&&record.kind===prior.kind&&record.book_id===prior.book_id&&record.book_chain_id===prior.book_chain_id&&record.title===prior.title&&record.qari_id===prior.qari_id&&record.rawi===prior.rawi&&record.continuation===prior.continuation&&equalIds(record.continuation_ids,prior.continuation_ids)&&record.continuation_override===!!prior.continuation_override&&record.confirmed===prior.confirmed&&record.upper_route_name===(prior.upper_route_name||'')&&record.branch_route_name===(prior.branch_route_name||'')&&record.reading_scope===(prior.reading_scope||'unspecified')&&JSON.stringify(nodeValues(record.branches))===JSON.stringify(nodeValues(prior.branches));
 }
-export function builderSaveRecord(kind:'book'|'route',bookId:string,parentId:string,d:BuilderSaveDraft,branches:BuilderNode[][],prior:BuilderChain|undefined,resolved:{text:string;sectionIds:string[];missing:unknown[]}):BuilderSaveRecord{
+export function builderSaveRecord(kind:'book'|'route',bookId:string,parentId:string,d:BuilderSaveDraft,branches:BuilderNode[][],prior:BuilderChain|undefined,resolve:()=>{text:string;sectionIds:string[];missing:unknown[]}):BuilderSaveRecord{
  if(d.id&&(!prior||prior.id!==d.id||prior.revision!==d.revision||prior.kind!==kind||prior.archived))throw Error('This chain changed; reload before saving');
  const raw:BuilderSaveRecord={id:d.id,revision:d.revision,book_id:bookId,book_chain_id:kind==='route'?parentId:null,kind,title:d.title,qari_id:kind==='route'?d.qari:prior?.qari_id||'',rawi:kind==='route'?d.rawi:prior?.rawi||'',continuation:kind==='book'?prior?.continuation||'':d.continuation,continuation_ids:kind==='book'?prior?.continuation_ids||null:d.continuationIds||null,continuation_override:kind==='book'?!!prior?.continuation_override:d.override,confirmed:d.confirmed,upper_route_name:d.upper,branch_route_name:d.branch,reading_scope:d.scope,branches,kubra_source_id:kind==='route'&&d.scope==='kubra'?d.kubraSourceId:undefined};
  if(prior&&sameBuilderSave(raw,prior))return {...raw,unchanged:true};
  // A book chain has no reading-specific continuation picker. Never derive one
  // from hidden default Qalun fields, even when editing its title or branches.
  if(kind==='book')return raw;
+ const resolved=d.override||d.legacyLocked?null:resolve();
  const names=(level:'upper'|'branch')=>[...new Set(d.branches.flat().filter(n=>n.source&&n.sourceLevel===level).map(n=>n.name))].join('، ');
- return {...raw,continuation:d.override?d.continuation:resolved.text,continuation_ids:d.override||d.legacyLocked||resolved.missing.length?null:resolved.sectionIds,upper_route_name:d.upper||names('upper'),branch_route_name:d.branch||names('branch')};
+ return {...raw,continuation:d.override||d.legacyLocked?d.continuation:resolved!.text,continuation_ids:d.override||d.legacyLocked||resolved!.missing.length?null:resolved!.sectionIds,upper_route_name:d.upper||names('upper'),branch_route_name:d.branch||names('branch')};
 }
