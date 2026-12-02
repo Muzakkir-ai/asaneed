@@ -63,7 +63,7 @@ jobs:
           node-version: '22'
           cache: npm
       - name: Retrieve patched ws package metadata for release gate
-        run: npm view ws@8.22.3 version dist.integrity dist.tarball engines peerDependencies peerDependenciesMeta --json
+        run: npm view ws@latest version dist.integrity dist.tarball engines peerDependencies peerDependenciesMeta --json
       - run: npm ci
       - run: node scripts/build-studio.cjs
       - run: npm run typecheck
