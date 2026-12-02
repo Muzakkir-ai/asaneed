@@ -26,7 +26,7 @@ assert.equal(bookEdit.continuation,'');assert.equal(bookEdit.continuation_ids,nu
 const newBook=builderSaveRecord('book','book','',{...draft,id:undefined,revision:undefined,confirmed:false},[[]],undefined,noResolve);
 assert.equal(newBook.continuation,'');assert.equal(newBook.continuation_ids,null);
 const routePrior:BuilderChain={...saved,id:'route',kind:'route',route_code:'1021',book_chain_id:'saved',qari_id:'asim',rawi:'حفص',continuation:'عن النص الأصلي المحفوظ',continuation_ids:['rawi','qari','prophet'],reading_scope:'kubra',branches:[[{person_id:'hafs',route_source:true,source_level:'upper'}]]};
-const rd={...draft,id:'route',qari:'asim',rawi:'حفص',continuation:routePrior.continuation,continuationIds:routePrior.continuation_ids!,kubraSourceId:'selected-source',branches:[[{name:'حفص',source:true,sourceLevel:'upper' as const}]]]};
+const rd={...draft,id:'route',qari:'asim',rawi:'حفص',continuation:routePrior.continuation,continuationIds:routePrior.continuation_ids!,kubraSourceId:'selected-source',branches:[[{name:'حفص',source:true,sourceLevel:'upper' as const}]]};
 const raw=builderSaveRecord('route','book','saved',rd,routePrior.branches,routePrior,noResolve);
 assert.ok(sameBuilderSave(raw,routePrior));assert.equal(raw.unchanged,true);assert.equal(raw.kubra_source_id,'selected-source');assert.equal(raw.upper_route_name,'');
 for(const input of [{...raw,revision:7},{...raw,continuation:'نص مختلف'},{...raw,continuation_ids:['qari','rawi','prophet']},{...raw,confirmed:false},{...raw,title:'عنوان آخر'},{...raw,book_chain_id:'other'},{...raw,upper_route_name:'اسم آخر'},{...raw,branches:[[{person_id:'hafs',route_source:true,source_level:'branch' as const}]]}]){
