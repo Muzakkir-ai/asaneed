@@ -1,8 +1,8 @@
 import {explicitUpperSanadEvidence,REVIEWED_UPPER_EVIDENCE} from '../legacy/lib/upperSanadEvidence';
 import {compareExplicitUpperSanad} from '../legacy/lib/sanadConsistency';
 import assert from 'node:assert/strict';
-import {orderedNameEvidence,nameWitnesses,auditSanadConsistency,validateRoute,validateLinkedRecord,selectKubraRawiSuffix,groupConsistencyIssues,prepareRouteContinuation} from '../legacy/lib/sanadConsistency';
-import type {BuilderLibrary,BuilderChain,BuilderPerson} from '../legacy/lib/bookBuilder';
+import {orderedNameEvidence,nameWitnesses,auditSanadConsistency,validateRoute,validateLinkedRecord,selectKubraRawiSuffix,groupConsistencyIssues,prepareRouteContinuation,prepareBuilderRouteSave} from '../legacy/lib/sanadConsistency';
+import type {BuilderLibrary,BuilderChain,BuilderPerson,BuilderSaveRecord} from '../legacy/lib/bookBuilder';
 import {compareStructuredRoute,type ContinuationSection} from '../legacy/lib/unifiedSanad';
 const p=(id:string,name:string,aliases:string[]=[]):BuilderPerson=>({id,name,display_name:'',archived:false,aliases:aliases.map(name=>({name,key:name}))});
 const people=[p('author','أبي القاسم الشاطبي'),p('teacher','أبي محمد علي',['أبو محمد علي']),p('rawi','أبي موسى عيسى بن مينا المدني'),p('imam','أبي عبد الرحمن نافع المدني')];
@@ -455,3 +455,22 @@ import {REVIEWED_LEGACY_SOURCES,type LegacySourceWitness} from '../legacy/lib/re
  assert.equal(JSON.stringify({lib,holding,prep,chain}),snapshot);
 }
 console.log('PASS reviewed legacy source fingerprint, complete branch text, legacy IDs, unchanged customized text, and stale evidence rejection');
+
+{
+ const old={...route,reading_scope:'sughra' as const,book_chain_id:'parent',continuation:'عن النص القديم المحفوظ، بلا إعادة تركيب',continuation_ids:route.continuation_ids!,continuation_override:false,upper_route_name:'',branch_route_name:''} satisfies BuilderSaveRecord;
+ const ll={...lib,chains:[parent,old]};
+ const before=JSON.stringify(ll);
+ const checked=prepareRouteContinuation(ll,old);
+ assert.notEqual(checked.continuation,old.continuation);
+ assert.deepEqual(prepareBuilderRouteSave(ll,old),old);
+ assert.deepEqual(prepareBuilderRouteSave(ll,{...old,unchanged:true}),{...old,unchanged:true});
+ assert.throws(()=>prepareBuilderRouteSave(ll,{...old,revision:old.revision-1}),/changed; reload/);
+ assert.throws(()=>prepareBuilderRouteSave(ll,{...old,unchanged:true,title:'changed'}),/changed; reload/);
+ assert.throws(()=>prepareBuilderRouteSave({...ll,continuationSections:[]},old),/التتمة|مرجع/);
+ const changed=prepareBuilderRouteSave(ll,{...old,title:'عنوان معدّل'});
+ assert.equal(changed.continuation,checked.continuation);assert.equal(changed.title,'عنوان معدّل');
+ assert.equal(JSON.stringify(ll),before);
+ const unlinked={...old,confirmed:false,continuation:'',continuation_ids:null};
+ assert.deepEqual(prepareBuilderRouteSave({...ll,chains:[parent,unlinked]},unlinked),unlinked);
+}
+console.log('PASS exact route save including older clients, false no-op flag, stale revision, approved continuation validation and preserved prose');
