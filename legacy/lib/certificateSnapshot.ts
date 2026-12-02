@@ -10,6 +10,7 @@ import {zite} from 'zitejs/db';
 import {context} from '../compat/context';
 import {assembleHoldingIjazah} from './assembleHoldingIjazah';
 import {planPreparedRefresh} from './preparedRouteRefresh';
+import {reviewedLegacySource,verifyReviewedLegacyPrepared,ReviewedLegacySourceError} from './reviewedLegacyPreparedRefresh';
 import {loadBuilderLibrary} from '../../lib/sanad-library';
 import {sectionPrintPhrases,parseFormatting} from './sanadFormatting';
 import {readingIdentityFromHeading} from './riwayahSvgHeading';
@@ -79,6 +80,14 @@ async function resolveCurrentIssuance(sanadId:string,uid:string,{persist=true}:{
   if(!canUsePersonalSanad(holding as typeof holding & {personalSanadConfirmed?:boolean}))throw new Error(sanadBlockMessage);
   const {records:sections}=await zite.sanadSections.findAll({limit:2000});
   const rawi=prep.rawi||holding.rawi||'';
+  if(reviewedLegacySource(holding,prep,rawi)){
+   if(matches.length!==1)throw new ReviewedLegacySourceError('تعددت مراجع التحديث لهذا السند');
+   try{
+    const evidence=verifyReviewedLegacyPrepared(sanad.chain||'',holding,prep,rawi,await loadBuilderLibrary(context().client,sourceOwner));
+    if(!evidence)throw Error('مرجع غير متاح');
+    return {chain:evidence.chain};
+   }catch(error){throw new ReviewedLegacySourceError(error instanceof Error?error.message:'تعذر التحقق من المصدر');}
+  }
   const assemblyHolding={...holding,rawi} as Parameters<typeof assembleHoldingIjazah>[0];
   const result=await assembleHoldingIjazah(assemblyHolding,sections.map(s=>({id:s.id,title:s.title||'',body:s.body||'',sectionType:s.sectionType||'',formatting:s.formatting||''})));
   if(result.missing.length)throw Error('السند غير مكتمل: '+result.missing.join('، '));
@@ -164,7 +173,7 @@ export async function collectSnapshotFormatting(sanadId:string,uid:string,chain:
 export async function getDraftSanadForCertificate(sanadId:string,issuer:string,certificateId:string){
  try{return {...await resolveCurrentIssuance(sanadId,issuer,{persist:false}),source:'current' as const};}
  catch(error){
-  if(error instanceof PreparedRouteRefreshError)throw error;
+  if(error instanceof PreparedRouteRefreshError||error instanceof ReviewedLegacySourceError)throw error;
   const {records}=await zite.certificateSnapshots.findAll({filters:{certificateId},limit:100});
   const saved=records.find(s=>s.ownerId===issuer&&!!s.chain?.trim());
   if(saved?.chain)return {chain:saved.chain,source:'saved' as const};
