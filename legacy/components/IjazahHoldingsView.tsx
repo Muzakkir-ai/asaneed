@@ -23,6 +23,7 @@ import {canUsePersonalSanad,reachesJunction} from '../lib/personalSanadValidatio
 import {vocalizeReadingLabel} from '../lib/vocalizedReading';
 import {assembleIjazah} from '../lib/assembleIjazah';
 import MatnCatalogPage from './MatnCatalogPage';
+import PreparedSanadRefreshPanel from './PreparedSanadRefreshPanel';
 type Holding=IjazahHoldingsOutputType['holdings'][number];
 type Section=SanadSectionsOutputType['sections'][number];
 export default function IjazahHoldingsView({onSaved}:{onSaved?:()=>void}){
@@ -136,6 +137,7 @@ export default function IjazahHoldingsView({onSaved}:{onSaved?:()=>void}){
    {creatingWording&&<div className="rounded border p-3 space-y-3"><p className="font-semibold">إضافة كلمات إجازة خاصة بي</p><p className="text-xs text-muted-foreground">اكتب من «أما بعد فيقول» إلى ما قبل «كما أخذته». لا تضع سندك الشخصي هنا. سيُحفظ النص لحسابك فقط. استخدم mujeez وmujaaz و{'{{القراءة/الرواية}}'} لإدراج بيانات الشهادة تلقائيًا.</p><Input value={wordingTitle} onChange={e=>setWordingTitle(e.target.value)} placeholder="عنوان كلمات الإجازة"/><Textarea rows={6} value={wordingBody} onChange={e=>setWordingBody(e.target.value)} placeholder="أما بعد فيقول راجي عفو ربه الكريم mujeez ... (توقف قبل كما أخذته)"/><div className="space-y-1"><span className="text-sm font-medium">معاينة النص الجديد قبل الحفظ</span><div className="max-h-56 overflow-auto whitespace-pre-line rounded-md border bg-muted/20 p-3 text-right leading-7" style={{fontFamily:"'KSA Regular',serif"}}>{wordingBody.trim()?wordingBody.replaceAll('{{القراءة/الرواية}}',vocalizeReadingLabel([reading,route].filter(Boolean).join(' '))).replaceAll('mujeez','[اسم المُجيز]').replaceAll('mujaaz','[اسم المُجاز]'):'اكتب الكلمات لمعاينتها هنا.'}</div></div><div className="flex gap-2"><Button disabled={busy||wordingTitle.trim().length<2||wordingBody.trim().length<10} onClick={addWording}>حفظ كلمات الإجازة</Button><Button variant="outline" onClick={()=>setCreatingWording(false)}>إلغاء</Button></div></div>}
 
   </>}</div></EditorPage>}
+  {!editing&&!deleteAllOpen&&<PreparedSanadRefreshPanel/>}
   {holdings.length===0&&!editing&&<p className="rounded-lg border p-8 text-center text-muted-foreground">لا توجد إجازات محفوظة بعد. اضغط «إضافة إجازة» واختر القراءة وسندك الشخصي.</p>}
   {!editing&&holdings.length>1&&<div className="rounded-lg border p-3 space-y-3">
    <p className="text-sm">اختر الأسانيد المحفوظة للرواية والطريق نفسيهما، ثم رتّبها وراجع السند المجمّع.</p>
