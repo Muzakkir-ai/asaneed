@@ -37,5 +37,40 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  admin=true;const guest={id:'guest',name:'شيخ تجريبي',readingsJson:'[]'};zite.additionalShaykhs.findOne=async()=>guest;zite.additionalShaykhs.update=async({record})=>Object.assign(guest,record);zite.additionalShaykhReadingSanads={findAll:async()=>({records:[]})};zite.additionalShaykhExtensions.findAll=async()=>({records:[{id:'ext',shaykhId:'guest',mutoonJson:JSON.stringify(sources)}]});zite.additionalShaykhExtensions.update=async({record})=>{sources=JSON.parse(record.mutoonJson);};
  const guestKubra=await load('legacy/lib/guestKubra.ts');const sharedShaykhSanad=await load('legacy/lib/sharedShaykhSanad.ts');const orderedSanads=await load('legacy/lib/orderedSanads.ts',{'zod':require('zod')});const extra=(await load('legacy/api/additionalShaykhs.ts',{'../lib/guestKubra':guestKubra,'../lib/sharedShaykhSanad':sharedShaykhSanad,'../lib/orderedSanads':orderedSanads})).default;const save=async mutoon=>extra.execute({input:extra.inputSchema.parse({action:'save',id:'guest',name:guest.name,mutoon}),context:ctx});
  const firstSave=await save([{name:'الجزرية',category:'التجويد',sanadText:'سند متصل'}]);const assigned=firstSave.sheikhs[0].mutoon[0];assert.match(assigned.id,/^[a-f0-9-]{36}$/);const reopened=await save([{...assigned,sanadText:'سند معدل'}]);assert.equal(reopened.sheikhs[0].mutoon[0].id,assigned.id,'ordinary edit preserves stable ID');await assert.rejects(()=>save([assigned,assigned]),/Duplicate/);
+
+ // Exercise the production certificate resolver used by both preview and finalization.
+ // The exact route planner itself is covered by the sanad consistency suite.
+ let pin={routeId:'route-1070',routeRevision:9,parentRevision:2,sourceId:'old-source'},seen=[],lookupFailure=false,missingHolding=false,wrongOwner=false,duplicate=false,stale=false,missingParts=false;
+ const preserved={id:'prepared-sid',shaykh:['owner'],chain:'personal | corrected | suffix'};
+ const prep={id:'prep',ownerId:'owner',sanadId:preserved.id,holdingId:'holding',rawi:'ابن وردان',routeRefresh:pin};
+ const holding={id:'holding',ownerId:'owner',qariId:'abujafar',junction:'ubaydi',personalChain:'personal'};
+ const savedSnapshot={ownerId:'owner',chain:'historical snapshot',formatting:'unchanged'};
+ const originalSnapshot=JSON.stringify(savedSnapshot);
+ const lib={chains:[],people:[]};
+ let writes=0,readsOfSnapshot=0;
+ const quranZite={asaneed:{findOne:async()=>preserved,update:async()=>{writes++;}},preparedIjazahs:{findAll:async({filters})=>{assert.equal(filters.ownerId,'owner');return {records:duplicate?[prep,{...prep,id:'another'}]:[prep]};}},ijazahHoldings:{findOne:async()=>{if(missingHolding)throw Error('missing');return {...holding,ownerId:wrongOwner?'other':'owner'};}},sanadSections:{findAll:async()=>({records:[]})},certificateSnapshots:{findAll:async()=>{readsOfSnapshot++;return {records:[savedSnapshot]};}}};
+ const quran=await load('legacy/lib/certificateSnapshot.ts',{
+  'zitejs/db':{zite:quranZite},
+  './assembleHoldingIjazah':{assembleHoldingIjazah:async(h)=>({chain:h.personalChain+' | old | suffix',missing:missingParts?['source']:[]})},
+  './personalSanadValidation':{canUsePersonalSanad:()=>true,sanadInChain:(chain,prefix)=>chain.startsWith(prefix),sanadBlockMessage:'invalid prefix'},
+  '../../lib/sanad-library':{loadBuilderLibrary:async(c,uid)=>{assert.equal(c,client);assert.equal(uid,'owner');if(lookupFailure)throw Error('library unavailable');return lib;}},
+  './preparedRouteRefresh':{planPreparedRefresh:(chain,h,rawi,selection,library)=>{assert.equal(library,lib);assert.equal(h.personalChain,'personal');assert.equal(h.junction,'ubaydi');assert.equal(rawi,prep.rawi);assert.equal(selection,prep.routeRefresh);seen.push(rawi);if(stale)throw Error('stale reviewed route');return {chain:chain.replace(' | old | ',' | corrected | ')};}}
+ });
+ const resolve=()=>quran.getDraftSanadForCertificate(preserved.id,'owner','cert');
+ for(const rawi of ['ابن وردان','رَوح']){prep.rawi=rawi;assert.deepEqual(await resolve(),{chain:preserved.chain,source:'current'});assert.equal(await quran.getCurrentSanadForIssuance(preserved.id,'owner',{persist:false}),preserved.chain);}
+ assert.deepEqual(seen,['ابن وردان','ابن وردان','رَوح','رَوح']);
+ stale=true;await assert.rejects(resolve,/stale reviewed route/);stale=false;
+ lookupFailure=true;await assert.rejects(resolve,/library unavailable/);lookupFailure=false;
+ missingParts=true;await assert.rejects(resolve,/غير مكتمل/);missingParts=false;
+ missingHolding=true;await assert.rejects(resolve,/حُذفت/);missingHolding=false;
+ wrongOwner=true;await assert.rejects(resolve,/حُذفت/);wrongOwner=false;
+ duplicate=true;await assert.rejects(resolve,/تعددت/);duplicate=false;
+ assert.equal(readsOfSnapshot,0,'pinned failures cannot fall back to stale historical certificates');
+ prep.routeRefresh=undefined;assert.deepEqual(await resolve(),{chain:'personal | old | suffix',source:'current'});
+ missingHolding=true;assert.deepEqual(await resolve(),{chain:'historical snapshot',source:'saved'});
+ assert.equal(readsOfSnapshot,1,'unlinked historical drafts retain existing owner-bound fallback');
+ assert.equal(writes,0,'draft resolution must never rewrite a sanad or historical snapshot');
+ assert.equal(JSON.stringify(savedSnapshot),originalSnapshot);
+ console.log('PASS certificate draft and issuance route pin, fail-closed stale or ambiguous pin, preserved historical fallback and no writes');
  console.log('PASS: actual preview/finalize use current guest/personal matn text, templates and formats; stable IDs survive reorder/rename; deleted/other-owner links do not switch; finalized snapshot stays immutable');
 })().catch(e=>{console.error(e);process.exitCode=1});

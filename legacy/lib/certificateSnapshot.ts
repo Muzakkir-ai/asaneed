@@ -9,10 +9,14 @@ import {arabicSearchKey} from './arabicSearch';
 import {zite} from 'zitejs/db';
 import {context} from '../compat/context';
 import {assembleHoldingIjazah} from './assembleHoldingIjazah';
+import {planPreparedRefresh} from './preparedRouteRefresh';
+import {loadBuilderLibrary} from '../../lib/sanad-library';
 import {sectionPrintPhrases,parseFormatting} from './sanadFormatting';
 import {readingIdentityFromHeading} from './riwayahSvgHeading';
 import {canUsePersonalSanad,sanadInChain,sanadBlockMessage,reachesJunction} from './personalSanadValidation';
 const one=(v?:string|string[])=>Array.isArray(v)?v[0]:v;
+// A pinned scholarly correction must never silently fall back to an older certificate snapshot.
+class PreparedRouteRefreshError extends Error {}
 /** Resolve only an issuer-owned source. Never guess between equally named holdings. */
 async function currentMatnDocument(sanad:any,uid:string){
  const metadata=JSON.parse(sanad.matnFormatting||'{}');
@@ -64,17 +68,32 @@ async function resolveCurrentIssuance(sanadId:string,uid:string,{persist=true}:{
  }
  const sourceOwner=uid;
  const {records:preps}=await zite.preparedIjazahs.findAll({filters:{ownerId:sourceOwner},limit:2000});
- const prep=preps.find(p=>p.sanadId===sanad.id);
+ const matches=preps.filter(p=>p.sanadId===sanad.id);
+ const prep=matches[0];
  if(!prep)throw new Error(sanadBlockMessage);
- const holding=await zite.ijazahHoldings.findOne({id:prep.holdingId||''}).catch(()=>null);
- if(!holding||holding.ownerId!==sourceOwner)throw new Error('الإجازة المرتبطة بهذا السند حُذفت؛ اختر إجازة محفوظة أخرى');
- if(!canUsePersonalSanad(holding as typeof holding & {personalSanadConfirmed?:boolean}))throw new Error(sanadBlockMessage);
- const {records:sections}=await zite.sanadSections.findAll({limit:2000});
- const result=await assembleHoldingIjazah({...holding,rawi:prep.rawi||holding.rawi||''} as Parameters<typeof assembleHoldingIjazah>[0],sections.map(s=>({id:s.id,title:s.title||'',body:s.body||'',sectionType:s.sectionType||'',formatting:s.formatting||''})));
- if(result.missing.length)throw new Error('السند غير مكتمل: '+result.missing.join('، '));
- if(!sanadInChain(result.chain,holding.unifiedSanad?.prefix||holding.personalChain||''))throw new Error(sanadBlockMessage);
- if(persist&&result.chain!==sanad.chain&&!context().scope?.readOnly)await zite.asaneed.update({id:sanad.id,record:{chain:result.chain}});
- return {chain:result.chain};
+ if(matches.length!==1&&matches.some(p=>p.routeRefresh))throw new PreparedRouteRefreshError('تعددت مراجع التحديث لهذا السند');
+ let chain:string;
+ try{
+  const holding=await zite.ijazahHoldings.findOne({id:prep.holdingId||''}).catch(()=>null);
+  if(!holding||holding.ownerId!==sourceOwner)throw new Error('الإجازة المرتبطة بهذا السند حُذفت؛ اختر إجازة محفوظة أخرى');
+  if(!canUsePersonalSanad(holding as typeof holding & {personalSanadConfirmed?:boolean}))throw new Error(sanadBlockMessage);
+  const {records:sections}=await zite.sanadSections.findAll({limit:2000});
+  const rawi=prep.rawi||holding.rawi||'';
+  const assemblyHolding={...holding,rawi} as Parameters<typeof assembleHoldingIjazah>[0];
+  const result=await assembleHoldingIjazah(assemblyHolding,sections.map(s=>({id:s.id,title:s.title||'',body:s.body||'',sectionType:s.sectionType||'',formatting:s.formatting||''})));
+  if(result.missing.length)throw Error('السند غير مكتمل: '+result.missing.join('، '));
+  chain=result.chain;
+  if(prep.routeRefresh){
+   const lib=await loadBuilderLibrary(context().client,sourceOwner);
+   chain=planPreparedRefresh(chain,{...assemblyHolding,personalChain:holding.personalChain||'',junction:holding.junction||'ubaydi'},rawi,prep.routeRefresh,lib).chain;
+  }
+  if(!sanadInChain(chain,holding.unifiedSanad?.prefix||holding.personalChain||''))throw new Error(sanadBlockMessage);
+ }catch(error){
+  if(prep.routeRefresh)throw new PreparedRouteRefreshError(error instanceof Error?error.message:'تعذر التحقق من مرجع السند المحضّر');
+  throw error;
+ }
+ if(persist&&chain!==sanad.chain&&!context().scope?.readOnly)await zite.asaneed.update({id:sanad.id,record:{chain}});
+ return {chain};
 }
 export async function getCurrentSanadForIssuance(sanadId:string,uid:string,options:{persist?:boolean}={}){return (await resolveCurrentIssuance(sanadId,uid,options)).chain;}
 
@@ -145,6 +164,7 @@ export async function collectSnapshotFormatting(sanadId:string,uid:string,chain:
 export async function getDraftSanadForCertificate(sanadId:string,issuer:string,certificateId:string){
  try{return {...await resolveCurrentIssuance(sanadId,issuer,{persist:false}),source:'current' as const};}
  catch(error){
+  if(error instanceof PreparedRouteRefreshError)throw error;
   const {records}=await zite.certificateSnapshots.findAll({filters:{certificateId},limit:100});
   const saved=records.find(s=>s.ownerId===issuer&&!!s.chain?.trim());
   if(saved?.chain)return {chain:saved.chain,source:'saved' as const};

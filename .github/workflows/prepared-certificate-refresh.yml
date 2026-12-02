@@ -1,0 +1,52 @@
+name: Prepared certificate refresh regression
+
+on:
+  pull_request:
+    paths:
+      - 'legacy/lib/certificateSnapshot.ts'
+      - 'legacy/lib/preparedRouteRefresh.ts'
+      - 'legacy/lib/assembleIjazah.ts'
+      - 'legacy/lib/assembleHoldingIjazah.ts'
+      - 'legacy/api/certificateDraftPreview.ts'
+      - 'legacy/api/finalizeCertificate.ts'
+      - 'tests/draft-matn-refresh.test.cjs'
+      - 'tests/sanad-consistency.test.ts'
+      - '.github/workflows/prepared-certificate-refresh.yml'
+  push:
+    branches:
+      - 'fix/certificate-prepared-route-refresh'
+    paths:
+      - 'legacy/lib/certificateSnapshot.ts'
+      - 'legacy/lib/preparedRouteRefresh.ts'
+      - 'legacy/lib/assembleIjazah.ts'
+      - 'legacy/lib/assembleHoldingIjazah.ts'
+      - 'tests/draft-matn-refresh.test.cjs'
+      - '.github/workflows/prepared-certificate-refresh.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepared-certificate-refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node scripts/build-studio.cjs
+      - run: npm run typecheck
+      - name: Exact route boundaries and narrator identity
+        run: npm run test:sanad
+      - name: Draft preview, issuance, historical fallback and formatting
+        run: npm run test:matn-heading
+      - name: Certificate layout
+        run: npm run test:certificate-layout
+      - name: Certificate selection and ordered sanad compatibility
+        run: node tests/ordered-sanads.test.cjs
+      - name: Narrator numbering
+        run: npm run test:sanad-count
