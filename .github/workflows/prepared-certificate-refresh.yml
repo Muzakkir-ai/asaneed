@@ -3,6 +3,10 @@ name: Prepared certificate refresh regression
 on:
   pull_request:
     paths:
+      - 'legacy/lib/bookBuilder.ts'
+      - 'legacy/components/BookTariqBuilder.tsx'
+      - 'app/api/book-builder/route.ts'
+      - 'tests/book-editor-context.test.ts'
       - 'package-lock.json'
       - 'package.json'
       - 'legacy/lib/certificateSnapshot.ts'
@@ -31,7 +35,12 @@ on:
       - 'fix/admin-prepared-refresh'
       - 'fix/canonical-sughra-sources'
       - 'fix/certificate-snapshot-safety'
+      - 'fix/builder-noop-recovery-176'
     paths:
+      - 'legacy/lib/bookBuilder.ts'
+      - 'legacy/components/BookTariqBuilder.tsx'
+      - 'app/api/book-builder/route.ts'
+      - 'tests/book-editor-context.test.ts'
       - 'package-lock.json'
       - 'package.json'
       - 'legacy/lib/certificateSnapshot.ts'
