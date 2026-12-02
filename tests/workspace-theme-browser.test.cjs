@@ -12,6 +12,33 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   let ready=false;for(let i=0;i<120;i++){try{if((await fetch('http://127.0.0.1:3107/workspace-theme-review',{signal:AbortSignal.timeout(3000)})).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,250));}if(!ready)throw Error(log.slice(-3000));
   browser=await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH,headless:true}:process.platform==='win32'?{channel:'chrome',headless:true}:{headless:true});const page=await browser.newPage({viewport:{width:1280,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/api/**',r=>r.fulfill({json:r.request().url().includes('/api/book-builder')?builderLibrary:{admin:true,sections:[],comparisons:[]}}));await page.goto('http://127.0.0.1:3107/workspace-theme-review');await page.addStyleTag({content:'nextjs-portal{display:none}'});await page.evaluate(()=>document.fonts.ready);
+  // Shared component contract at desktop, tablet and mobile widths.
+  const design=page.getByTestId('design-system');
+  const luminance=async(locator)=>locator.evaluate(e=>{const s=getComputedStyle(e),l=v=>{const nums=v.match(/[\d.]+/g).slice(0,3).map(Number);return nums.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);},ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);return {text:ratio(l(s.color),l(s.backgroundColor)),border:ratio(l(s.borderTopColor),l(s.backgroundColor)),radius:s.borderTopLeftRadius,height:e.getBoundingClientRect().height,color:s.backgroundColor,ink:s.color,borderColor:s.borderTopColor,label:e.getAttribute('aria-label')};});
+  const paperStyle=()=>page.getByTestId('paper-sample').evaluate(e=>{const s=getComputedStyle(e),p=getComputedStyle(e.querySelector('p'));return [s.backgroundColor,s.borderRadius,p.color,p.fontFamily]});
+  const originalPaper=await paperStyle();
+  for(const darkMode of [false,true]){
+   await page.evaluate(dark=>document.documentElement.classList.toggle('dark',dark),darkMode);
+   await page.waitForFunction(()=>document.getAnimations().every(a=>a.playState!=='running'||a.effect?.getTiming().iterations===Infinity));
+   for(const width of [1280,768,390,320]){
+    await page.setViewportSize({width,height:900});
+    await page.mouse.move(0,0);
+    const primary=design.getByRole('button',{name:'حفظ تجريبي'}),field=design.getByLabel('حقل تجريبي'),native=design.getByLabel('اختيار أصلي'),custom=design.getByRole('combobox',{name:'اختيار مخصص'}),textArea=design.getByLabel('نص تجريبي');
+    const p=await luminance(primary);assert.equal(p.radius,'8px');assert.ok(p.height>=44);assert.ok(p.text>=4.5,'primary text contrast '+darkMode+' '+width);
+    for(const control of [field,native,custom,textArea]){const m=await luminance(control);assert.equal(m.radius,'8px');assert.ok(m.text>=4.5,'field text contrast '+darkMode+' '+width+' '+JSON.stringify(m));assert.ok(m.border>=3,'field border contrast '+darkMode+' '+width+' '+JSON.stringify(m));}
+    for(const control of [field,native,custom])assert.ok((await luminance(control)).height>=44,'standard field height');
+    assert.equal(await design.evaluate(e=>getComputedStyle(e).borderTopLeftRadius),'12px');
+    assert.deepEqual(await paperStyle(),originalPaper,'paper ink and typography remain independent of theme');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no full page overflow '+width);
+    await page.screenshot({path:path.join(out,'design-system-'+(darkMode?'dark':'light')+'-'+width+'.png'),animations:'disabled'});
+   }
+  }
+  await page.evaluate(()=>document.documentElement.classList.remove('dark'));await page.setViewportSize({width:1280,height:1000});
+  await page.getByTestId('touch-card').hover();await page.waitForTimeout(180);
+  assert.equal(await page.getByTestId('touch-card').evaluate(e=>getComputedStyle(e).transform),'none','hover never moves a card');
+  assert.equal(await page.getByTestId('touch-card').locator('.workspace-card-icon').evaluate(e=>getComputedStyle(e).transform),'none','hover never rotates an icon');
+  await page.mouse.move(0,0);
+  console.log('PASS shared 44px fields, 8/12px radii, contrast, fixed paper sample and stable card movement at 1280/768/390/320 light/dark');
   // Parent panel hover/focus must never activate sibling action-card icons.
   const panel=page.getByTestId('nested-panel'),icons=panel.locator('.workspace-card-icon');
   await page.mouse.move(0,0);const panelBorder=await panel.evaluate(e=>getComputedStyle(e).borderColor);const normalColors=await icons.evaluateAll(els=>els.map(e=>getComputedStyle(e).color));
@@ -150,7 +177,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});await mobile.waitForTimeout(260);
   assert.equal(await touch.getAttribute('data-card-touch'),'true');
   assert.equal(await touch.locator('.workspace-card-icon').evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)');
-  assert.equal(await touch.evaluate(e=>getComputedStyle(e,'::before').content),'""');
+  assert.equal(await touch.evaluate(e=>getComputedStyle(e,'::before').content),'""');assert.equal(await touch.evaluate(e=>getComputedStyle(e,'::before').opacity),'1','static accent is visible on touch');
   assert.notEqual(await touch.locator('.workspace-card-icon').evaluate(e=>getComputedStyle(e).backgroundImage),'none','touch icon has a filled gradient');await mobile.screenshot({path:path.join(out,'workspace-theme-touch.png')});
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   assert.equal(await mobile.getByRole('status').textContent(),' tap','one touch immediately activates once');
