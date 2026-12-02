@@ -119,7 +119,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "hamza",
     "rawi": "خلف",
-    "witness": "2a78ff63f9b1542cc6e525cedf717095100911d4c0e4c8ca6afb0af7a69a88e3",
+    "witness": "9e9dc3ba3904b4acb2355d36d339770175eb9b4cba7d71509ac65e1a2a8e3c4e",
     "parts": 5,
     "tails": 3
   },
@@ -163,7 +163,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 2,
     "qari": "abujafar",
     "rawi": "ابن جمّاز",
-    "witness": "47d67bcff4aa0f41992ffe58a869bea08607635a9675384ffdd022532240d01e",
+    "witness": "267f3ab2eb2a336a5aef041c4a07bdcb53febf700d53ba3df91ea2bceb545a14",
     "parts": 4,
     "tails": 3
   },
