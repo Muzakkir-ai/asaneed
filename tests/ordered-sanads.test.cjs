@@ -321,6 +321,30 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
  const {sanadId}=await call('prepareIjazah',prepare);
  assert.equal((await call('prepareIjazah',prepare)).sanadId,sanadId,'retry reuses identical prepared content');
  assert.equal((await snapshot.getDraftSanadForCertificate(sanadId,owner,'fixture')).chain,personal.chain);
+ // Owner-scoped refresh controls must never create or update rows, even on
+ // historical, ambiguous or unreviewed sources.
+ const savedPrep={id:id(801),ownerId:owner,holdingId:holdings[0].id,rawi:'حفص',name:'حفص — محفوظ',sanadId:id(811)};
+ const orphanPrep={id:id(802),ownerId:owner,holdingId:id(899),rawi:'حفص',name:'تاريخي',sanadId:id(812)};
+ const foreignPrep={...savedPrep,id:id(803),ownerId:id(98),name:'foreign'};
+ const preparedRows=[savedPrep,orphanPrep,foreignPrep];
+ const savedRows=[{id:id(811),shaykh:owner,chain:holdings[0].personalChain},{id:id(812),shaykh:owner,chain:'historical'}];
+ const previousPrepEntity=db.preparedIjazahs,previousSanadEntity=db.asaneed;
+ db.preparedIjazahs=entity(preparedRows);db.asaneed=entity(savedRows);
+ const beforeRefresh=JSON.stringify({preparedRows,savedRows,holdings,certs,snapshots});
+ const refreshCall=(savedRefresh,preparationId)=>call('prepareIjazah',{holdingId:'',savedRefresh,preparationId});
+ const list=await refreshCall('list');
+ assert.equal(list.savedRefreshRows.length,2);
+ assert.ok(list.savedRefreshRows.every(r=>r.state==='pending'&&r.before===undefined));
+ assert.ok(!list.savedRefreshRows.some(r=>r.id===foreignPrep.id));
+ await assert.rejects(()=>refreshCall('one',foreignPrep.id),/غير متاح/);
+ const bulk=await refreshCall('all');
+ assert.deepEqual(bulk.savedRefreshRows.map(r=>r.state),['review','historical']);
+ assert.equal((await refreshCall('one',orphanPrep.id)).savedRefreshRows[0].state,'historical');
+ assert.equal((await refreshCall('one',savedPrep.id)).savedRefreshRows[0].state,'review');
+ await assert.rejects(()=>call('prepareIjazah',{holdingId:'',savedRefresh:'all',ownerId:id(98)}),/غير مصرح/);
+ assert.equal(JSON.stringify({preparedRows,savedRows,holdings,certs,snapshots}),beforeRefresh);
+ db.preparedIjazahs=previousPrepEntity;db.asaneed=previousSanadEntity;
+ console.log('PASS individual and bulk saved refresh controls, owner isolation, historical preservation and zero writes');
  holdings[0].ownerId=id(98);
  await assert.rejects(()=>call('prepareIjazah',prepare),/غير متاح/);
  console.log('PASS: branched reload, ordered personal and additional sanads, Ṣughrā and Kubrā, reviewed continuations, stale/foreign denial, draft reload and immutable snapshot payload');
