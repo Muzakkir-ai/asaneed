@@ -37,11 +37,16 @@ begin
   join pg_catalog.pg_attribute a on a.attrelid=i.indrelid and a.attnum=k.attnum
   where i.indrelid=pg_catalog.to_regclass(item.value) and i.indisprimary;
   if key_columns is null then raise exception 'Recovery table has no primary key: %',item.key;end if;
-  select count(*) into duplicate_count from (
-   select (select jsonb_agg(e->k order by k) from unnest(key_columns) k) as pk
-   from jsonb_array_elements(data->item.key) e group by 1 having count(*)>1
-  ) duplicates;
+  -- Validate typed keys, so differently spelled UUIDs/numbers cannot
+  -- evade duplicate detection and silently disappear through ON CONFLICT.
+  execute format('select count(*) from (select %s from jsonb_populate_recordset(null::%s,$1) group by %s having count(*)>1) duplicates',
+    (select string_agg(quote_ident(k),',') from unnest(key_columns) k),pg_catalog.to_regclass(item.value),
+    (select string_agg(quote_ident(k),',') from unnest(key_columns) k))
+   into duplicate_count using data->item.key;
   if duplicate_count>0 then raise exception 'Duplicate backup primary key: %',item.key using errcode='22023';end if;
+  if exists(select 1 from jsonb_array_elements(data->item.key) e cross join unnest(key_columns) k where e->k='null'::jsonb) then
+   raise exception 'Null backup primary key: %',item.key using errcode='22023';
+  end if;
  end loop;
  if exists(select 1 from jsonb_array_elements(data->'builder_books') b where b->>'artwork_number' is null or b->>'artwork_number' !~ '^[0-9]{2,4}$') then
   raise exception 'Backup book artwork numbers must be preserved' using errcode='22023';
