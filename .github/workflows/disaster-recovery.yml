@@ -31,3 +31,9 @@ jobs:
           ASANEED_DR_PG_MAJOR: ${{ matrix.postgres }}
           ASANEED_DR_PG_CONTAINER: ${{ job.services.postgres.id }}
         run: bash tests/disaster-recovery.test.sh
+
+      - name: Verify real GoTrue Auth recovery with synthetic users
+        if: matrix.postgres == '17'
+        env:
+          ASANEED_DR_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash tests/disaster-recovery-auth.test.sh
