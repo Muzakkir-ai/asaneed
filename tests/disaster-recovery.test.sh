@@ -12,6 +12,12 @@ sql() {
   shift
   docker exec -i -e PGTZ=UTC "$ASANEED_DR_PG_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d "$db" "$@"
 }
+# Require the actual server major, not just the matrix label.
+: "${ASANEED_DR_PG_MAJOR}"
+[[ "$ASANEED_DR_PG_MAJOR" =~ ^(16|17)$ ]]
+version=$(sql postgres -Atc "show server_version_num")
+[[ "$((version / 10000))" = "$ASANEED_DR_PG_MAJOR" ]] || { echo "Unexpected PostgreSQL major" >&2; exit 1; }
+echo "Testing PostgreSQL server_version_num=$version"
 new_db() {
   local db=$1
   [[ "$db" =~ ^asaneed_dr_(source|target|recovered)$ ]]
@@ -255,3 +261,24 @@ end $$;
 reset role;
 SQL
 echo 'PASS: encrypted dump retrieval, wrong-key and truncation rejection, 36 tables and 3 sequence states, 54 fixture backups, synthetic Auth links, historical QR and registration verification'
+
+# Verify the exact guarded rollback and forward reapplication on a populated
+# database, including historical Kubra routes and the entire synthetic archive.
+# No external database is reachable via this script.
+all_fingerprints asaneed_dr_source > "$work/pre-migration"
+sql asaneed_dr_source < ops/recovery/rollback-pr190.sql
+sql asaneed_dr_source -At <<'SQL' > "$work/rollback-body"
+select md5(prosrc) from pg_proc where oid='private.restore_application_backup(jsonb,boolean)'::regprocedure;
+SQL
+test "$(cat "$work/rollback-body")" = '2d67afa603fe35d077013e68c98bfb57'
+all_fingerprints asaneed_dr_source > "$work/post-rollback"
+diff -u "$work/pre-migration" "$work/post-rollback"
+# A duplicate rollback must fail closed; do not change any existing records.
+if sql asaneed_dr_source < ops/recovery/rollback-pr190.sql > "$work/rejected-rollback" 2>&1; then
+  echo 'Unexpected-version rollback accepted' >&2; exit 1
+fi
+grep -q 'Unexpected recovery function version' "$work/rejected-rollback"
+sql asaneed_dr_source < supabase/migrations/20261203000000_disaster_recovery_integrity.sql
+all_fingerprints asaneed_dr_source > "$work/post-migration"
+diff -u "$work/pre-migration" "$work/post-migration"
+echo 'PASS: guarded rollback and forward reapplication preserve all 36 tables, 54 synthetic backups and three sequence states'
