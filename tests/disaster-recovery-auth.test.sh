@@ -25,7 +25,7 @@ sql asaneed_auth_source -c 'create schema auth'
 # Pull the pinned upstream Auth release before attaching the service. All
 # actual HTTP requests go to loopback, and only synthetic users are created.
 docker pull supabase/auth:v2.176.0 >/dev/null
-docker network create --internal "$net" >/dev/null
+docker network create "$net" >/dev/null
 docker network connect --alias fixture-db "$net" "$ASANEED_DR_PG_CONTAINER"
 start_auth() {
   local name=$1 db=$2 secret=$3
@@ -33,7 +33,7 @@ start_auth() {
     -e GOTRUE_API_HOST=0.0.0.0 -e PORT=9999 \
     -e API_EXTERNAL_URL=http://localhost:9999 -e GOTRUE_SITE_URL=http://localhost:9999 \
     -e GOTRUE_DB_DRIVER=postgres -e DB_NAMESPACE=auth \
-    -e "DATABASE_URL=postgres://postgres:fixture-only@fixture-db:5432/$db?sslmode=disable" \
+    -e "DATABASE_URL=postgres://postgres:fixture-only@fixture-db:5432/$db?sslmode=disable&options=-csearch_path%3Dauth%2Cpublic" \
     -e "GOTRUE_JWT_SECRET=$secret" -e GOTRUE_JWT_EXP=3600 \
     -e GOTRUE_JWT_AUD=authenticated -e GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated \
     -e GOTRUE_DISABLE_SIGNUP=false -e GOTRUE_EXTERNAL_EMAIL_ENABLED=true \
@@ -41,7 +41,7 @@ start_auth() {
     supabase/auth:v2.176.0 >/dev/null
   local port
   port=$(docker port "$name" 9999/tcp | awk -F: 'NR==1 {print $NF}')
-  [[ "$port" =~ ^[0-9]+$ ]]
+  [[ "$port" =~ ^[0-9]+$ ]] || { echo "Missing loopback Auth port" >&2; return 1; }
   for i in $(seq 1 45); do
     if curl -fsS --max-time 2 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
       printf '%s\n' "$port"; return
