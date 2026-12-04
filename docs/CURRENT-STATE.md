@@ -1,3 +1,7 @@
+## Mutūn source management candidate
+
+The stacked review branch introduces permanent holding selection and transactional Matn draft creation. See docs/MUTUN-COMPLETION.md for scope, rollback and manual acceptance. Release and hosted acceptance are pending.
+
 ## Qurra route identity recovery — 29 November 2026
 
 Selective recovery of legacy #112 on production #160 (`c57a571`). Keep the unified viewer, stable narrator/route identity links, current routing and primary/secondary numbers. Route labels distinguish saved records using marked source names, saved route codes and stable record IDs if necessary; no record is merged because its labels or paths agree. The all-ten overview separately reports unique drawn paths, saved route records and canonical riwayah slots (20). Abū ʿAmr's الدوري and al-Kisāʾī's حفص الدوري are display-only. Historical text previews expose the exact CHAIN key. An imam-to-Companions title alone cannot draw the pre-indexed graph without any named narrator witness; any partial match remains a review-only preview with an explicit warning that each link requires corroboration. Never treat this as scholarly approval. All existing source text, graph identities, certificates and permissions remain unchanged. Synthetic Chromium fixtures cover duplicate IDs/labels/route codes, saved selection, 1440/390 widths, counts, both al-Duri displays and text-only fallback. Live source inventory and scholarly clause-by-clause verification are separate outstanding work. No database migration or production writes.

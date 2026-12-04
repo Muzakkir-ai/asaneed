@@ -1,4 +1,5 @@
 import {personalAppearance} from './certificateAppearance';
+import {readMatnSourceDocument} from './readMatnSource';
 import {readMatnPresentation,DEFAULT_MATN_HEADING,resolveMatnHeading} from './matnPresentation';
 import {assembleMatnCertificate,defaultMatnWording,findMatnCertificateTemplate,matnFormats} from './matnCertificate';
 import {currentRouteEmphasis} from './currentRouteEmphasis';
@@ -48,11 +49,18 @@ export function assertCurrentDraftSanad(chain:string){
 
 /** Resolve only an issuer-owned source. Legacy references require a unique
  * exact chain match; never persist a guessed association. */
-async function currentMatnDocument(sanad:any,uid:string){
+export async function currentMatnDocument(sanad:any,uid:string,override?:any){
  const metadata=JSON.parse(sanad.matnFormatting||'{}');
  const original=metadata.document?{...metadata.document,formats:metadata.document.formats??matnFormats(metadata.formats),introFormats:metadata.document.introFormats??matnFormats(metadata.introFormats),endFormats:metadata.document.endFormats??matnFormats(metadata.endFormats)}:undefined;
  if(!original||typeof original.bookName!=='string'||!original.bookName.trim()||typeof original.sanad!=='string'||!original.sanad.trim())throw new MatnSourceReviewError(matnReviewMessage);
- const ref=original.sourceMatn;
+ const ref=override??original.sourceMatn;
+ const issuerId=sanad._core?.issuer_id;
+ const guestId=sanad.additionalShaykh||'';
+ if(issuerId&&ref?.id&&!/^\d+$/.test(ref.id)){
+  if(ref.issuerId&&ref.issuerId!==issuerId||ref.ownerId&&ref.ownerId!==uid||ref.guestId&&ref.guestId!==guestId)throw new MatnSourceReviewError(matnReviewMessage);
+  return readMatnSourceDocument(context().client,issuerId,{...ref,issuerId,ownerId:uid,guestId,sourceType:guestId?'additional':'personal'});
+ }
+ if(ref?.issuerId&&sanad._core?.issuer_id!==ref.issuerId)throw new MatnSourceReviewError(matnReviewMessage);
  if(ref?.ownerId&&ref.ownerId!==uid)throw new MatnSourceReviewError(matnReviewMessage);
  let sources:any[]=[];
  if(sanad.additionalShaykh){
@@ -69,9 +77,15 @@ async function currentMatnDocument(sanad:any,uid:string){
   sources=records.filter(m=>m.ownerId===uid);
  }
  const stableId=typeof ref?.id==='string'&&ref.id.length>0&&!/^\d+$/.test(ref.id);
- const candidates=stableId?sources.filter(m=>m.id===ref.id):sources.filter(m=>ref?.catalogId?m.catalogId===ref.catalogId:m.name===(ref?.name||original.bookName));
+ const candidates=stableId?sources.filter(m=>m.id===ref.id):sources.filter(m=>!m.archived&&m.sanadText===original.sanad&&(ref?.catalogId?m.catalogId===ref.catalogId:m.name===(ref?.name||original.bookName)));
  if(candidates.length!==1)throw new MatnSourceReviewError(matnReviewMessage);
  const source=candidates[0];
+ if(issuerId&&!stableId&&source.id&&!/^\d+$/.test(source.id)&&source.sanadText===original.sanad){
+  const proposed=await readMatnSourceDocument(context().client,issuerId,{id:source.id,issuerId,ownerId:uid,guestId,sourceType:guestId?'additional':'personal',catalogId:source.catalogId});
+  if(proposed.sanad!==original.sanad)throw new MatnSourceReviewError(matnReviewMessage);
+  return {...proposed,sourceReviewRequired:true};
+ }
+ if(source.archived)throw new MatnSourceReviewError("السند مؤرشف؛ راجع مصدر الشهادة");
  if(ref?.catalogId&&source.catalogId!==ref.catalogId)throw new MatnSourceReviewError(matnReviewMessage);
  if(!stableId&&(typeof source.id!=='string'||!source.id||/^\d+$/.test(source.id)||source.sanadText!==original.sanad))throw new MatnSourceReviewError(matnReviewMessage);
  if(typeof source.sanadText!=='string'||!source.sanadText.trim())throw new MatnSourceReviewError('سند المتن المرتبط غير مكتمل');
@@ -83,19 +97,19 @@ async function currentMatnDocument(sanad:any,uid:string){
   name=data.title||name;shared=data.heading??DEFAULT_MATN_HEADING;headingArtworkNumber=data.artwork_number||undefined;
  }
  const {records:templates}=await zite.mutoonTextTemplates.findAll({limit:2000});
- const intro=findMatnCertificateTemplate(templates,source.introductionId),end=findMatnCertificateTemplate(templates,source.conclusionId);
+ const intro=findMatnCertificateTemplate(templates,source.introductionId,uid),end=findMatnCertificateTemplate(templates,source.conclusionId,uid);
  if(source.introductionId&&!intro||source.conclusionId&&!end)throw new MatnSourceReviewError('نموذج المقدمة أو الخاتمة غير متاح');
- return {...original,editorVersion:2,sourceMatn:{id:source.id,ownerId:uid,guestId:sanad.additionalShaykh||'',catalogId:source.catalogId,name},bookName:name,intro:intro?.body||'',wording:source.wordingText?.trim()||defaultMatnWording,sanad:source.sanadText,end:end?.body||'',formats:matnFormats(source.sanadFormatting),introFormats:matnFormats(intro?.formatting),endFormats:matnFormats(end?.formatting),headingArtworkNumber,heading:resolveMatnHeading(shared,readMatnPresentation(source.sanadFormatting).heading??null,undefined,{})};
+ return {...original,sourceReviewRequired:!stableId,editorVersion:2,sourceMatn:{issuerId:ref?.issuerId,sourceType:sanad.additionalShaykh?"additional":"personal",label:source.label,teacher:source.teacher,introductionId:source.introductionId,conclusionId:source.conclusionId,id:source.id,ownerId:uid,guestId:sanad.additionalShaykh||'',catalogId:source.catalogId,name},bookName:name,intro:intro?.body||'',wording:source.wordingText?.trim()||defaultMatnWording,sanad:source.sanadText,end:end?.body||'',formats:matnFormats(source.sanadFormatting),introFormats:matnFormats(intro?.formatting),endFormats:matnFormats(end?.formatting),headingArtworkNumber,heading:resolveMatnHeading(shared,readMatnPresentation(source.sanadFormatting).heading??null,undefined,{})};
 }
 function matnDocumentChain(document:any){return assembleMatnCertificate({name:document.bookName,sanadText:document.sanad,wordingText:document.wording},document.intro,document.end);}
-async function resolveCurrentIssuance(sanadId:string,uid:string,{persist=true}:{persist?:boolean}={}){
+async function resolveCurrentIssuance(sanadId:string,uid:string,{persist=true,override}:{persist?:boolean;override?:unknown}={}){
  const sanad=await zite.asaneed.findOne({id:sanadId}).catch(()=>null);
  if(!sanad||one(sanad.shaykh)!==uid)throw new DraftSanadUnavailableError('السند غير موجود لهذا الحساب');
  if(sanad.matnCode){
   try{
    const {data,error}=await context().client.from('certificate_subjects').select('kind').eq('code',sanad.matnCode).single();
    if(error||data?.kind!=='matn'||!sanad.chain?.trim())throw new MatnSourceReviewError('سند المتن غير مكتمل');
-   const matnDocument=await currentMatnDocument(sanad,uid);
+   const matnDocument=await currentMatnDocument(sanad,uid,override);
    return {chain:matnDocumentChain(matnDocument),matnDocument};
   }catch(error){if(error instanceof MatnSourceReviewError)throw error;throw new MatnSourceReviewError(matnReviewMessage);}
  }
@@ -211,8 +225,8 @@ export async function collectSnapshotFormatting(sanadId:string,uid:string,chain:
 
 /** Resolve a draft afresh; old certificates with an unavailable original holding
  * still preview safely from their issuer-owned preserved text, not another sanad. */
-export async function getDraftSanadForCertificate(sanadId:string,issuer:string,certificateId:string){
- try{const current=await resolveCurrentIssuance(sanadId,issuer,{persist:false});return {...current,chain:assertCurrentDraftSanad(current.chain),source:'current' as const};}
+export async function getDraftSanadForCertificate(sanadId:string,issuer:string,certificateId:string,override?:unknown){
+ try{const current=await resolveCurrentIssuance(sanadId,issuer,{persist:false,override});return {...current,chain:assertCurrentDraftSanad(current.chain),source:'current' as const};}
  catch(error){
   if(error instanceof PreparedRouteRefreshError||error instanceof ReviewedLegacySourceError||error instanceof ObsoleteDraftSanadError||error instanceof MatnSourceReviewError||error instanceof DraftSanadUnavailableError)throw error;
   const {records}=await zite.certificateSnapshots.findAll({filters:{certificateId},limit:100});

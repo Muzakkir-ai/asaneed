@@ -1,35 +1,80 @@
-import {readMatnPresentation,DEFAULT_MATN_HEADING,resolveMatnHeading} from '../lib/matnPresentation';
+import {matnReviewRevision} from '../lib/matnReviewRevision';
+import {readMatnSourceDocument} from '../lib/readMatnSource';
 import {z} from 'zod';
 import {createEndpoint} from 'zitejs/backend';
 import {zite} from 'zitejs/db';
 import {isAppAdmin} from '../lib/admin';
-import {assembleMatnCertificate,defaultMatnWording,findMatnCertificateTemplate,matnFormats,type MatnSource} from '../lib/matnCertificate';
+import {assembleMatnCertificate,type MatnSource} from '../lib/matnCertificate';
 import {ensureCertificateRegistration} from '../lib/certificateRegistration';
 import {context as requestContext} from '../compat/context';
-const option=z.object({id:z.string(),name:z.string(),category:z.string(),sanadText:z.string(),wordingText:z.string()});
+const option=z.object({label:z.string().optional(),id:z.string(),name:z.string(),category:z.string(),sanadText:z.string(),wordingText:z.string()});
 export default createEndpoint({
  description:'Create matn ijazah certificates from an explicitly selected issuer-owned matn',authenticated:true,
- inputSchema:z.object({action:z.enum(['options','save']),issuerKey:z.string().regex(/^(?:user|guest):[^:]+$/),matnId:z.string().optional(),id:z.string().optional(),studentName:z.string().trim().min(2).max(300).optional(),studentId:z.string().uuid().optional(),createStudent:z.boolean().optional(),completionDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),hijriDayOffset:z.number().int().min(-2).max(2).default(0),notes:z.string().max(10000).default('')}),
- outputSchema:z.object({options:z.array(option),certificateId:z.string().optional()}),
+ inputSchema:z.object({action:z.enum(['options','save','review','confirm']),issuerKey:z.string().regex(/^(?:user|guest):[^:]+$/),matnId:z.string().optional(),reviewRevision:z.string().optional(),id:z.string().optional(),studentName:z.string().trim().min(2).max(300).optional(),studentId:z.string().uuid().optional(),createStudent:z.boolean().optional(),completionDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),hijriDayOffset:z.number().int().min(-2).max(2).default(0),notes:z.string().max(10000).default('')}),
+ outputSchema:z.object({options:z.array(option),review:z.object({status:z.enum(['verified','review','ambiguous','missing','exception']),before:z.string(),after:z.string().optional(),revision:z.string().optional(),holdingId:z.string().optional()}).optional(),certificateId:z.string().optional()}),
  execute:async({input,context})=>{
   const admin=await isAppAdmin(context.user.email);
   const guestId=input.issuerKey.startsWith('guest:')?input.issuerKey.slice(6):'';
   const uid=input.issuerKey.startsWith('user:')?input.issuerKey.slice(5):context.user.id;
   if(!guestId&&uid!==context.user.id)throw Error('المُجيز خارج المساحة المحددة');
   if(guestId&&!admin)throw Error('إصدار شهادة لشيخ إضافي متاح للإدارة');
-  let sources:(MatnSource & {id:string;category:string})[]=[];
+  let sources:(MatnSource & {id:string;category:string;label?:string;teacher?:string;archived?:boolean})[]=[];
   if(guestId){
    const guest=await zite.additionalShaykhs.findOne({id:guestId}).catch(()=>null);
    if(!guest)throw Error('الشيخ غير متاح');
    const {records}=await zite.additionalShaykhExtensions.findAll({filters:{shaykhId:guestId},limit:100});
-   const parsed=z.array(z.object({id:z.string().uuid().optional(),catalogId:z.string().uuid().optional(),name:z.string(),category:z.string().default(''),sanadText:z.string(),wordingText:z.string().default(''),introductionId:z.string().default(''),conclusionId:z.string().default(''),sanadFormatting:z.string().default('')})).parse(JSON.parse(records.find(r=>r.shaykhId===guestId)?.mutoonJson||'[]'));
-   sources=parsed.map((m,i)=>({...m,id:m.id||String(i)}));
+   const extensions=records.filter(r=>r.shaykhId===guestId);
+   if(extensions.length>1)throw Error('تعذر تحديد سجل الشيخ');
+   const parsed=z.array(z.object({label:z.string().trim().max(120).optional(),teacher:z.string().trim().max(240).optional(),archived:z.boolean().optional(),sortOrder:z.number().int().optional(),id:z.string().uuid().optional(),catalogId:z.string().uuid().optional(),name:z.string(),category:z.string().default(''),sanadText:z.string(),wordingText:z.string().default(''),introductionId:z.string().default(''),conclusionId:z.string().default(''),sanadFormatting:z.string().default('')})).parse(JSON.parse(extensions[0]?.mutoonJson||'[]'));
+   sources=parsed.flatMap(m=>m.id?[{...m,id:m.id}]:[]);
   }else{
    const {records}=await zite.mutoonHoldings.findAll({filters:{ownerId:uid},limit:2000});
    sources=records.filter(m=>m.ownerId===uid).map(m=>({...m,name:m.name||'',category:m.category||'',sanadText:m.sanadText||''}));
   }
-  const options=sources.filter(m=>m.name.trim()&&m.sanadText.trim()).map(m=>({id:m.id,name:m.name,category:m.category,sanadText:m.sanadText,wordingText:m.wordingText||''}));
+  if(new Set(sources.map(m=>m.id)).size!==sources.length)throw Error('معرف السند مكرر');
+  sources=sources.filter(m=>!m.archived);
+  const options=sources.filter(m=>m.name.trim()&&m.sanadText.trim()).map(m=>({id:m.id,label:m.label,name:m.name,category:m.category,sanadText:m.sanadText,wordingText:m.wordingText||''}));
   if(input.action==='options')return {options};
+  if(input.action==='review'||input.action==='confirm'){
+   if(!input.id)throw Error('اختر المسودة');
+   const cert=await zite.certificates.findOne({id:input.id});
+   if(!cert||cert.publicationStatus!=='draft'||(guestId?cert.additionalShaykh!==guestId:!!cert.additionalShaykh||[cert.shaykh].flat()[0]!==uid))throw Error('المسودة غير متاحة');
+   const sid=[cert.sanad].flat()[0];
+   const sanad=sid?await zite.asaneed.findOne({id:sid}):null;
+   if(!sanad?.matnCode||sanad.additionalShaykh!==cert.additionalShaykh)throw Error('سند المسودة غير متاح');
+   const beforeRaw=sanad.matnFormatting||'';
+   let original;try{original=JSON.parse(beforeRaw).document;}catch{}
+   const before=JSON.stringify(original??null,null,2);
+   if(typeof original?.sanad!=='string'||!original.sanad.trim()||typeof original?.bookName!=='string'||!original.bookName.trim())return {options,review:{status:'exception' as const,before}};
+   const ref=cert.matnSource??original.sourceMatn;
+   if(ref?.ownerId&&ref.ownerId!==uid||ref?.guestId&&ref.guestId!==guestId)throw Error('المصدر خارج نطاق المُجيز');
+   const stable=typeof ref?.id==='string'&&!!ref.id&&!/^\d+$/.test(ref.id);
+   const candidates=stable?sources.filter(m=>m.id===(input.matnId||ref.id)):sources.filter(m=>
+    m.sanadText===original.sanad&&(ref?.catalogId?m.catalogId===ref.catalogId:m.name===(ref?.name||original.bookName)));
+   if(candidates.length!==1)return {options,review:{status:candidates.length?'ambiguous' as const:'missing' as const,before}};
+   const holding=candidates[0];
+   const {client}=requestContext();
+   const {data:record,error}=await client.from('certificates').select('issuer_id').eq('id',cert.id).single();
+   if(error)throw Error(error.message);
+   const proposed=await readMatnSourceDocument(client,record.issuer_id,{issuerId:record.issuer_id,sourceType:guestId?'additional':'personal',guestId,ownerId:uid,id:holding.id,catalogId:holding.catalogId});
+   if(!stable&&proposed.sanad!==original.sanad)throw Error('تغير نص السند؛ أعد المراجعة');
+   const after=JSON.stringify(proposed,null,2);
+   let reviewedBefore=before;
+   if(stable&&ref.id!==holding.id){
+    const previous=sources.find(m=>m.id===ref.id);
+    if(previous){
+     const current=await readMatnSourceDocument(client,record.issuer_id,{...proposed.sourceMatn,id:previous.id,catalogId:previous.catalogId});
+     reviewedBefore=JSON.stringify(current,null,2);
+    }
+   }
+   const revision=matnReviewRevision(cert.id,beforeRaw,reviewedBefore,cert.matnSource,proposed);
+   if(input.action==='confirm'){
+    if(input.reviewRevision!==revision)throw Error('تغير السند؛ أعد المراجعة');
+    const result=await client.rpc('confirm_matn_source',{target:cert.id,expected_binding:cert.matnSource??null,expected_metadata:beforeRaw,proposed:proposed.sourceMatn,revision:proposed.sourceRevision});
+    if(result.error)throw Error(result.error.message);
+   }
+   return {options,review:{status:stable&&ref.id===holding.id?'verified' as const:'review' as const,before:reviewedBefore,after,revision,holdingId:holding.id}};
+  }
   if(!input.studentName||!input.completionDate)throw Error('اختر الطالب وتاريخ الإتمام');
   if(!Number.isFinite(Date.parse(input.completionDate))||new Date(input.completionDate).toISOString().slice(0,10)!==input.completionDate)throw Error('تاريخ الإتمام غير صحيح');
   if(input.id){
@@ -46,11 +91,6 @@ export default createEndpoint({
   }
   const source=sources.find(m=>m.id===input.matnId);
   if(!source||!source.sanadText.trim())throw Error('اختر متنًا محفوظًا بسند كامل لهذا المُجيز');
-  let catalog:any=null;
-  if(source.catalogId){const {data,error}=await requestContext().client.from('matn_catalog').select('*').eq('id',source.catalogId).single();if(error||!data||data.status!=='published')throw Error('المتن المشترك غير متاح للإصدار');catalog=data;source.name=data.title;}
-  const {records:templates}=await zite.mutoonTextTemplates.findAll({limit:2000});
-  const intro=findMatnCertificateTemplate(templates,source.introductionId),end=findMatnCertificateTemplate(templates,source.conclusionId);
-  if(source.introductionId&&!intro||source.conclusionId&&!end)throw Error('نموذج المقدمة أو الخاتمة غير متاح');
   const client=requestContext().client;
   let issuerId=guestId;
   if(!issuerId){
@@ -58,16 +98,12 @@ export default createEndpoint({
    issuerId=(data||[]).find((i:any)=>i.print_profile?.personalAccount===requestContext().scope?.accountId)?.id||'';
    if(!issuerId)throw Error('أكمل ملف المُجيز الشخصي أولًا');
   }
-  const {data:code,error}=await client.rpc('register_matn_subject',{target_issuer:issuerId,matn_name:source.name});if(error)throw error;
-  const chain=assembleMatnCertificate(source,intro?.body||'',end?.body||'');
-  const document={editorVersion:2,sourceMatn:{id:source.id,ownerId:uid,guestId,catalogId:source.catalogId,name:source.name},headingArtworkNumber:catalog?.artwork_number||undefined,heading:resolveMatnHeading(catalog?.heading??DEFAULT_MATN_HEADING,readMatnPresentation(source.sanadFormatting).heading??null,undefined,{}),bookName:source.name,intro:intro?.body||'',wording:source.wordingText?.trim()||defaultMatnWording,sanad:source.sanadText,end:end?.body||'',formats:matnFormats(source.sanadFormatting),introFormats:matnFormats(intro?.formatting),endFormats:matnFormats(end?.formatting)};
-  const formatting=JSON.stringify({document,formats:source.sanadFormatting||'[]',intro:intro?.body||'',introFormats:intro?.formatting||'[]',end:end?.body||'',endFormats:end?.formatting||'[]'});
-  const sanad=await zite.asaneed.create({record:{title:source.name,chain,shaykh:uid,additionalShaykh:guestId,matnCode:String(code),matnName:source.name,matnFormatting:formatting}});
-  let certificateId='';
-  try{
-   const created=await zite.certificates.create({record:{studentName:input.studentName,studentId:input.studentId,createStudent:input.createStudent,completionDate:input.completionDate,hijriDayOffset:input.hijriDayOffset,notes:input.notes,sanad:sanad.id,shaykh:uid,additionalShaykh:guestId,publicationStatus:'draft'}});
-   certificateId=created.id;await ensureCertificateRegistration(created.id);
-   return {options,certificateId:created.id};
-  }catch(e){if(certificateId)await zite.certificates.delete({id:certificateId}).catch(()=>{});await zite.asaneed.delete({id:sanad.id}).catch(()=>{});throw e;}
+  const document=await readMatnSourceDocument(client,issuerId,{id:source.id,ownerId:uid,guestId,sourceType:guestId?'additional':'personal',issuerId,catalogId:source.catalogId});
+  const chain=assembleMatnCertificate({name:document.bookName,sanadText:document.sanad,wordingText:document.wording},document.intro,document.end);
+  const {data:certificateId,error}=await client.rpc('create_matn_draft',{target_issuer:issuerId,metadata:{document},assembled_chain:chain,
+   student_key:input.studentId??null,student_name:input.studentName,new_student:input.createStudent??false,completed:input.completionDate,
+   editor:{notes:input.notes,hijriDayOffset:input.hijriDayOffset}});
+  if(error)throw Error(error.message);
+  return {options,certificateId:String(certificateId)};
  }
 });

@@ -2,13 +2,14 @@ import {context as requestContext} from '../compat/context';
 import {z} from 'zod';
 import {createEndpoint,ZiteError} from 'zitejs/backend';
 import {zite} from 'zitejs/db';
-const item=z.object({id:z.string(),catalogId:z.string().optional(),name:z.string(),category:z.string(),sanadText:z.string(),wordingText:z.string(),introductionId:z.string(),conclusionId:z.string(),sanadFormatting:z.string()});
+const item=z.object({id:z.string(),label:z.string().trim().max(120).optional(),teacher:z.string().trim().max(240).optional(),archived:z.boolean().optional(),sortOrder:z.number().int().optional(),catalogId:z.string().optional(),name:z.string(),category:z.string(),sanadText:z.string(),wordingText:z.string(),introductionId:z.string(),conclusionId:z.string(),sanadFormatting:z.string()});
 export default createEndpoint({
  description:'Manage personal scholarly-matn isnads with reusable certificate wording tokens',
  authenticated:true,
- inputSchema:z.object({action:z.enum(['list','save','delete']).default('list'),id:z.string().optional(),catalogId:z.string().uuid().optional(),name:z.string().optional(),category:z.string().optional(),sanadText:z.string().optional(),wordingText:z.string().optional(),introductionId:z.string().optional(),conclusionId:z.string().optional(),sanadFormatting:z.string().optional()}),
- outputSchema:z.object({holdings:z.array(item)}),
+ inputSchema:z.object({action:z.enum(['list','save','delete']).default('list'),id:z.string().optional(),label:z.string().trim().max(120).optional(),teacher:z.string().trim().max(240).optional(),archived:z.boolean().optional(),sortOrder:z.number().int().optional(),catalogId:z.string().uuid().optional(),name:z.string().optional(),category:z.string().optional(),sanadText:z.string().optional(),wordingText:z.string().optional(),introductionId:z.string().optional(),conclusionId:z.string().optional(),sanadFormatting:z.string().optional()}),
+ outputSchema:z.object({savedId:z.string().optional(),holdings:z.array(item)}),
  execute:async({input,context})=>{
+  let savedId:string|undefined;
   const ownerId=context.user.id;
   if(input.action!=='list'){
    const existing=input.id?await zite.mutoonHoldings.findOne({id:input.id}).catch(()=>null):null;
@@ -22,12 +23,12 @@ export default createEndpoint({
     const catalogId=input.catalogId??(existing as typeof existing & {catalogId?:string})?.catalogId;
     if(!existing&&!catalogId)throw Error('اختر متنًا منشورًا');
     if(catalogId){const {data:matn,error}=await requestContext().client.from('matn_catalog').select('id,title,category,status').eq('id',catalogId).single();if(error||!matn||matn.status!=='published')throw Error('اختر متنًا منشورًا');if(name!==matn.title||category!==matn.category)throw Error('اسم المتن وتصنيفه يأتيان من الفهرس المشترك');}
-    const record={...(catalogId?{catalogId}:{}),name,category,sanadText,wordingText,introductionId:input.introductionId??existing?.introductionId??'',conclusionId:input.conclusionId??existing?.conclusionId??'',sanadFormatting:input.sanadFormatting??existing?.sanadFormatting??'',ownerId,createdAtText:existing?.createdAtText||new Date().toISOString()};
-    if(existing)await zite.mutoonHoldings.update({id:existing.id,record});
-    else await zite.mutoonHoldings.create({record});
+    const record={label:input.label??existing?.label,teacher:input.teacher??existing?.teacher,archived:input.archived??existing?.archived,sortOrder:input.sortOrder??existing?.sortOrder,modifiedAt:new Date().toISOString(),...(catalogId?{catalogId}:{}),name,category,sanadText,wordingText,introductionId:input.introductionId??existing?.introductionId??'',conclusionId:input.conclusionId??existing?.conclusionId??'',sanadFormatting:input.sanadFormatting??existing?.sanadFormatting??'',ownerId,createdAtText:existing?.createdAtText||new Date().toISOString()};
+    const saved=existing?await zite.mutoonHoldings.update({id:existing.id,record}):await zite.mutoonHoldings.create({record});
+    savedId=saved.id;
    }
   }
   const {records}=await zite.mutoonHoldings.findAll({filters:{ownerId},limit:2000});
-  return {holdings:records.filter(r=>r.ownerId===ownerId).map(r=>({id:r.id,catalogId:(r as typeof r & {catalogId?:string}).catalogId,name:r.name||'',category:r.category||'',sanadText:r.sanadText||'',wordingText:r.wordingText||'',introductionId:r.introductionId||'',conclusionId:r.conclusionId||'',sanadFormatting:r.sanadFormatting||''}))};
+  return {savedId,holdings:records.filter(r=>r.ownerId===ownerId).sort((a,b)=>(a.sortOrder??0)-(b.sortOrder??0)||a.id.localeCompare(b.id)).map(r=>({id:r.id,label:r.label,teacher:r.teacher,archived:r.archived,sortOrder:r.sortOrder,catalogId:(r as typeof r & {catalogId?:string}).catalogId,name:r.name||'',category:r.category||'',sanadText:r.sanadText||'',wordingText:r.wordingText||'',introductionId:r.introductionId||'',conclusionId:r.conclusionId||'',sanadFormatting:r.sanadFormatting||''}))};
  }
 });

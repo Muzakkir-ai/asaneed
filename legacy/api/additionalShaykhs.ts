@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {sanadNarratorCount} from '../lib/sanadNarratorCount';
 import {assembleOrderedSanads} from '../lib/assembleOrderedSanads';
 import {orderedSanadIds,orderedSanadPreviewSchema,personalBranchDiagram,resolveOrderedSanads,type OrderedSanadProvenance} from '../lib/orderedSanads';
@@ -21,12 +22,12 @@ import {assembleHoldingIjazah} from '../lib/assembleHoldingIjazah';
 import {reachesJunction} from '../lib/personalSanadValidation';
 
 const choice=z.object({qariId:z.string(),rawi:z.string()});
-const matn=z.object({id:z.string().uuid().optional(),catalogId:z.string().uuid().optional(),name:z.string().trim().min(1).max(200),category:z.string().trim().min(1).max(120),sanadText:z.string().min(1).max(60000).refine(v=>!!v.trim(),'Complete sanad required'),wordingText:z.string().max(30000).default(''),introductionId:z.string().default(''),conclusionId:z.string().default(''),sanadFormatting:z.string().default('')});
+const matn=z.object({createdAt:z.string().optional(),modifiedAt:z.string().optional(),label:z.string().trim().max(120).optional(),teacher:z.string().trim().max(240).optional(),archived:z.boolean().optional(),sortOrder:z.number().int().optional(),id:z.string().uuid().optional(),catalogId:z.string().uuid().optional(),name:z.string().trim().min(1).max(200),category:z.string().trim().min(1).max(120),sanadText:z.string().min(1).max(60000).refine(v=>!!v.trim(),'Complete sanad required'),wordingText:z.string().max(30000).default(''),introductionId:z.string().default(''),conclusionId:z.string().default(''),sanadFormatting:z.string().default('')});
 const kubraSanadMode=z.enum(['shared','separate','individual']);
 const shaykh=z.object({savedReadings:z.array(choice.extend({id:z.string()})).default([]),continuationId:z.string().uuid().nullable().optional(),kubraContinuationId:z.string().uuid().nullable().optional(),kubraSanadMode:kubraSanadMode.default('shared'),individualSughra:z.boolean().default(false),kubraPersonalChain:z.string().default(''),kubraPersonalPersonIds:z.array(z.string()).default([]),kubraJunction:z.enum(['ubaydi','jazari']).default('ubaydi'),libraryKubra:z.boolean().default(false),variants:z.array(choice.extend({id:z.string(),name:z.string()})).default([]),sharedSughraSanad:z.boolean().default(false),personalPersonIds:z.array(z.string()).default([]),preparedShared:z.object({version:z.literal(1),tokens:z.array(z.object({before:z.string(),name:z.string()})),suffix:z.string(),reviewed:z.boolean()}).nullable().optional(),
  id:z.string(),name:z.string(),qualification:z.string(),teachingRole:z.string(),
  madrasaName:z.string(),madrasaPlace:z.string(),personalChain:z.string(),
- routes:z.array(z.object({qariId:z.string(),rawi:z.string(),tariqNumber:z.string(),tariqName:z.string(),automatic:z.boolean().optional()})),junction:z.enum(['ubaydi','jazari']),readings:z.array(choice),email:z.string(),mutoon:z.array(matn),
+ routes:z.array(z.object({qariId:z.string(),rawi:z.string(),tariqNumber:z.string(),tariqName:z.string(),automatic:z.boolean().optional()})),junction:z.enum(['ubaydi','jazari']),readings:z.array(choice),email:z.string(),mutoonRevision:z.string().optional(),mutoon:z.array(matn),
 });
 export default createEndpoint({
  description:'Shared extra sheikh profiles and administrator-supervised sanad drafts',
@@ -36,16 +37,22 @@ export default createEndpoint({
    name:z.string().optional(),qualification:z.string().optional(),teachingRole:z.string().optional(),
    madrasaName:z.string().optional(),madrasaPlace:z.string().optional(),
    libraryKubra:z.boolean().optional(),kubraSanadMode:kubraSanadMode.optional(),individualSughra:z.boolean().optional(),sanadScope:z.enum(['sughra','kubra']).optional(),personalSanadId:z.string().uuid().optional(),personalSanadIds:orderedSanadIds.optional(),previewOnly:z.boolean().optional(),readinessOnly:z.boolean().optional(),sharedSughraSanad:z.boolean().optional(),personalPersonIds:z.array(z.string().uuid()).max(100).optional(),personalChain:z.string().optional(),junction:z.enum(['ubaydi','jazari']).optional(),
-   readings:z.array(choice).optional(),email:z.string().email().or(z.literal('')).optional(),mutoon:z.array(matn).max(100).optional(),
+   mutoonRevision:z.string().optional(),readings:z.array(choice).optional(),email:z.string().email().or(z.literal('')).optional(),mutoon:z.array(matn).max(100).optional(),
    tariqNumber:z.string().regex(/^[0-9]{2,4}$/).or(z.literal('')).default(''),qariId:z.string().optional(),rawi:z.string().optional(),studentName:z.string().optional(),studentId:z.string().uuid().optional(),createStudent:z.boolean().optional(),
    completionDate:z.string().optional(),hijriDayOffset:z.number().int().min(-2).max(2).optional(),notes:z.string().max(10000).optional(),
  }),
- outputSchema:z.object({sheikhs:z.array(shaykh),createdCertificateId:z.string().optional(),ready:z.literal(true).optional(),preview:orderedSanadPreviewSchema.optional()}),
+ outputSchema:z.object({savedShaykhId:z.string().optional(),sheikhs:z.array(shaykh),createdCertificateId:z.string().optional(),ready:z.literal(true).optional(),preview:orderedSanadPreviewSchema.optional()}),
  execute:async({input,context})=>{
+  let savedShaykhId:string|undefined;
   if(input.readinessOnly&&input.action!=='issue')throw Error('التحقق متاح للإصدار فقط');
   if(!(await isAppAdmin(context.user.email)))throw new Error('Permission denied');
   let {records:extensions}=await zite.additionalShaykhExtensions.findAll({limit:2000});
-  const extensionFor=(id:string)=>extensions.find(e=>e.shaykhId===id);
+  const revisionOf=(raw?:string)=>createHash('sha256').update(raw||'[]').digest('hex');
+  const extensionFor=(id:string)=>{
+   const matches=extensions.filter(e=>e.shaykhId===id);
+   if(matches.length>1)throw Error('تعددت سجلات هذا الشيخ؛ يلزم التحقق قبل الحفظ');
+   return matches[0];
+  };
   const {records:routeRecords}=await zite.additionalShaykhReadingSanads.findAll({limit:2000});
   const {records:profiles}=await zite.additionalShaykhs.findAll({limit:2000});
   const library=(input.libraryKubra===true||profiles.some(usesLibraryKubra))?await loadBuilderLibrary(requestContext().client):null;
@@ -54,10 +61,10 @@ export default createEndpoint({
   const serialize=(x:any)=>{
     let readings: {qariId:string;rawi:string}[]=[];
     try{readings=JSON.parse(x.readingsJson||'[]');}catch{}
-    const extension=extensionFor(x.id);let mutoon: z.infer<typeof matn>[]=[];try{mutoon=matn.array().parse(JSON.parse(extension?.mutoonJson||'[]'));}catch{}
+    const extension=extensionFor(x.id);const mutoon=matn.array().parse(JSON.parse(extension?.mutoonJson||'[]'));
     const libraryKubra=usesLibraryKubra(x);
     const variants=routeRecords.filter(r=>r.shaykhId===x.id&&r.variantName).map(r=>({id:r.id,qariId:r.qariId||'',rawi:r.rawi||'',name:r.variantName!}));
-    return {savedReadings:routeRecords.filter(r=>r.shaykhId===x.id&&!r.variantName&&!r.tariqNumber&&r.sanadText?.trim()).map(r=>({id:r.id,qariId:r.qariId||'',rawi:r.rawi||''})),continuationId:x.continuationId,kubraContinuationId:x.kubraContinuationId,libraryKubra,variants,kubraSanadMode:x.kubraSanadMode,individualSughra:x.individualSughra,kubraPersonalChain:x.kubraPersonalChain,kubraPersonalPersonIds:x.kubraPersonalPersonIds,kubraJunction:x.kubraJunction,sharedSughraSanad:usesSharedSughra(x),personalPersonIds:x.personalPersonIds||[],preparedShared:x.prepareSharedNarratorBoxes?prepareSavedSanadPeople(x.personalChain||'',x.sharedPeopleReviewed===true):null,routes:[...(libraryKubra?automaticChoices:[]),...routeRecords.filter(r=>r.shaykhId===x.id&&r.tariqNumber&&r.tariqName).map(r=>({qariId:r.qariId||'',rawi:r.rawi||'',tariqNumber:r.tariqNumber||'',tariqName:r.tariqName||''})).filter(r=>!libraryKubra||!automatic.some(a=>a.tariqNumber===r.tariqNumber&&a.rawi===r.rawi&&a.qariId===r.qariId))],id:x.id,email:extension?.email||'',mutoon,name:x.name||'',qualification:x.qualification||'',teachingRole:x.teachingRole||'',
+    return {savedReadings:routeRecords.filter(r=>r.shaykhId===x.id&&!r.variantName&&!r.tariqNumber&&r.sanadText?.trim()).map(r=>({id:r.id,qariId:r.qariId||'',rawi:r.rawi||''})),continuationId:x.continuationId,kubraContinuationId:x.kubraContinuationId,libraryKubra,variants,kubraSanadMode:x.kubraSanadMode,individualSughra:x.individualSughra,kubraPersonalChain:x.kubraPersonalChain,kubraPersonalPersonIds:x.kubraPersonalPersonIds,kubraJunction:x.kubraJunction,sharedSughraSanad:usesSharedSughra(x),personalPersonIds:x.personalPersonIds||[],preparedShared:x.prepareSharedNarratorBoxes?prepareSavedSanadPeople(x.personalChain||'',x.sharedPeopleReviewed===true):null,routes:[...(libraryKubra?automaticChoices:[]),...routeRecords.filter(r=>r.shaykhId===x.id&&r.tariqNumber&&r.tariqName).map(r=>({qariId:r.qariId||'',rawi:r.rawi||'',tariqNumber:r.tariqNumber||'',tariqName:r.tariqName||''})).filter(r=>!libraryKubra||!automatic.some(a=>a.tariqNumber===r.tariqNumber&&a.rawi===r.rawi&&a.qariId===r.qariId))],id:x.id,mutoonRevision:revisionOf(extension?.mutoonJson),email:extension?.email||'',mutoon,name:x.name||'',qualification:x.qualification||'',teachingRole:x.teachingRole||'',
       madrasaName:x.madrasaName||'',madrasaPlace:x.madrasaPlace||'',personalChain:x.personalChain||'',
       junction:(x.junction==='jazari'?'jazari':'ubaydi') as 'ubaydi'|'jazari',readings};
   };
@@ -86,8 +93,14 @@ export default createEndpoint({
    if(!readings.length&&!input.mutoon?.length&&!(input.libraryKubra??(existing&&usesLibraryKubra(existing))))throw new Error('Add a qiraat riwayah or a matn');
    if(readings.some(r=>!QURRA.some(q=>q.id===r.qariId&&q.rawis.some(v=>v===r.rawi))))throw new Error('Choose the ijazah riwayat');
    if(input.id&&!existing)throw new Error('Unknown sheikh');
+   const previousExtension=existing?extensionFor(existing.id):undefined;
+   if(input.mutoonRevision&&input.mutoonRevision!==revisionOf(previousExtension?.mutoonJson))throw Error('تغيرت أسانيد الشيخ؛ أعد تحميل الملف قبل الحفظ');
    const previousMutoon=existing?serialize(existing).mutoon:[];
-   const mutoon=(input.mutoon??previousMutoon).map(m=>({...m,id:m.id||crypto.randomUUID()}));
+   const mutoon=(input.mutoon??previousMutoon).map(m=>{
+    const previous=previousMutoon.find(row=>row.id&&row.id===m.id);
+    const now=new Date().toISOString();
+    return {...m,id:m.id||crypto.randomUUID(),createdAt:previous?.createdAt??now,modifiedAt:previous&&JSON.stringify(previous)===JSON.stringify(m)?previous.modifiedAt:now};
+   });
    if(new Set(mutoon.map(m=>m.id)).size!==mutoon.length)throw Error('Duplicate matn identity');
    const catalogIds=[...new Set(mutoon.flatMap(item=>item.catalogId?[item.catalogId]:[]))];
    if(catalogIds.length){
@@ -111,8 +124,9 @@ export default createEndpoint({
     readingsJson:JSON.stringify([...new Map(readings.map(x=>[x.qariId+'|'+x.rawi,x])).values()]),
     personalChain,junction:input.junction||existing?.junction||'ubaydi',createdBy:existing?.createdBy||context.user.id};
    const saved=existing?await zite.additionalShaykhs.update({id:existing.id,record}):await zite.additionalShaykhs.create({record});
+   savedShaykhId=saved.id;
    const extension=extensionFor(saved.id);const extRecord={name:name,shaykhId:saved.id,email:input.email?.trim().toLowerCase()||'',mutoonJson:JSON.stringify(mutoon)};
-   if(extension)await zite.additionalShaykhExtensions.update({id:extension.id,record:extRecord});
+   if(extension)await zite.additionalShaykhExtensions.update({id:extension.id,record:{...extRecord,expectedMutoonJson:extension.mutoonJson??null}});
    else await zite.additionalShaykhExtensions.create({record:extRecord});
   }
   if(input.action==='issue'){
@@ -222,6 +236,6 @@ export default createEndpoint({
   }
   if(input.action==='save')extensions=(await zite.additionalShaykhExtensions.findAll({limit:2000})).records;
   const {records:all}=await zite.additionalShaykhs.findAll({limit:2000});
-  return {sheikhs:all.map(serialize),...(createdCertificateId?{createdCertificateId}:{})};
+  return {savedShaykhId,sheikhs:all.map(serialize),...(createdCertificateId?{createdCertificateId}:{})};
  }
 });

@@ -28,6 +28,13 @@ const assert=require('node:assert/strict'),fs=require('fs'),Module=require('modu
   assert.equal(rows.holdings[0].sanadText,text);assert.equal(rows.holdings[0].wordingText,text);assert.equal(rows.holdings[0].sanadFormatting,format);
   await assert.rejects(()=>holding.execute({context,input:{action:'save',name:'Blank',category:'Test',sanadText:'  \n '}}));
   const presentation=JSON.stringify({version:2,formats:JSON.parse(format),heading:{version:1,mainHeightPt:60,secondaryHeightPt:30,lineGapMm:4,afterGapMm:8}});await holding.execute({context,input:{action:'save',id:rows.holdings[0].id,sanadFormatting:presentation}});assert.equal(rows.holdings[0].sanadFormatting,presentation);await holding.execute({context,input:{action:'save',id:rows.holdings[0].id,wordingText:'Updated'}});assert.equal(rows.holdings[0].sanadFormatting,presentation,'unrelated edits preserve saved heading');
+  const second=await holding.execute({context,input:{...holdingInput,catalogId,label:'الثاني'}});
+  assert.notEqual(second.savedId,rows.holdings[0].id);
+  const reload=await holding.execute({context,input:{action:'list'}});
+  assert.equal(reload.holdings.filter(r=>r.catalogId===catalogId).length,2);
+  const archived=await holding.execute({context,input:{action:'save',id:second.savedId,label:'معدل',archived:true,sortOrder:-1}});
+  assert.equal(archived.holdings[0].id,second.savedId);assert.equal(archived.holdings[0].archived,true);
+  await assert.rejects(()=>holding.execute({context:{user:{id:'other'}},input:{action:'save',id:second.savedId,label:'denied'}}));
   rows.holdings.push({id:'legacy',ownerId:'owner',name:'Legacy',category:'Test',sanadText:text});
   await holding.execute({context,input:{action:'save',id:'legacy',name:'Renamed legacy'}});
   assert.equal(rows.holdings.at(-1).name,'Renamed legacy');

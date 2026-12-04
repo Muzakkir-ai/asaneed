@@ -37,6 +37,7 @@ const api={contentManagement:async()=>({actorId:'synthetic-staff',catalog,reques
  const options=()=>[...document.querySelectorAll('select')[0].options].map(o=>o.value);
  await act(async()=>root.render(React.createElement(editor.default,{selectedMatn:catalog[0]})));
  assert.deepEqual(options(),['','linked','other','personal']);
+ await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='تعديل').click());
  assert.equal(document.querySelector('select').value,'personal');
  await act(async()=>root.render(React.createElement(page)));
  const buttons=()=>[...document.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')).filter(Boolean);

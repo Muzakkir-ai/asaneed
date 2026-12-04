@@ -511,7 +511,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       // don't export stale DOM or reset the user's unsaved print settings.
       if(isDraft){
         const fresh=await certificateDraftPreview({certificateId:cert.id});
-        if(!draftData||fresh.chain!==draftData.chain){
+        if(!draftData||fresh.chain!==draftData.chain||fresh.previewRevision!==draftData.previewRevision){
           setDraftData(null);setPrintPermission('checking');setPreviewAttempt(v=>v+1);
           toast.error('تغير نص السند؛ راجع المعاينة الجديدة قبل حفظ PDF');
           return;
@@ -539,6 +539,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     setSavingFormat(true);
     try{
       await certificateDraftFormatting({action:'save',certificateId:cert.id,settings:printSettings()});
+      if(matnDocument)setDraftData(await certificateDraftPreview({certificateId:cert.id}));
       toast.success('حُفظ تنسيق هذه الشهادة كمسودة — دون اعتماد نهائي');
     }catch(e){toast.error(e instanceof Error?e.message:'تعذر حفظ تنسيق المسودة');}
     finally{setSavingFormat(false);}
@@ -561,7 +562,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     setFinalizing(true);
     try{
       if(!draftData)throw Error('راجع معاينة الشهادة أولًا');
-      const result=await finalizeCertificate({certificateId:cert.id,settings:printSettings(),expectedChain:draftData.chain});
+      const result=await finalizeCertificate({certificateId:cert.id,settings:printSettings(),expectedChain:draftData.chain,previewRevision:draftData.previewRevision});
       setConfirmFinal(false);
       toast.success('اعتمدت الشهادة وأُنشئت نسختها النهائية');
       onFinalized(result);
