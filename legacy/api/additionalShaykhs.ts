@@ -96,11 +96,13 @@ export default createEndpoint({
    const previousExtension=existing?extensionFor(existing.id):undefined;
    if(input.mutoonRevision&&input.mutoonRevision!==revisionOf(previousExtension?.mutoonJson))throw Error('تغيرت أسانيد الشيخ؛ أعد تحميل الملف قبل الحفظ');
    const previousMutoon=existing?serialize(existing).mutoon:[];
+   const stored=JSON.parse(previousExtension?.mutoonJson||'[]') as Record<string,unknown>[];
    const mutoon=(input.mutoon??previousMutoon).map(m=>{
     const previous=previousMutoon.find(row=>row.id&&row.id===m.id);
     const now=new Date().toISOString();
-    return {...m,id:m.id||crypto.randomUUID(),createdAt:previous?.createdAt??now,modifiedAt:previous&&JSON.stringify(previous)===JSON.stringify(m)?previous.modifiedAt:now};
+    return {...(m.id?stored.find(row=>row.id===m.id):undefined),...m,id:m.id||crypto.randomUUID(),createdAt:previous?.createdAt??now,modifiedAt:previous&&JSON.stringify(previous)===JSON.stringify(m)?previous.modifiedAt:now};
    });
+   if(previousMutoon.some(previous=>previous.id&&!mutoon.some(m=>m.id===previous.id)))throw Error('تغيرت قائمة الأسانيد؛ استخدم الأرشفة أو أعد تحميل الملف');
    if(new Set(mutoon.map(m=>m.id)).size!==mutoon.length)throw Error('Duplicate matn identity');
    const catalogIds=[...new Set(mutoon.flatMap(item=>item.catalogId?[item.catalogId]:[]))];
    if(catalogIds.length){

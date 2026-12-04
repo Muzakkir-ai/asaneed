@@ -20,7 +20,7 @@ end $$;
 create trigger compare_shaykh_holdings before update on public.workspace_records for each row
  when (new.kind='additionalShaykhExtensions') execute function private.compare_shaykh_holdings();
 
--- Resolve under the caller's RLS context. Lock every mutable input until the enclosing
+-- Check the authenticated issuer explicitly before reading and locking source rows for the enclosing
 -- creation, confirmation or finalization transaction finishes.
 create function public.read_matn_source(target_issuer uuid, ref jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
@@ -55,6 +55,9 @@ begin
    select w.payload into strict template from public.workspace_records w where w.kind='mutoonTextTemplates' and w.id=template_id::uuid
     and (w.payload->>'ownerId'=auth.uid()::text or ((coalesce(w.payload->>'ownerId','')='' or w.payload->>'reusable'='true')
     and coalesce(w.payload->>'status','published')='published')) for share;
+   if (template_id=holding->>'introductionId' and template->>'kind' is distinct from 'introduction') or
+      (template_id=holding->>'conclusionId' and template->>'kind' is distinct from 'conclusion') then raise exception 'Template kind mismatch';end if;
+   if nullif(btrim(template->>'body'),'') is null then raise exception 'Template body required';end if;
    templates:=templates||jsonb_build_array(template||jsonb_build_object('id',template_id));
   end if;
  end loop;
@@ -93,7 +96,7 @@ end $$;
 
 -- The existing finalization RPC inserts its snapshot while holding the draft row lock.
 create function private.verify_matn_snapshot_source() returns trigger language plpgsql set search_path='' as $$
-declare c public.certificates; original jsonb; rendered jsonb; ref jsonb; revision text;
+declare c public.certificates; original jsonb; rendered jsonb; ref jsonb; facts jsonb;
 begin
  select * into strict c from public.certificates where id=new.certificate_id;
  if c.status='finalized' then return new;end if;
@@ -110,16 +113,45 @@ begin
   nullif(c.draft->'editor'->>'additionalShaykh',''),nullif(original->'sourceMatn'->>'guestId',''),'')
  then raise exception 'Certificate source type changed';end if;
  if ref->>'id' is distinct from rendered->'sourceMatn'->>'id' then raise exception 'Source identity changed';end if;
- revision:=public.read_matn_source(c.issuer_id,(rendered->'sourceMatn')||jsonb_build_object('id',ref->>'id'))->>'revision';
- if revision is distinct from rendered->>'sourceRevision' then raise exception 'Refresh the matn preview';end if;
+ facts:=public.read_matn_source(c.issuer_id,(rendered->'sourceMatn')||jsonb_build_object('id',ref->>'id'));
+ if facts->'holding'->>'sanadText' is distinct from rendered->>'sanad' then raise exception 'Refresh the matn preview';end if;
+ if facts->>'revision' is distinct from rendered->>'sourceRevision' then raise exception 'Refresh the matn preview';end if;
  return new;
 end $$;
 create trigger verify_matn_snapshot_source before insert on public.certificate_snapshots for each row execute function private.verify_matn_snapshot_source();
 revoke all on function public.read_matn_source(uuid,jsonb), public.create_matn_draft(uuid,jsonb,text,uuid,text,boolean,date,jsonb) from public,anon;
 grant execute on function public.read_matn_source(uuid,jsonb), public.create_matn_draft(uuid,jsonb,text,uuid,text,boolean,date,jsonb) to authenticated;
+-- Count the entire issuer-scoped candidate set before proposing any historical link.
+create function public.propose_matn_source(target_issuer uuid,scope_ref jsonb,doc jsonb)
+returns jsonb language plpgsql security invoker set search_path='' as $$
+declare old_ref jsonb:=doc->'sourceMatn'; ext jsonb; eligible bigint; candidate text;
+begin
+ if not private.issuance_allowed() or not private.can_manage_issuer(target_issuer) then raise exception 'Issuer access required';end if;
+ if scope_ref->>'sourceType'='additional' then
+  if not private.is_admin() or target_issuer::text is distinct from scope_ref->>'guestId' then raise exception 'Additional issuer mismatch';end if;
+ elsif not exists(select 1 from public.issuers i join public.accounts a on i.print_profile->>'personalAccount'=a.id::text
+  where i.id=target_issuer and a.active and a.auth_user_id=auth.uid()) then raise exception 'Personal issuer mismatch';end if;
+  if scope_ref->>'sourceType'='additional' then
+   select payload into strict ext from public.workspace_records where kind='additionalShaykhExtensions' and payload->>'shaykhId'=target_issuer::text;
+  end if;
+  with candidates as (
+   select m as holding from jsonb_array_elements((ext->>'mutoonJson')::jsonb) m
+   union all select payload||jsonb_build_object('id',id) from public.workspace_records
+    where ext is null and kind='mutoonHoldings' and payload->>'ownerId'=auth.uid()::text
+  ) select count(*),min(holding->>'id') into eligible,candidate from candidates
+   where coalesce(holding->>'archived','false')='false' and holding->>'sanadText'=doc->>'sanad' and
+    case when nullif(old_ref->>'catalogId','') is not null then holding->>'catalogId'=old_ref->>'catalogId'
+    else holding->>'name'=coalesce(old_ref->>'name',doc->>'bookName') end;
+
+ return jsonb_build_object('status',case when eligible=0 then 'missing' when eligible>1 then 'ambiguous' else 'review' end,
+  'id',case when eligible=1 then candidate end);
+end $$;
+revoke all on function public.propose_matn_source(uuid,jsonb,jsonb) from public,anon;
+grant execute on function public.propose_matn_source(uuid,jsonb,jsonb) to authenticated;
+
 create function public.confirm_matn_source(target uuid,expected_binding jsonb,expected_metadata text,proposed jsonb,revision text)
 returns void language plpgsql security invoker set search_path='' as $$
-declare doc jsonb; eligible bigint; ext jsonb; c public.certificates; metadata text; old_ref jsonb; facts jsonb;
+declare doc jsonb; c public.certificates; metadata text; old_ref jsonb; facts jsonb;
 begin
  select * into strict c from public.certificates where id=target and status='draft' for update;
  select s.body->'editor'->>'matnFormatting' into strict metadata from public.sanads s where s.id=c.sanad_id and s.issuer_id=c.issuer_id for share;
@@ -129,21 +161,11 @@ begin
  doc:=metadata::jsonb->'document';
  if nullif(btrim(doc->>'bookName'),'') is null or nullif(btrim(doc->>'sanad'),'') is null then raise exception 'Historical exception';end if;
  old_ref:=coalesce(expected_binding,metadata::jsonb->'document'->'sourceMatn');
+ if nullif(old_ref->>'catalogId','') is not null and old_ref->>'catalogId' is distinct from proposed->>'catalogId' then raise exception 'Select a holding for the same matn';end if;
  if coalesce(old_ref->>'guestId','')<>'' and proposed->>'guestId' is distinct from old_ref->>'guestId' then raise exception 'Additional issuer mismatch';end if;
  if coalesce(old_ref->>'id','') ~ '^[0-9]*$' then
   if facts->'holding'->>'sanadText' is distinct from doc->>'sanad' then raise exception 'Historical text mismatch';end if;
-  if proposed->>'sourceType'='additional' then
-   select payload into strict ext from public.workspace_records where kind='additionalShaykhExtensions' and payload->>'shaykhId'=c.issuer_id::text;
-  end if;
-  with candidates as (
-   select m as holding from jsonb_array_elements((ext->>'mutoonJson')::jsonb) m
-   union all select payload||jsonb_build_object('id',id) from public.workspace_records
-    where ext is null and kind='mutoonHoldings' and payload->>'ownerId'=auth.uid()::text
-  ) select case when bool_or(holding->>'id'=proposed->>'id') then count(*) else 0 end into eligible from candidates
-   where coalesce(holding->>'archived','false')='false' and holding->>'sanadText'=doc->>'sanad' and
-    case when nullif(old_ref->>'catalogId','') is not null then holding->>'catalogId'=old_ref->>'catalogId'
-    else holding->>'name'=coalesce(old_ref->>'name',doc->>'bookName') end;
-  if eligible<>1 then raise exception 'Historical source requires a unique exact match';end if;
+  if public.propose_matn_source(c.issuer_id,proposed,doc)->>'id' is distinct from proposed->>'id' then raise exception 'Historical source requires a unique exact match';end if;
  end if;
  update public.certificates set draft=jsonb_set(draft,'{matnSource}',proposed) where id=c.id;
 end $$;

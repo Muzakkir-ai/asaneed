@@ -6,6 +6,12 @@ export async function readMatnSourceDocument(client:SupabaseClient,issuerId:stri
  const {data,error}=await client.rpc('read_matn_source',{target_issuer:issuerId,ref});
  if(error||!data?.revision||typeof data.holding?.name!=='string'||!data.holding.name.trim()||typeof data.holding?.sanadText!=='string'||!data.holding.sanadText.trim())throw Error('تعذر التحقق من مصدر السند أو نماذجه؛ راجع السند المرتبط');
  const {holding,catalog,templates,revision}=data;
+ for(const raw of [holding.sanadFormatting,...templates.map((t:{formatting?:string})=>t.formatting)]){
+  if(!raw)continue;
+  let parsed;try{parsed=JSON.parse(raw);}catch{throw Error('تنسيق السند غير صالح؛ راجع المصدر');}
+  const formats=Array.isArray(parsed)?parsed:parsed?.formats;
+  if(!Array.isArray(formats)||matnFormats(raw).length!==formats.length)throw Error('تنسيق السند غير صالح؛ راجع المصدر');
+ }
  const intro=templates.find((t:{id:string})=>t.id===holding.introductionId);
  const end=templates.find((t:{id:string})=>t.id===holding.conclusionId);
  const name=catalog?.title||holding.name;

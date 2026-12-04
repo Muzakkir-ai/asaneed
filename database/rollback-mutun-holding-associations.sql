@@ -8,6 +8,7 @@ drop function private.compare_shaykh_holdings();
 drop trigger verify_matn_snapshot_source on public.certificate_snapshots;
 drop function private.verify_matn_snapshot_source();
 drop function public.confirm_matn_source(uuid,jsonb,text,jsonb,text);
+drop function public.propose_matn_source(uuid,jsonb,jsonb);
 drop function public.create_matn_draft(uuid,jsonb,text,uuid,text,boolean,date,jsonb);
 drop function public.read_matn_source(uuid,jsonb);
 commit;

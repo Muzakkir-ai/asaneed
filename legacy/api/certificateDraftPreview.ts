@@ -26,7 +26,7 @@ export default createEndpoint({
   if(cert.publicationStatus!=='draft')throw new Error('الشهادة نهائية؛ اعرض النسخة المحفوظة');
   const sanadId=first(cert.sanad);
   if(!sanadId)throw new Error('اختر سندًا للشهادة');
-  const current=await getDraftSanadForCertificate(sanadId,issuer,cert.id,cert.matnSource);
+  const current=await getDraftSanadForCertificate(sanadId,issuer,cert.id,cert.matnSource,cert);
   const chain=current.chain;
   const [sourceFormatting,profiles,users,extraSheikhs,styleRecord]=await Promise.all([
    collectSnapshotFormatting(sanadId,issuer,chain,'matnDocument' in current?current.matnDocument:undefined),

@@ -40,7 +40,7 @@ export default createEndpoint({
   if(existing.some(s=>s.ownerId!==issuer))throw new Error('صاحب النسخة المحفوظة لا يطابق المُجيز');
   const sanadId=first(cert.sanad);
   if(!sanadId)throw new Error('لا يوجد سند لهذه الشهادة');
-  const resolved=await getDraftSanadForCertificate(sanadId,issuer,cert.id,cert.matnSource);
+  const resolved=await getDraftSanadForCertificate(sanadId,issuer,cert.id,cert.matnSource,cert);
   const chain=resolved.chain;
   if(input.expectedChain!==undefined&&input.expectedChain!==chain)throw Error('تغير نص السند؛ افتح المعاينة الجديدة قبل الاعتماد النهائي');
   const sourceFormatting=await collectSnapshotFormatting(sanadId,issuer,chain,'matnDocument' in resolved?resolved.matnDocument:undefined);
@@ -59,10 +59,12 @@ export default createEndpoint({
   const users=await zite.auth.findAllUsers({appIds:['qkvfmeznbu'],limit:2000});
   const u=users.records.find(u=>u.id===issuer);
   const issuerDisplayName=guest?.name?.trim()||profile?.printedName?.trim()||u?.name?.trim()||[u?.firstName,u?.lastName].filter(Boolean).join(' ')||u?.email||'';
+  let reviewedStyle:unknown=null;
   if(current.matnDocument){
    if(current.matnDocument.sourceReviewRequired)throw Error('يجب تأكيد ارتباط السند التاريخي قبل الاعتماد');
    const {data:latest,error}=await client.from('certificates').select('draft').eq('id',cert.id).maybeSingle();
    if(error)throw Error(error.message);
+   reviewedStyle=latest?.draft?.certificatePrintStyle??null;
    if(input.previewRevision!==matnReviewRevision(cert.id,sourceFormatting,latest?.draft?.certificatePrintStyle,cert.studentId,cert.studentName,cert.completionDate,issuerDisplayName,footerProfile))throw Error('تغير مصدر الشهادة؛ راجع المعاينة الجديدة قبل الاعتماد');
   }
   const registrationNumber=await ensureCertificateRegistration(cert.id);
@@ -70,7 +72,7 @@ export default createEndpoint({
   const {records:sources}=await zite.assetSources.findAll({filters:{key:'default'},limit:1});
   const source=sources[0];
   const artworkSnapshot={base:source?cdnBase(source.gitHubRepository||'',source.revision||source.branch||'main'):'',artwork:artworkListSchema.catch([]).parse(source?.artwork||[]),issuerNumber:registrationNumber.slice(2,4)};
-  const formatting=JSON.stringify({headerPosition:'fixed',footerWidthLinked:true,matnDocument:current.matnDocument,matnApproval:current.matnDocument?{style:cert.draftPrintStyle??null,studentId:cert.studentId,completionDate:cert.completionDate}:undefined,matnHeadingArtwork:!!current.matnDocument,transmission:current.transmission,orderedSanads:current.orderedSanads,routeEmphasis:current.routeEmphasis,artworkSnapshot,phrases:current.phrases||[],settings:input.settings,footerProfile,issuerDisplayName,registrationNumber,verificationToken,printMode:'number'});
+  const formatting=JSON.stringify({headerPosition:'fixed',footerWidthLinked:true,matnDocument:current.matnDocument,matnApproval:current.matnDocument?{style:reviewedStyle,studentId:cert.studentId,completionDate:cert.completionDate}:undefined,matnHeadingArtwork:!!current.matnDocument,transmission:current.transmission,orderedSanads:current.orderedSanads,routeEmphasis:current.routeEmphasis,artworkSnapshot,phrases:current.phrases||[],settings:input.settings,footerProfile,issuerDisplayName,registrationNumber,verificationToken,printMode:'number'});
   const heading=chain.match(/^【بيان القراءة:([^】]+)】/)?.[1]||'';
   const {error}=await client.rpc('finalize_certificate',{certificate_id:cert.id,snapshot:{chain,heading,formatting}});
   if(error)throw new Error(error.message);

@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {createEndpoint} from 'zitejs/backend';
 import {zite} from 'zitejs/db';
 import {isAppAdmin} from '../lib/admin';
-import {assembleMatnCertificate,type MatnSource} from '../lib/matnCertificate';
+import {assembleMatnCertificate,storedMatnDocument,type MatnSource} from '../lib/matnCertificate';
 import {ensureCertificateRegistration} from '../lib/certificateRegistration';
 import {context as requestContext} from '../compat/context';
 const option=z.object({label:z.string().optional(),id:z.string(),name:z.string(),category:z.string(),sanadText:z.string(),wordingText:z.string()});
@@ -45,17 +45,24 @@ export default createEndpoint({
    const beforeRaw=sanad.matnFormatting||'';
    let original;try{original=JSON.parse(beforeRaw).document;}catch{}
    const before=JSON.stringify(original??null,null,2);
-   if(typeof original?.sanad!=='string'||!original.sanad.trim()||typeof original?.bookName!=='string'||!original.bookName.trim())return {options,review:{status:'exception' as const,before}};
+   if(!storedMatnDocument.safeParse(original).success)return {options,review:{status:'exception' as const,before:'null'}};
    const ref=cert.matnSource??original.sourceMatn;
    if(ref?.ownerId&&ref.ownerId!==uid||ref?.guestId&&ref.guestId!==guestId)throw Error('المصدر خارج نطاق المُجيز');
    const stable=typeof ref?.id==='string'&&!!ref.id&&!/^\d+$/.test(ref.id);
-   const candidates=stable?sources.filter(m=>m.id===(input.matnId||ref.id)):sources.filter(m=>
-    m.sanadText===original.sanad&&(ref?.catalogId?m.catalogId===ref.catalogId:m.name===(ref?.name||original.bookName)));
-   if(candidates.length!==1)return {options,review:{status:candidates.length?'ambiguous' as const:'missing' as const,before}};
-   const holding=candidates[0];
    const {client}=requestContext();
    const {data:record,error}=await client.from('certificates').select('issuer_id').eq('id',cert.id).single();
    if(error)throw Error(error.message);
+   let candidateId=input.matnId||ref?.id;
+   if(!stable){
+    const {data:match,error}=await client.rpc('propose_matn_source',{target_issuer:record.issuer_id,scope_ref:{guestId,sourceType:guestId?'additional':'personal'},doc:original});
+    if(error)throw Error(error.message);
+    if(!match?.id)return {options,review:{status:match?.status==='ambiguous'?'ambiguous' as const:'missing' as const,before}};
+    candidateId=match.id;
+    if(input.matnId&&input.matnId!==candidateId)throw Error('المصدر المحدد لا يطابق السند التاريخي');
+   }
+   const holding=sources.find(m=>m.id===candidateId);
+   if(!holding)return {options,review:{status:'missing' as const,before}};
+   if(stable&&holding.id!==ref.id&&!ref.catalogId&&holding.name!==(ref.name||original.bookName)||ref?.catalogId&&ref.catalogId!==holding.catalogId)throw Error('اختر سندًا من المتن نفسه');
    const proposed=await readMatnSourceDocument(client,record.issuer_id,{issuerId:record.issuer_id,sourceType:guestId?'additional':'personal',guestId,ownerId:uid,id:holding.id,catalogId:holding.catalogId});
    if(!stable&&proposed.sanad!==original.sanad)throw Error('تغير نص السند؛ أعد المراجعة');
    const after=JSON.stringify(proposed,null,2);
