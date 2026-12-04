@@ -72,7 +72,7 @@ export default createEndpoint({
   const {records:sources}=await zite.assetSources.findAll({filters:{key:'default'},limit:1});
   const source=sources[0];
   const artworkSnapshot={base:source?cdnBase(source.gitHubRepository||'',source.revision||source.branch||'main'):'',artwork:artworkListSchema.catch([]).parse(source?.artwork||[]),issuerNumber:registrationNumber.slice(2,4)};
-  const formatting=JSON.stringify({headerPosition:'fixed',footerWidthLinked:true,matnDocument:current.matnDocument,matnApproval:current.matnDocument?{style:reviewedStyle,studentId:cert.studentId,completionDate:cert.completionDate}:undefined,matnHeadingArtwork:!!current.matnDocument,transmission:current.transmission,orderedSanads:current.orderedSanads,routeEmphasis:current.routeEmphasis,artworkSnapshot,phrases:current.phrases||[],settings:input.settings,footerProfile,issuerDisplayName,registrationNumber,verificationToken,printMode:'number'});
+  const formatting=JSON.stringify({headerPosition:'fixed',footerWidthLinked:true,matnDocument:current.matnDocument,matnApproval:current.matnDocument?{style:reviewedStyle,studentId:cert.studentId,studentName:cert.studentName,completionDate:cert.completionDate}:undefined,matnHeadingArtwork:!!current.matnDocument,transmission:current.transmission,orderedSanads:current.orderedSanads,routeEmphasis:current.routeEmphasis,artworkSnapshot,phrases:current.phrases||[],settings:input.settings,footerProfile,issuerDisplayName,registrationNumber,verificationToken,printMode:'number'});
   const heading=chain.match(/^【بيان القراءة:([^】]+)】/)?.[1]||'';
   const {error}=await client.rpc('finalize_certificate',{certificate_id:cert.id,snapshot:{chain,heading,formatting}});
   if(error)throw new Error(error.message);

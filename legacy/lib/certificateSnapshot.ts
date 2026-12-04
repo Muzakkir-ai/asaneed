@@ -61,13 +61,13 @@ export async function currentMatnDocument(sanad:any,uid:string,override?:any){
   const scope={issuerId,guestId,ownerId:uid,sourceType:guestId?'additional':'personal'};
   const {data,error}=await context().client.rpc('propose_matn_source',{target_issuer:issuerId,scope_ref:scope,doc:original});
   if(error||!data?.id)throw new MatnSourceReviewError(matnReviewMessage);
-  const proposed=await readMatnSourceDocument(context().client,issuerId,{...scope,id:data.id,catalogId:ref?.catalogId});
+  const proposed=await readMatnSourceDocument(context().client,issuerId,{...scope,reviewSanadId:sanad.id,id:data.id,catalogId:ref?.catalogId});
   if(proposed.sanad!==original.sanad)throw new MatnSourceReviewError(matnReviewMessage);
   return {...proposed,sourceReviewRequired:true};
  }
  if(issuerId&&ref?.id&&!/^\d+$/.test(ref.id)){
   if(ref.issuerId&&ref.issuerId!==issuerId||ref.ownerId&&ref.ownerId!==uid||ref.guestId&&ref.guestId!==guestId)throw new MatnSourceReviewError(matnReviewMessage);
-  return readMatnSourceDocument(context().client,issuerId,{...ref,issuerId,ownerId:uid,guestId,sourceType:guestId?'additional':'personal'});
+  return readMatnSourceDocument(context().client,issuerId,{...ref,reviewSanadId:sanad.id,issuerId,ownerId:uid,guestId,sourceType:guestId?'additional':'personal'});
  }
  if(ref?.issuerId&&sanad._core?.issuer_id!==ref.issuerId)throw new MatnSourceReviewError(matnReviewMessage);
  if(ref?.ownerId&&ref.ownerId!==uid)throw new MatnSourceReviewError(matnReviewMessage);

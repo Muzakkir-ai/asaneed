@@ -26,11 +26,12 @@ create function public.read_matn_source(target_issuer uuid, ref jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
  issuer public.issuers; holding jsonb; extension jsonb; catalog jsonb;
- template jsonb; templates jsonb:='[]'; template_id text; account_id uuid;
+ template jsonb; templates jsonb:='[]'; template_id text; account_id uuid; appearance jsonb;
 begin
  if not private.issuance_allowed() or not private.can_manage_issuer(target_issuer) then
   raise exception 'Issuer access required' using errcode='42501';
  end if;
+ if ref->>'id' is null or ref->>'id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then raise exception 'Permanent holding ID required';end if;
  select * into strict issuer from public.issuers where id=target_issuer for share;
  if ref->>'issuerId' is distinct from target_issuer::text then raise exception 'Issuer mismatch'; end if;
  if ref->>'sourceType'='additional' then
@@ -61,7 +62,14 @@ begin
    templates:=templates||jsonb_build_array(template||jsonb_build_object('id',template_id));
   end if;
  end loop;
- return jsonb_build_object('holding',holding||jsonb_build_object('id',ref->>'id'),'catalog',catalog,'templates',templates,'revision',encode(sha256(convert_to(jsonb_build_array(target_issuer,ref->>'id',holding,catalog,templates,issuer.display_name,issuer.print_profile)::text,'UTF8')),'hex'));
+ select jsonb_agg(to_jsonb(style) order by style.id) into appearance from (
+  select w.id,w.payload from public.workspace_records w where
+   (w.kind='shaykhPrintProfiles' and w.payload->>'ownerId'=case when ref->>'sourceType'='additional' then 'guest:'||target_issuer::text else auth.uid()::text end)
+   or (w.kind='certificateAppearance' and ref->>'sourceType'='personal' and w.payload->>'ownerId'=auth.uid()::text)
+   or (w.kind='sanadPrintStyles' and w.payload->>'ownerId'=auth.uid()::text and w.payload->>'sanadId'=ref->>'reviewSanadId')
+   order by w.id for share
+ ) style;
+ return jsonb_build_object('holding',holding||jsonb_build_object('id',ref->>'id'),'catalog',catalog,'templates',templates,'revision',encode(sha256(convert_to(jsonb_build_array(target_issuer,ref->>'id',holding,catalog,templates,appearance,issuer.display_name,issuer.print_profile)::text,'UTF8')),'hex'));
 end $$;
 
 create function public.create_matn_draft(target_issuer uuid, metadata jsonb, assembled_chain text,
@@ -113,7 +121,9 @@ begin
   nullif(c.draft->'editor'->>'additionalShaykh',''),nullif(original->'sourceMatn'->>'guestId',''),'')
  then raise exception 'Certificate source type changed';end if;
  if ref->>'id' is distinct from rendered->'sourceMatn'->>'id' then raise exception 'Source identity changed';end if;
- facts:=public.read_matn_source(c.issuer_id,(rendered->'sourceMatn')||jsonb_build_object('id',ref->>'id'));
+ facts:=public.read_matn_source(c.issuer_id,(rendered->'sourceMatn')||jsonb_build_object('id',ref->>'id','reviewSanadId',c.sanad_id));
+ if ((new.content->>'formatting')::jsonb->'matnApproval'->>'studentName') is distinct from
+  (select s.display_name from public.students s where s.id=c.student_id for share) then raise exception 'Student changed after preview';end if;
  if facts->'holding'->>'sanadText' is distinct from rendered->>'sanad' then raise exception 'Refresh the matn preview';end if;
  if facts->>'revision' is distinct from rendered->>'sourceRevision' then raise exception 'Refresh the matn preview';end if;
  return new;
@@ -150,16 +160,18 @@ revoke all on function public.propose_matn_source(uuid,jsonb,jsonb) from public,
 grant execute on function public.propose_matn_source(uuid,jsonb,jsonb) to authenticated;
 
 create function public.confirm_matn_source(target uuid,expected_binding jsonb,expected_metadata text,proposed jsonb,revision text)
-returns void language plpgsql security invoker set search_path='' as $$
+returns void language plpgsql security definer set search_path='' as $$
 declare doc jsonb; c public.certificates; metadata text; old_ref jsonb; facts jsonb;
 begin
  select * into strict c from public.certificates where id=target and status='draft' for update;
+ if not private.issuance_allowed() or not private.can_manage_issuer(c.issuer_id) then raise exception 'Issuer access required';end if;
  select s.body->'editor'->>'matnFormatting' into strict metadata from public.sanads s where s.id=c.sanad_id and s.issuer_id=c.issuer_id for share;
  if metadata is distinct from expected_metadata or c.draft->'matnSource' is distinct from expected_binding then raise exception 'Draft changed';end if;
  facts:=public.read_matn_source(c.issuer_id,proposed);
  if facts->>'revision' is distinct from revision then raise exception 'Source changed';end if;
  doc:=metadata::jsonb->'document';
  if nullif(btrim(doc->>'bookName'),'') is null or nullif(btrim(doc->>'sanad'),'') is null then raise exception 'Historical exception';end if;
+ if coalesce(proposed->>'guestId','') is distinct from coalesce(nullif(c.draft->'editor'->>'additionalShaykh',''),nullif(doc->'sourceMatn'->>'guestId',''),'') then raise exception 'Certificate issuer mismatch';end if;
  old_ref:=coalesce(expected_binding,metadata::jsonb->'document'->'sourceMatn');
  if nullif(old_ref->>'catalogId','') is not null and old_ref->>'catalogId' is distinct from proposed->>'catalogId' then raise exception 'Select a holding for the same matn';end if;
  if coalesce(old_ref->>'guestId','')<>'' and proposed->>'guestId' is distinct from old_ref->>'guestId' then raise exception 'Additional issuer mismatch';end if;
@@ -171,4 +183,13 @@ begin
 end $$;
 revoke all on function public.confirm_matn_source(uuid,jsonb,text,jsonb,text) from public,anon;
 grant execute on function public.confirm_matn_source(uuid,jsonb,text,jsonb,text) to authenticated;
+-- A normal authenticated draft update can preserve the binding. Replacing it
+-- goes through the validated, definer-owned confirmation procedure above.
+create function private.guard_matn_binding() returns trigger language plpgsql set search_path='' as $$
+begin
+ if current_user='authenticated' and old.draft->'matnSource' is distinct from new.draft->'matnSource'
+ then raise exception 'Confirm the reviewed Matn source' using errcode='42501';end if;
+ return new;
+end $$;
+create trigger guard_matn_binding before update of draft on public.certificates for each row execute function private.guard_matn_binding();
 commit;

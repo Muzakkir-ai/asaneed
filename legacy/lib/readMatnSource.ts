@@ -2,7 +2,7 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import {defaultMatnWording,matnFormats} from './matnCertificate';
 import {readMatnPresentation,resolveMatnHeading,DEFAULT_MATN_HEADING} from './matnPresentation';
 
-export async function readMatnSourceDocument(client:SupabaseClient,issuerId:string,ref:{id:string;ownerId:string;issuerId:string;guestId:string;sourceType:string;catalogId?:string}){
+export async function readMatnSourceDocument(client:SupabaseClient,issuerId:string,ref:{id:string;ownerId:string;issuerId:string;guestId:string;sourceType:string;reviewSanadId?:string;catalogId?:string}){
  const {data,error}=await client.rpc('read_matn_source',{target_issuer:issuerId,ref});
  if(error||!data?.revision||typeof data.holding?.name!=='string'||!data.holding.name.trim()||typeof data.holding?.sanadText!=='string'||!data.holding.sanadText.trim())throw Error('تعذر التحقق من مصدر السند أو نماذجه؛ راجع السند المرتبط');
  const {holding,catalog,templates,revision}=data;
