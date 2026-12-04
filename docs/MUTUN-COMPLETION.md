@@ -1,0 +1,5 @@
+# Mutun completion — staged source safety
+
+Draft source resolution only. Existing stored wording, sanad texts, layout and finalized snapshots are not rewritten. Stable IDs retain current refresh behavior; historical positional/name-only references require exactly one issuer-owned holding with identical sanad text and a durable ID. The resolved document carries that ID but does not persist a relink. Missing, ambiguous, mismatched or unpublished sources must not fall back to a stale draft. Older records with no structured document retain the existing legacy path pending individual review.
+
+Remaining separate work: reviewed persistent source associations; multiple named holdings per catalogue entry and issuer; received matn import; reusable template management; atomic draft creation and rollback coverage; integrated isolated staging acceptance. Compare stored/current ijazah wording before approving any live relink or refresh. No production records in tests. No release without explicit owner approval.
