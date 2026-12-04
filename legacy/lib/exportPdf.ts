@@ -16,7 +16,9 @@ export async function exportCertificatePdf(node: HTMLElement, fileName: string) 
   const bytes = await pdf.save();
   const file = new File([new Uint8Array(bytes)], fileName, { type: 'application/pdf' });
   const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
-  if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) && nav.canShare?.({ files: [file] })) {
+  const mobileShare = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (mobileShare && nav.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file], title: fileName }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
   }
   const url = URL.createObjectURL(file);
