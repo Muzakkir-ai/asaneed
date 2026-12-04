@@ -11,7 +11,7 @@ const assert=require('node:assert/strict'),fs=require('fs'),Module=require('modu
   const context={user:{id:'owner'}},text=' \nأحمد عن محمد\n ',format=JSON.stringify([{start:2,end:6,text:'أحمد',bold:true,color:'primary',center:false,indent:0,sizePercent:85,lineSpacing:1.4,paragraphSpacing:8,firstLineIndent:6,alignment:'right'}]);
   await template.execute({context,input:{action:'save',name:'Test',kind:'introduction',body:text,formatting:format}});
   assert.equal(rows.templates[0].body,text);assert.equal(rows.templates[0].formatting,format);
-  await template.execute({context,input:{action:'save',id:rows.templates[0].id,body:text+'next',formatting:format}});
+  await template.execute({context,input:{action:'save',id:rows.templates[0].id,revision:'legacy',body:text+'next',formatting:format}});
   assert.equal(rows.templates[0].body,text+'next');
   await assert.rejects(()=>template.execute({context:{user:{id:'other'}},input:{action:'save',id:rows.templates[0].id,body:'not allowed'}}));
   const issuer={user:{id:'author'},account:{active:true,role:'shaykh'}};

@@ -18,6 +18,7 @@ export function WorkspaceSidebar({active,onSelect,admin,staff,collapsed,onCollap
   {id:'mycerts',label:'شهاداتي',en:'My certificates',Icon:Award,show:true,group:'مساحتي'},
   {id:'asaneed',label:'أسانيدي',en:'My asaneed',Icon:BookOpen,show:staff,group:'مساحتي'},
   {id:'available-mutoon',label:'المتون المتاحة',en:'Available mutun',Icon:Library,show:staff,group:'مساحتي'},
+  {id:'mutun-templates',label:'نماذج المقدمات والخواتيم',en:'Matn templates',Icon:Library,show:staff,group:'مساحتي'},
   {id:'appearance',label:'مظهر الشهادات',en:'Certificate appearance',Icon:Settings,show:staff,group:'مساحتي'},
   {id:'sanad-explorer',label:'الأسانيد ورجالها',en:'Sanads & narrators',Icon:GitBranch,show:staff,group:'مكتبة الأسانيد'},
   {id:'shared-sanads',label:'الكتب والطرق',en:'Sanad management',Icon:Library,show:admin,group:'إدارة الأسانيد'},

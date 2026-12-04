@@ -8,11 +8,18 @@ import {arabicSearchKey} from '../lib/arabicSearch';
 import {QURRA,displayRawi,routeFor} from '../lib/qurra';
 export default createEndpoint({
  description:'Review and save an editable personal sanad derived from an owned finalized received certificate',authenticated:true,
- inputSchema:z.object({action:z.enum(['preview','save']),certificateId:z.string().uuid(),personalChain:z.string().trim().min(100).max(30000).optional(),confirmed:z.boolean().optional()}),
- outputSchema:z.object({personalChain:z.string(),heading:z.string(),teacherName:z.string(),registrationNumber:z.string(),holdingId:z.string(),created:z.boolean()}),
+ inputSchema:z.object({action:z.enum(['preview','save']),certificateId:z.string().uuid(),kind:z.enum(['quran','matn']).optional(),snapshotHash:z.string().length(64).optional(),reviewRevision:z.string().length(64).optional(),label:z.string().max(120).optional(),personalChain:z.string().trim().min(1).max(60000).optional(),confirmed:z.boolean().optional()}),
+ outputSchema:z.object({status:z.enum(['ready','review']).optional(),original:z.string().optional(),catalogId:z.string().optional(),catalogTitle:z.string().optional(),label:z.string().optional(),warning:z.string().optional(),snapshotHash:z.string().optional(),reviewRevision:z.string().optional(),personalChain:z.string(),heading:z.string(),teacherName:z.string(),registrationNumber:z.string(),holdingId:z.string(),created:z.boolean()}),
  execute:async({input,context})=>{
   if(context.account.role==='student'||context.scope?.inspection||context.scope?.readOnly)throw Error('هذه العملية لصاحب حساب الشيخ في مساحته الشخصية');
   const {client}=context;
+  if(input.kind==='matn'){
+   if(input.action==='save'&&(!input.confirmed||!input.personalChain||!input.snapshotHash||!input.reviewRevision))throw Error('راجع الوثيقة وأكّد حفظ السند');
+   const {data,error}=await client.rpc('received_matn',{target:input.certificateId,review_hash:input.snapshotHash??null,review_revision:input.reviewRevision??null,
+    derivative:input.personalChain??null,holding_label:input.label??null,confirmed:input.action==='save'});
+   if(error)throw Error(error.message);return data;
+  }
+  if(input.personalChain&&(input.personalChain.length<100||input.personalChain.length>30000))throw Error('راجع نص السند المنقول');
   const {data:account,error:accountError}=await client.from('accounts').select('id').eq('auth_user_id',context.user.id).single();
   if(accountError||!account)throw Error('الحساب غير متاح');
   const {data:certificate,error}=await client.from('certificates').select('id,status,student_id,recipient_account_id,registration_number').eq('id',input.certificateId).single();

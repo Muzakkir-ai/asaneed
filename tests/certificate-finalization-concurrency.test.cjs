@@ -104,6 +104,19 @@ async function main(){
   await a.query(recipientPolicy.slice(recipientPolicy.indexOf('CREATE OR REPLACE FUNCTION'),recipientPolicy.lastIndexOf('commit;')));
   await a.query(segment(catalog,'create function private.matn_key','create table public.matn_requests'));
   await a.query(catalog.match(/create unique index personal_matn_catalog_once[^;]+;/)[0]);
+  // Seed synthetic historical documents using the pre-#192 issuance path.
+  await actor(a,1);
+  const historicCode=(await row(a,'select register_matn_subject($1,$2) code',[issuer(1),'متن تجريبي'])).code;
+  const historical=[];
+  for(const variant of ['missing','malformed','uncatalogued','uncertain','complete','complete']){
+   const id=(await row(a,'insert into certificates(issuer_id,student_id,riwayah_code,completion_date) values($1,$2,$3,$4) returning id',[issuer(1),student,historicCode,'2026-10-01'])).id;
+   await a.query('reset role');await a.query('update certificates set recipient_account_id=$2 where id=$1',[id,account(3)]);await actor(a,1);
+   const sanad=variant==='uncertain'?'عبارة تاريخية غير مفصولة':'عن شيخ تجريبي',bookName='متن تجريبي',heading='إجازة في '+bookName;
+   const document={bookName,sanad,sourceMatn:{issuerId:issuer(1),...(variant==='uncatalogued'?{}:{catalogId:cert(82)})},...(variant==='malformed'?{formats:[{}]}:{})};
+   const formatting=JSON.stringify({issuerDisplayName:'شيخ المثال',...(variant==='missing'?{}:{matnDocument:document})});
+   await a.query('select finalize_certificate($1,$2)',[id,{chain:'【بيان القراءة:'+heading+'】\n'+sanad,heading,formatting}]);historical.push(id);
+  }
+  await a.query('reset role');
   await a.query(read('20261204050100_mutun_holding_associations.sql'));
   const holding=cert(71),foreignHolding=cert(72);
   await a.query("update issuers set print_profile=jsonb_build_object('personalAccount',$1::text) where id=$2",[account(2),issuer(1)]);
@@ -142,6 +155,7 @@ async function main(){
   await b.query("update workspace_records set payload=payload||$1 where id=$2",[{sanadText:'Later text'},holding]);
   assert.equal(await issue(b,issuerReceipt),winning);assert.deepEqual(await stored(b,id),frozen);
   console.log('PASS: concurrent Matn approvals waited on the production allocator and returned one immutable snapshot; administrator inspection and delegated issuance, role-bound receipts, transactional draft rollback');
+  await require('./received-matn-templates.test.cjs')({a,b,actor,row,race,read,uid,account,issuer,student,cert,reference,settings,stored,historical});
   console.log('PASS: observed waits for distinct drafts, same draft and reserve/approve; unique annual numbers; serial 100 and annual reset; immutable first snapshot and source; recipient visibility and denied retries');
  }finally{await Promise.all([a.end(),b.end()]);}
 }
