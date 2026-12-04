@@ -18,6 +18,7 @@ import {canUsePersonalSanad,sanadInChain,sanadBlockMessage,reachesJunction} from
 const one=(v?:string|string[])=>Array.isArray(v)?v[0]:v;
 // A pinned scholarly correction must never silently fall back to an older certificate snapshot.
 class PreparedRouteRefreshError extends Error {}
+class DraftSanadUnavailableError extends Error {}
 export class MatnSourceReviewError extends Error {}
 const matnReviewMessage='تعذر التحقق من مصدر سند المتن؛ راجع السند المرتبط قبل المعاينة أو الاعتماد';
 /** Draft-only defense in depth. Match the reviewed wrong transmission clauses
@@ -50,7 +51,7 @@ export function assertCurrentDraftSanad(chain:string){
 async function currentMatnDocument(sanad:any,uid:string){
  const metadata=JSON.parse(sanad.matnFormatting||'{}');
  const original=metadata.document?{...metadata.document,formats:metadata.document.formats??matnFormats(metadata.formats),introFormats:metadata.document.introFormats??matnFormats(metadata.introFormats),endFormats:metadata.document.endFormats??matnFormats(metadata.endFormats)}:undefined;
- if(!original)return undefined;
+ if(!original||typeof original.bookName!=='string'||!original.bookName.trim()||typeof original.sanad!=='string'||!original.sanad.trim())throw new MatnSourceReviewError(matnReviewMessage);
  const ref=original.sourceMatn;
  if(ref?.ownerId&&ref.ownerId!==uid)throw new MatnSourceReviewError(matnReviewMessage);
  let sources:any[]=[];
@@ -89,13 +90,13 @@ async function currentMatnDocument(sanad:any,uid:string){
 function matnDocumentChain(document:any){return assembleMatnCertificate({name:document.bookName,sanadText:document.sanad,wordingText:document.wording},document.intro,document.end);}
 async function resolveCurrentIssuance(sanadId:string,uid:string,{persist=true}:{persist?:boolean}={}){
  const sanad=await zite.asaneed.findOne({id:sanadId}).catch(()=>null);
- if(!sanad||one(sanad.shaykh)!==uid)throw new Error('السند غير موجود لهذا الحساب');
+ if(!sanad||one(sanad.shaykh)!==uid)throw new DraftSanadUnavailableError('السند غير موجود لهذا الحساب');
  if(sanad.matnCode){
   try{
    const {data,error}=await context().client.from('certificate_subjects').select('kind').eq('code',sanad.matnCode).single();
    if(error||data?.kind!=='matn'||!sanad.chain?.trim())throw new MatnSourceReviewError('سند المتن غير مكتمل');
    const matnDocument=await currentMatnDocument(sanad,uid);
-   return {chain:matnDocument?matnDocumentChain(matnDocument):sanad.chain,matnDocument};
+   return {chain:matnDocumentChain(matnDocument),matnDocument};
   }catch(error){if(error instanceof MatnSourceReviewError)throw error;throw new MatnSourceReviewError(matnReviewMessage);}
  }
  if(sanad.orderedSanads?.version===1&&sanad.chain)return {chain:sanad.chain};
@@ -213,7 +214,7 @@ export async function collectSnapshotFormatting(sanadId:string,uid:string,chain:
 export async function getDraftSanadForCertificate(sanadId:string,issuer:string,certificateId:string){
  try{const current=await resolveCurrentIssuance(sanadId,issuer,{persist:false});return {...current,chain:assertCurrentDraftSanad(current.chain),source:'current' as const};}
  catch(error){
-  if(error instanceof PreparedRouteRefreshError||error instanceof ReviewedLegacySourceError||error instanceof ObsoleteDraftSanadError||error instanceof MatnSourceReviewError)throw error;
+  if(error instanceof PreparedRouteRefreshError||error instanceof ReviewedLegacySourceError||error instanceof ObsoleteDraftSanadError||error instanceof MatnSourceReviewError||error instanceof DraftSanadUnavailableError)throw error;
   const {records}=await zite.certificateSnapshots.findAll({filters:{certificateId},limit:100});
   const saved=records.find(s=>s.ownerId===issuer&&!!s.chain?.trim());
   if(saved?.chain)return {chain:assertCurrentDraftSanad(saved.chain),source:'saved' as const};
