@@ -15,11 +15,11 @@ module.exports=async function receivedMatnTests({a,b,actor,row,race,read,uid,acc
  await a.query('reset role');await b.query('reset role');
  await a.query("alter table matn_catalog enable row level security;create policy matn_catalog_read on matn_catalog for select to authenticated using(private.is_admin() or (status='published' and private.is_staff()));grant select on matn_catalog to authenticated");
  await a.query(read('20261118205028_reusable_issuer_matn_templates.sql'));
- await a.query("insert into matn_catalog(id,title,category,status,created_by,updated_by) values($1,'متن تجريبي','التجويد','published',$2,$2)",[catalog,account(1)]);
+ await a.query("insert into matn_catalog(id,title,category,author,status,created_by,updated_by) values($1,'متن تجريبي','التجويد','مؤلف المثال','published',$2,$2)",[catalog,account(1)]);
  // This pre-schema row intentionally lacks status and a revision.
  const baseTemplate={ownerId:uid(2),kind:'introduction',name:'قالب تجريبي',body:'الحمد لله {{اسم المتن}}',formatting:'[]'};
  await add(a,'mutoonTextTemplates',template,baseTemplate);
- await a.query(migration);await a.query(rollback);await a.query(migration);
+ await a.query(migration);await a.query(rollback);assert.deepEqual(await get(a,template),baseTemplate);await a.query(migration);
  await actor(a,2);await actor(b,2);
  const save=async(db,id,revision,change)=>patch(db,id,{...change,expectedRevision:revision,...(Object.hasOwn(change,'status')||Object.hasOwn(change,'reusable')?{expectedUsage:await usage(db,id)}:{})});
  const format=JSON.stringify([{text:'لله',start:6,end:9,bold:true,center:false,indent:1,color:'primary'}]);
@@ -99,7 +99,7 @@ module.exports=async function receivedMatnTests({a,b,actor,row,race,read,uid,acc
  await assert.rejects(()=>received(a,id,preview,{1:'stale'}));await assert.rejects(()=>received(a,id,preview,{2:'stale'}));
  await a.query('begin');assert.ok((await received(a,id,preview)).created);await a.query('rollback');assert.equal((await received(a,id)).holdingId,'');
  const [imported,retried]=await race(()=>received(a,id,preview),()=>received(b,id,preview));assert.notEqual(imported.holdingId,another.holdingId);assert.equal(imported.holdingId,retried.holdingId);assert.equal(retried.created,false);
- const h=await get(a,imported.holdingId);assert.equal(h.receivedMatnOrigin.sourceCertificateId,id);assert.equal(h.receivedMatnOrigin.sourceSnapshotHash,preview.snapshotHash);
+ const h=await get(a,imported.holdingId);assert.equal(h.receivedMatnOrigin.author,'مؤلف المثال');assert.equal(h.receivedMatnOrigin.sourceCertificateId,id);assert.equal(h.receivedMatnOrigin.sourceSnapshotHash,preview.snapshotHash);
  await patch(a,imported.holdingId,{sanadText:'عن شيخ آخر بعد مراجعة شخصية',archived:true});
  assert.equal((await received(a,id,preview)).holdingId,imported.holdingId);
  await assert.rejects(()=>patch(a,imported.holdingId,{receivedMatnOrigin:{}}));
@@ -107,8 +107,10 @@ module.exports=async function receivedMatnTests({a,b,actor,row,race,read,uid,acc
  const duplicate=await get(a,copyId);assert.deepEqual(duplicate.receivedMatnOrigin,h.receivedMatnOrigin);assert.equal(duplicate.receivedMatnImport,undefined);
  const importedRef={sourceType:'personal',guestId:'',issuerId:issuer(2),ownerId:uid(3),id:imported.holdingId,catalogId:catalog};
  await patch(a,imported.holdingId,{archived:false});assert.ok(await newDraft(a,importedRef));
- await b.query('reset role');await b.query("update matn_catalog set status='draft' where id=$1",[catalog]);await assert.rejects(()=>source(a,importedRef));
+ const beforeUnpublish=await received(a,historical[5]);
+ await b.query('reset role');await b.query("update matn_catalog set status='draft',author='تعديل لاحق' where id=$1",[catalog]);await assert.rejects(()=>source(a,importedRef));
  assert.match((await received(a,id)).warning,/غير منشور/);
+ await assert.rejects(()=>received(a,historical[5],beforeUnpublish),/راجع السند/);
  const unavailable=await received(a,historical[5]);assert.match(unavailable.warning,/غير منشور/);
  const archivedCatalogCopy=await received(a,historical[5],unavailable);assert.ok(archivedCatalogCopy.created);await assert.rejects(()=>source(a,{...importedRef,id:archivedCatalogCopy.holdingId}));
 
