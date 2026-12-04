@@ -16,7 +16,7 @@ export default createEndpoint({
  description:'Resolve the latest sanad, shared formatting and colors for an unpublished certificate preview',
  authenticated:true,
  inputSchema:z.object({certificateId:z.string()}),
- outputSchema:z.object({previewRevision:z.string().optional(),chain:z.string(),heading:z.string(),formatting:z.string(),source:z.enum(['current','saved']),issuerName:z.string(),footerProfile:footerProfileSchema}),
+ outputSchema:z.object({previewRevision:z.string().optional(),approvalReceipt:z.string().uuid().optional(),chain:z.string(),heading:z.string(),formatting:z.string(),source:z.enum(['current','saved']),issuerName:z.string(),footerProfile:footerProfileSchema}),
  execute:async({input,context})=>{
   const cert=await zite.certificates.findOne({id:input.certificateId}).catch(()=>null);
   if(!cert)throw new Error('الشهادة غير موجودة');
@@ -64,6 +64,15 @@ export default createEndpoint({
    showMadrasaName:guest?true:(profile?.showMadrasaName??true),showMadrasaPlace:guest?true:(profile?.showMadrasaPlace??true),
   };
   const previewRevision='matnDocument' in current?matnReviewRevision(cert.id,sourceFormatting,savedDraft,cert.studentId,cert.studentName,cert.completionDate,issuerName,footerProfile):undefined;
-  return {previewRevision,chain,heading:chain.match(/^【بيان القراءة:([^】]+)】/)?.[1]||'',formatting,source:current.source,issuerName,footerProfile};
+  let approvalReceipt:string|undefined;
+  if('matnDocument' in current&&!current.matnDocument.sourceReviewRequired&&requestContext().account?.can_issue!==false&&!requestContext().scope?.readOnly){
+   const {data,error}=await requestContext().client.rpc('review_matn_approval',{target:cert.id,reviewed:{
+    document:current.matnDocument,chain,issuerDisplayName:issuerName,footerProfile,
+    approval:{studentId:cert.studentId,studentName:cert.studentName,completionDate:cert.completionDate,style:savedDraft??null}
+   }});
+   if(error||!data)throw Error('تغير مصدر الشهادة؛ أعد فتح المعاينة');
+   approvalReceipt=data;
+  }
+  return {approvalReceipt,previewRevision,chain,heading:chain.match(/^【بيان القراءة:([^】]+)】/)?.[1]||'',formatting,source:current.source,issuerName,footerProfile};
  }
 });

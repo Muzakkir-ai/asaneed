@@ -54,7 +54,7 @@ export default createEndpoint({
    if(error)throw Error(error.message);
    let candidateId=input.matnId||ref?.id;
    if(!stable){
-    const {data:match,error}=await client.rpc('propose_matn_source',{target_issuer:record.issuer_id,scope_ref:{guestId,sourceType:guestId?'additional':'personal'},doc:original});
+    const {data:match,error}=await client.rpc('propose_matn_source',{target_issuer:record.issuer_id,scope_ref:{guestId,ownerId:uid,sourceType:guestId?'additional':'personal'},doc:original});
     if(error)throw Error(error.message);
     if(!match?.id)return {options,review:{status:match?.status==='ambiguous'?'ambiguous' as const:'missing' as const,before}};
     candidateId=match.id;
@@ -67,17 +67,19 @@ export default createEndpoint({
    if(!stable&&proposed.sanad!==original.sanad)throw Error('تغير نص السند؛ أعد المراجعة');
    const after=JSON.stringify(proposed,null,2);
    let reviewedBefore=before;
+   let previousRevision=stable?proposed.sourceRevision:null;
    if(stable&&ref.id!==holding.id){
     const previous=sources.find(m=>m.id===ref.id);
     if(previous){
      const current=await readMatnSourceDocument(client,record.issuer_id,{...proposed.sourceMatn,id:previous.id,catalogId:previous.catalogId});
+     previousRevision=current.sourceRevision;
      reviewedBefore=JSON.stringify(current,null,2);
     }
    }
    const revision=matnReviewRevision(cert.id,beforeRaw,reviewedBefore,cert.matnSource,proposed);
    if(input.action==='confirm'){
     if(input.reviewRevision!==revision)throw Error('تغير السند؛ أعد المراجعة');
-    const result=await client.rpc('confirm_matn_source',{target:cert.id,expected_binding:cert.matnSource??null,expected_metadata:beforeRaw,proposed:proposed.sourceMatn,revision:proposed.sourceRevision});
+    const result=await client.rpc('confirm_matn_source',{target:cert.id,expected_binding:cert.matnSource??null,expected_metadata:beforeRaw,proposed:proposed.sourceMatn,revision:proposed.sourceRevision,previous_revision:previousRevision});
     if(result.error)throw Error(result.error.message);
    }
    return {options,review:{status:stable&&ref.id===holding.id?'verified' as const:'review' as const,before:reviewedBefore,after,revision,holdingId:holding.id}};

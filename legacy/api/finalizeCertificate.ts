@@ -20,7 +20,7 @@ const first=(v?:string|string[])=>Array.isArray(v)?v[0]:v;
 export default createEndpoint({
  description:'Publish a drafted shahada and permanently snapshot its text and selected print settings',
  authenticated:true,
- inputSchema:z.object({certificateId:z.string(),settings:style,previewRevision:z.string().length(64).optional(),expectedChain:z.string().min(1).optional()}),
+ inputSchema:z.object({certificateId:z.string(),settings:style,approvalReceipt:z.string().uuid().optional(),previewRevision:z.string().length(64).optional(),expectedChain:z.string().min(1).optional()}),
  outputSchema:z.object({chain:z.string(),heading:z.string(),formatting:z.string()}),
  execute:async({input,context})=>{
   const cert=await zite.certificates.findOne({id:input.certificateId}).catch(()=>null);
@@ -59,20 +59,25 @@ export default createEndpoint({
   const users=await zite.auth.findAllUsers({appIds:['qkvfmeznbu'],limit:2000});
   const u=users.records.find(u=>u.id===issuer);
   const issuerDisplayName=guest?.name?.trim()||profile?.printedName?.trim()||u?.name?.trim()||[u?.firstName,u?.lastName].filter(Boolean).join(' ')||u?.email||'';
-  let reviewedStyle:unknown=null;
+
   if(current.matnDocument){
    if(current.matnDocument.sourceReviewRequired)throw Error('يجب تأكيد ارتباط السند التاريخي قبل الاعتماد');
    const {data:latest,error}=await client.from('certificates').select('draft').eq('id',cert.id).maybeSingle();
    if(error)throw Error(error.message);
-   reviewedStyle=latest?.draft?.certificatePrintStyle??null;
+
    if(input.previewRevision!==matnReviewRevision(cert.id,sourceFormatting,latest?.draft?.certificatePrintStyle,cert.studentId,cert.studentName,cert.completionDate,issuerDisplayName,footerProfile))throw Error('تغير مصدر الشهادة؛ راجع المعاينة الجديدة قبل الاعتماد');
+   if(!input.approvalReceipt)throw Error('راجع معاينة الشهادة قبل الاعتماد');
+   const formatting=JSON.stringify({settings:input.settings,approvalReceipt:input.approvalReceipt});
+   const {error:approvalError}=await client.rpc('finalize_certificate',{certificate_id:cert.id,snapshot:{formatting}});
+   if(approvalError)throw Error(approvalError.message);
+   return readSnapshot();
   }
   const registrationNumber=await ensureCertificateRegistration(cert.id);
   const verificationToken=cert.verificationToken||crypto.randomUUID();
   const {records:sources}=await zite.assetSources.findAll({filters:{key:'default'},limit:1});
   const source=sources[0];
   const artworkSnapshot={base:source?cdnBase(source.gitHubRepository||'',source.revision||source.branch||'main'):'',artwork:artworkListSchema.catch([]).parse(source?.artwork||[]),issuerNumber:registrationNumber.slice(2,4)};
-  const formatting=JSON.stringify({headerPosition:'fixed',footerWidthLinked:true,matnDocument:current.matnDocument,matnApproval:current.matnDocument?{style:reviewedStyle,studentId:cert.studentId,studentName:cert.studentName,completionDate:cert.completionDate}:undefined,matnHeadingArtwork:!!current.matnDocument,transmission:current.transmission,orderedSanads:current.orderedSanads,routeEmphasis:current.routeEmphasis,artworkSnapshot,phrases:current.phrases||[],settings:input.settings,footerProfile,issuerDisplayName,registrationNumber,verificationToken,printMode:'number'});
+  const formatting=JSON.stringify({headerPosition:'fixed',footerWidthLinked:true,matnDocument:current.matnDocument,matnHeadingArtwork:!!current.matnDocument,transmission:current.transmission,orderedSanads:current.orderedSanads,routeEmphasis:current.routeEmphasis,artworkSnapshot,phrases:current.phrases||[],settings:input.settings,footerProfile,issuerDisplayName,registrationNumber,verificationToken,printMode:'number'});
   const heading=chain.match(/^【بيان القراءة:([^】]+)】/)?.[1]||'';
   const {error}=await client.rpc('finalize_certificate',{certificate_id:cert.id,snapshot:{chain,heading,formatting}});
   if(error)throw new Error(error.message);
