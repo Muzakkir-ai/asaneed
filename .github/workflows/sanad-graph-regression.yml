@@ -11,6 +11,7 @@ on:
       - 'tests/sanad-graph-browser.test.cjs'
       - 'tests/sanad-fanin-policy.test.ts'
       - 'tests/fixtures/sanad-graph-review.tsx'
+      - 'legacy/components/ShaykhMatnCards.tsx'
       - '.github/workflows/sanad-graph-regression.yml'
   push:
     branches:
@@ -26,6 +27,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref == 'fix/mutun-source-safety' && github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

@@ -278,8 +278,10 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const historicalQrPlaceholderUrl='https://asaneed.vercel.app/verify/demo';
   const snapshotDetails=(()=>{
     if(isDraft||!cert.snapshotFormatting)return null;
-    try{return JSON.parse(cert.snapshotFormatting) as {footerProfile?:PrintProfile;issuerDisplayName?:string;artworkSnapshot?:{base:string;artwork:Artwork[];issuerNumber:string}};}catch{return null;}
+    try{return JSON.parse(cert.snapshotFormatting) as {matnApproval?:{studentName?:string;completionDate?:string};footerProfile?:PrintProfile;issuerDisplayName?:string;artworkSnapshot?:{base:string;artwork:Artwork[];issuerNumber:string}};}catch{return null;}
   })();
+  const studentName=snapshotDetails?.matnApproval?.studentName??cert.studentName;
+  const completionDate=snapshotDetails?.matnApproval?.completionDate??cert.completionDate;
   const [finalFooterProfile,setFinalFooterProfile]=useState<PrintProfile>(blankPrintProfile);
   useEffect(()=>{
     // A draft receives its issuer identity and print profile together in the
@@ -315,9 +317,9 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const fixedContentLayout=isDraft||(()=>{try{return JSON.parse(cert.snapshotFormatting||'{}').settings?.contentScalePercent!==undefined;}catch{return false;}})();
   const modernMatnLayout=isDraft||!!(()=>{try{return JSON.parse(cert.snapshotFormatting||'{}').matnHeadingArtwork;}catch{return false;}})();
   const routeEmphasis=(()=>{try{return JSON.parse((isDraft?draftData?.formatting:cert.snapshotFormatting)||'{}').routeEmphasis||{};}catch{return {};}})();
-  const sanadBody = activeSanad?.chain ? highlightCertificateNames(activeSanad.chain.replace(/^【بيان القراءة:[^】]+】\s*/, ''),footerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis) : undefined;
-  const hijriDate=certificateDate(cert.completionDate,'islamic-umalqura',cert.hijriDayOffset);
-  const gregorianDate=certificateDate(cert.completionDate,'gregory');
+  const sanadBody = activeSanad?.chain ? highlightCertificateNames(activeSanad.chain.replace(/^【بيان القراءة:[^】]+】\s*/, ''),footerName,studentName,readingMarker?.[1]?.trim()||'',routeEmphasis) : undefined;
+  const hijriDate=certificateDate(completionDate,'islamic-umalqura',cert.hijriDayOffset);
+  const gregorianDate=certificateDate(completionDate,'gregory');
   const [borderColor,setBorderColor]=useState('#926e35');
   const [accentColor,setAccentColor]=useState('#075f69');
   const [headingOverride,setHeadingOverride]=useState<MatnHeadingSettings|null|undefined>();
@@ -511,7 +513,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       // don't export stale DOM or reset the user's unsaved print settings.
       if(isDraft){
         const fresh=await certificateDraftPreview({certificateId:cert.id});
-        if(!draftData||fresh.chain!==draftData.chain){
+        if(!draftData||fresh.chain!==draftData.chain||fresh.previewRevision!==draftData.previewRevision){
           setDraftData(null);setPrintPermission('checking');setPreviewAttempt(v=>v+1);
           toast.error('تغير نص السند؛ راجع المعاينة الجديدة قبل حفظ PDF');
           return;
@@ -539,6 +541,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     setSavingFormat(true);
     try{
       await certificateDraftFormatting({action:'save',certificateId:cert.id,settings:printSettings()});
+      if(matnDocument)setDraftData(await certificateDraftPreview({certificateId:cert.id}));
       toast.success('حُفظ تنسيق هذه الشهادة كمسودة — دون اعتماد نهائي');
     }catch(e){toast.error(e instanceof Error?e.message:'تعذر حفظ تنسيق المسودة');}
     finally{setSavingFormat(false);}
@@ -561,7 +564,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     setFinalizing(true);
     try{
       if(!draftData)throw Error('راجع معاينة الشهادة أولًا');
-      const result=await finalizeCertificate({certificateId:cert.id,settings:printSettings(),expectedChain:draftData.chain});
+      const result=await finalizeCertificate({certificateId:cert.id,settings:printSettings(),expectedChain:draftData.chain,previewRevision:draftData.previewRevision,approvalReceipt:draftData.approvalReceipt});
       setConfirmFinal(false);
       toast.success('اعتمدت الشهادة وأُنشئت نسختها النهائية');
       onFinalized(result);
@@ -575,12 +578,13 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
         <Button variant="outline" onClick={onClose}><ArrowRight className="h-4 w-4 me-2" /> رجوع</Button>
         <div className="flex flex-wrap items-center gap-3" dir="rtl">
           {isDraft&&<span className="text-sm font-semibold">{previewPalette?'معاينة الألوان غير المحفوظة · لا يتم اعتماد الشهادة هنا':'معاينة · مسودة'}</span>}
+          {isDraft&&matnDocument&&<span className="text-sm">{matnDocument.sourceReviewRequired?'يتطلب مراجعة المصدر':('السند المحدد: '+(matnDocument.sourceMatn?.label||matnDocument.sourceMatn?.id||matnDocument.bookName))}</span>}
           {isDraft&&draftData?.source==='saved'&&<span className="text-xs text-muted-foreground">سند محفوظ سابقًا</span>}
           <label className="flex items-center gap-2 text-sm font-semibold">اللون الأساسي <input type="color" disabled={!isDraft||!!previewPalette} value={borderColor} onChange={e=>setBorderColor(e.target.value)} className="h-9 w-12 rounded border disabled:cursor-default" /></label>
           <label className="flex items-center gap-2 text-sm font-semibold">اللون الثانوي <input type="color" disabled={!isDraft||!!previewPalette} value={accentColor} onChange={e=>setAccentColor(e.target.value)} className="h-9 w-12 rounded border disabled:cursor-default" /></label>
           {hasNumberedArtwork&&issuerArtStatus!=='ready'&&<span role="status" className="text-sm">{issuerArtStatus==='error'?<><span>تعذر تجهيز رسم المجيز للطباعة.</span><Button variant="outline" size="sm" onClick={()=>setIssuerArtRetry(v=>v+1)}>إعادة المحاولة</Button></>:'جارٍ تجهيز رسم المجيز للطباعة…'}</span>}
           {isDraft&&<Button variant="default" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={savePdf}>{exporting?'جارٍ التحضير…':'معاينة PDF بدون اعتماد'}</Button>}
-          {isDraft?<Button disabled={readOnly||!!previewPalette||preparingIssuerArtwork||finalizing||overflow||!layoutChecked} onClick={()=>setConfirmFinal(true)}><CheckCircle2 className="h-4 w-4 me-2"/> {readOnly||previewPalette?'معاينة للقراءة فقط':'اعتماد نهائي'}</Button>:<>
+          {isDraft?<Button disabled={readOnly||matnDocument?.sourceReviewRequired||!!previewPalette||preparingIssuerArtwork||finalizing||overflow||!layoutChecked} onClick={()=>setConfirmFinal(true)}><CheckCircle2 className="h-4 w-4 me-2"/> {readOnly||previewPalette?'معاينة للقراءة فقط':'اعتماد نهائي'}</Button>:<>
             <Button disabled={preparingIssuerArtwork||overflow||!layoutChecked} onClick={printCertificate}><Printer className="h-4 w-4 me-2"/> طباعة</Button>
             <Button variant="secondary" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={savePdf}>{exporting?'جارٍ التحضير…':'حفظ PDF بجودة الطباعة'}</Button>
           </>}
@@ -721,7 +725,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
           {sakkalPrintNodes(<div className="certificate-content relative z-10 h-full flex flex-col items-center text-center certificate-text" dir="rtl">
             <div ref={bodyArea} className="certificate-body-content w-full" style={{zoom:contentScalePercent/100,width:'100%','--certificate-content-scale':1} as React.CSSProperties}>
             {sanadBody?.trim() ? (
-              <div ref={sanadElement} onMouseUp={captureSelection} onKeyUp={captureSelection} className="certificate-composed-sanad w-full whitespace-pre-line" style={{...areaStyle('sanad'),'--certificate-conclusion-offset':`${typography.conclusion.offsetMm??0}mm`} as React.CSSProperties}>{matnDocument?<div style={{'--matn-primary':borderColor,'--matn-secondary':accentColor} as React.CSSProperties}><MatnPreview {...matnDocument} headingSettings={sharedHeading?resolvedHeading:undefined} legacyAlignment={!isDraft&&!matnDocument.editorVersion} bare studentName={cert.studentName} teacherName={footerName} certificateFont={typography.sanad.font} phraseOverrides={styledPhrases} justifyParagraphs={isDraft||!!typography.sanad.lastLineAlignment} centerConclusion={modernMatnLayout} legacySpacing={!modernMatnLayout} bodyStyle={modernMatnLayout?{lineHeight:typography.sanad.lineSpacing,marginBlockEnd:typography.sanad.paragraphSpacing!==undefined?`${typography.sanad.paragraphSpacing}pt`:'6pt',textIndent:typography.sanad.firstLineIndent!==undefined?`${typography.sanad.firstLineIndent}mm`:undefined,textAlign:'justify',textAlignLast:typography.sanad.lastLineAlignment??(typography.sanad.alignment==='center'?'center':'right')}:undefined} conclusionStyle={modernMatnLayout?areaStyle('conclusion'):undefined}/></div>:renderSanadWithConclusion(sanadBody.trim(), borderColor,accentColor,areaStyle('conclusion'), [...sharedPhrases.filter(p=>!styledPhrases.some(x=>x.text===p.text)), ...styledPhrases])}</div>
+              <div ref={sanadElement} onMouseUp={captureSelection} onKeyUp={captureSelection} className="certificate-composed-sanad w-full whitespace-pre-line" style={{...areaStyle('sanad'),'--certificate-conclusion-offset':`${typography.conclusion.offsetMm??0}mm`} as React.CSSProperties}>{matnDocument?<div style={{'--matn-primary':borderColor,'--matn-secondary':accentColor} as React.CSSProperties}><MatnPreview {...matnDocument} headingSettings={sharedHeading?resolvedHeading:undefined} legacyAlignment={!isDraft&&!matnDocument.editorVersion} bare studentName={studentName} teacherName={footerName} certificateFont={typography.sanad.font} phraseOverrides={styledPhrases} justifyParagraphs={isDraft||!!typography.sanad.lastLineAlignment} centerConclusion={modernMatnLayout} legacySpacing={!modernMatnLayout} bodyStyle={modernMatnLayout?{lineHeight:typography.sanad.lineSpacing,marginBlockEnd:typography.sanad.paragraphSpacing!==undefined?`${typography.sanad.paragraphSpacing}pt`:'6pt',textIndent:typography.sanad.firstLineIndent!==undefined?`${typography.sanad.firstLineIndent}mm`:undefined,textAlign:'justify',textAlignLast:typography.sanad.lastLineAlignment??(typography.sanad.alignment==='center'?'center':'right')}:undefined} conclusionStyle={modernMatnLayout?areaStyle('conclusion'):undefined}/></div>:renderSanadWithConclusion(sanadBody.trim(), borderColor,accentColor,areaStyle('conclusion'), [...sharedPhrases.filter(p=>!styledPhrases.some(x=>x.text===p.text)), ...styledPhrases])}</div>
             ) : (
               <>
                 <p className="mt-6">الحمد لله الذي أنزل القرآن، والصلاة والسلام على من أُرسل بالهدى والفرقان، أما بعد:</p>

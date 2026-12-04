@@ -23,6 +23,8 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref == 'fix/mutun-source-safety' && github.event.pull_request.head.sha || github.sha }}
       - name: Verify synthetic student identity and deletion constraints
         run: |
           set -euo pipefail

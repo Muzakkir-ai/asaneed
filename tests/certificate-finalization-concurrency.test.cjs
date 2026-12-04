@@ -95,6 +95,53 @@ async function main(){
   assert.deepEqual(await stored(a,cert(3)),before);
   assert.equal((await row(a,'select body from public.sanads where id=$1',[sanad])).body.chain,originalChain);
   assert.equal((await row(a,'select count(*)::int n from public.certificate_snapshots')).n,6);
+  // The same allocator and finalizer must serialize a reviewed Matn approval
+  // under the production workspace, issuer-assignment and account policies.
+  const links=read('20261029154016_student_recipient_links.sql');
+  await a.query(segment(links,'create table public.student_accounts','create policy linked_student_read'));
+  const workspace=read('20261028182428_full_workspace_port.sql');
+  await a.query(segment(workspace,'create table public.workspace_records','-- Additional issuer profiles'));
+  await a.query(recipientPolicy.slice(recipientPolicy.indexOf('CREATE OR REPLACE FUNCTION'),recipientPolicy.lastIndexOf('commit;')));
+  await a.query(segment(catalog,'create function private.matn_key','create table public.matn_requests'));
+  await a.query(catalog.match(/create unique index personal_matn_catalog_once[^;]+;/)[0]);
+  await a.query(read('20261204050100_mutun_holding_associations.sql'));
+  const holding=cert(71),foreignHolding=cert(72);
+  await a.query("update issuers set print_profile=jsonb_build_object('personalAccount',$1::text) where id=$2",[account(2),issuer(1)]);
+  await a.query("insert into workspace_records(kind,id,payload) values('mutoonHoldings',$1,$2),('mutoonHoldings',$3,$4)",[holding,{ownerId:uid(2),name:'Synthetic matn',sanadText:'Synthetic text'},foreignHolding,{ownerId:uid(3),name:'Unassigned profile',sanadText:'Separate text'}]);
+  const reference={sourceType:'personal',issuerId:issuer(1),ownerId:uid(2),guestId:'',id:holding};
+  await actor(a,1);
+  assert.deepEqual((await a.query("select id from workspace_records where kind='mutoonHoldings'")).rows,[{id:holding}]);
+  assert.equal((await a.query('update workspace_records set payload=payload where id=$1',[holding])).rowCount,0);
+  const source=async(db,ref)=> (await row(db,'select read_matn_source($1,$2) facts',[ref.issuerId,ref])).facts;
+  const authoritative=await source(a,reference);
+  await actor(b,3);await assert.rejects(()=>source(b,reference),/Issuer access/);
+  const create=(date)=>row(a,'select create_matn_draft($1,$2,$3,$4,$5,false,$6,$7) id',[issuer(1),{document:authoritative.document},authoritative.chain,student,'Synthetic student',date,{}]);
+  const totals=()=>row(a,'select (select count(*) from certificates) certificates,(select count(*) from sanads) sanads');
+  const counts=await totals();
+  await assert.rejects(()=>create('2200-01-01'),/Unsupported year|constraint/);
+  assert.deepEqual(await totals(),counts);
+  const {id}=await create('2026-07-01');
+  const {sanad_id}=await row(a,'select sanad_id from certificates where id=$1',[id]);
+  const current=await source(a,{...reference,reviewSanadId:sanad_id});
+  const reviewed={document:current.document,chain:current.chain,issuerDisplayName:'Synthetic 2',
+   footerProfile:{footerLineStyles:'',scientificQualification:'',showScientificQualification:true,printedName:'',teachingRole:'',showTeachingRole:true,madrasaName:'',showMadrasaName:true,madrasaPlace:'',showMadrasaPlace:true,centerStampText:''},
+   approval:{studentId:student,studentName:'Synthetic student',completionDate:'2026-07-01',style:null}};
+  const receipt=async(db)=>(await row(db,'select review_matn_approval($1,$2) receipt',[id,reviewed])).receipt;
+  const typography={font:'Amiri',size:12,color:'primary'};
+  const settings={borderColor:'#112233',accentColor:'#223344',typography:{reading:typography,sanad:typography,conclusion:typography,shaykh:typography},phrases:[]};
+  const issue=async(db,approvalReceipt)=>(await row(db,'select finalize_certificate($1,$2) n',[id,{formatting:JSON.stringify({approvalReceipt,settings})}])).n;
+  await actor(b,2);
+  const adminReceipt=await receipt(a),issuerReceipt=await receipt(b);
+  await assert.rejects(()=>issue(b,adminReceipt),/Refresh the reviewed/);
+  const [winning,retry]=await race(()=>issue(a,adminReceipt),()=>issue(b,issuerReceipt));
+  assert.equal(winning,retry);
+  const frozen=await stored(a,id);
+  assert.equal(frozen.content.chain,current.chain);
+  assert.deepEqual(JSON.parse(frozen.content.formatting).matnDocument,current.document);
+  assert.deepEqual(JSON.parse(frozen.content.formatting).settings,settings);
+  await b.query("update workspace_records set payload=payload||$1 where id=$2",[{sanadText:'Later text'},holding]);
+  assert.equal(await issue(b,issuerReceipt),winning);assert.deepEqual(await stored(b,id),frozen);
+  console.log('PASS: concurrent Matn approvals waited on the production allocator and returned one immutable snapshot; administrator inspection and delegated issuance, role-bound receipts, transactional draft rollback');
   console.log('PASS: observed waits for distinct drafts, same draft and reserve/approve; unique annual numbers; serial 100 and annual reset; immutable first snapshot and source; recipient visibility and denied retries');
  }finally{await Promise.all([a.end(),b.end()]);}
 }

@@ -53,7 +53,7 @@ export default createEndpoint({
    version:1,settings:style.parse(input.settings),
   };
   const {data:updated,error:writeError}=await client.from('certificates')
-   .update({draft:next}).eq('id',input.certificateId).eq('status','draft').select('id').maybeSingle();
+   .update({draft:next}).eq('id',input.certificateId).eq('status','draft').eq('draft',JSON.stringify(record.draft)).select('id').maybeSingle();
   if(writeError)throw new Error(writeError.message);
   if(!updated)throw new Error('تعذر حفظ تنسيق الشهادة المسودة');
   return {saved:input.action==='save'};
