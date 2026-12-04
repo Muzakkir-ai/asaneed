@@ -6,7 +6,7 @@ const item=z.object({id:z.string(),label:z.string().trim().max(120).optional(),t
 export default createEndpoint({
  description:'Manage personal scholarly-matn isnads with reusable certificate wording tokens',
  authenticated:true,
- inputSchema:z.object({action:z.enum(['list','save','delete']).default('list'),id:z.string().optional(),label:z.string().trim().max(120).optional(),teacher:z.string().trim().max(240).optional(),archived:z.boolean().optional(),sortOrder:z.number().int().optional(),catalogId:z.string().uuid().optional(),name:z.string().optional(),category:z.string().optional(),sanadText:z.string().optional(),wordingText:z.string().optional(),introductionId:z.string().optional(),conclusionId:z.string().optional(),sanadFormatting:z.string().optional()}),
+ inputSchema:z.object({copyFromHoldingId:z.string().uuid().optional(),action:z.enum(['list','save','delete']).default('list'),id:z.string().optional(),label:z.string().trim().max(120).optional(),teacher:z.string().trim().max(240).optional(),archived:z.boolean().optional(),sortOrder:z.number().int().optional(),catalogId:z.string().uuid().optional(),name:z.string().optional(),category:z.string().optional(),sanadText:z.string().optional(),wordingText:z.string().optional(),introductionId:z.string().optional(),conclusionId:z.string().optional(),sanadFormatting:z.string().optional()}),
  outputSchema:z.object({savedId:z.string().optional(),holdings:z.array(item)}),
  execute:async({input,context})=>{
   let savedId:string|undefined;
@@ -23,8 +23,10 @@ export default createEndpoint({
     const catalogId=input.catalogId??(existing as typeof existing & {catalogId?:string})?.catalogId;
     if(existing?.catalogId&&input.catalogId&&existing.catalogId!==input.catalogId)throw Error('لا يمكن تغيير متن السند المحفوظ');
     if(!existing&&!catalogId)throw Error('اختر متنًا منشورًا');
-    if(catalogId){const {data:matn,error}=await requestContext().client.from('matn_catalog').select('id,title,category,status').eq('id',catalogId).single();if(error||!matn||matn.status!=='published')throw Error('اختر متنًا منشورًا');if(name!==matn.title||category!==matn.category)throw Error('اسم المتن وتصنيفه يأتيان من الفهرس المشترك');}
-    const record={label:input.label??existing?.label,teacher:input.teacher??existing?.teacher,archived:input.archived??existing?.archived,sortOrder:input.sortOrder??existing?.sortOrder,modifiedAt:new Date().toISOString(),...(catalogId?{catalogId}:{}),name,category,sanadText,wordingText,introductionId:input.introductionId??existing?.introductionId??'',conclusionId:input.conclusionId??existing?.conclusionId??'',sanadFormatting:input.sanadFormatting??existing?.sanadFormatting??'',ownerId,createdAtText:existing?.createdAtText||new Date().toISOString()};
+    const original=input.copyFromHoldingId?await zite.mutoonHoldings.findOne({id:input.copyFromHoldingId}):existing;
+    const imported=original?.ownerId===ownerId&&!!original?.receivedMatnOrigin&&original.catalogId===catalogId;
+    if(catalogId&&!imported){const {data:matn,error}=await requestContext().client.from('matn_catalog').select('id,title,category,status').eq('id',catalogId).single();if(error||!matn||matn.status!=='published')throw Error('اختر متنًا منشورًا');if(name!==matn.title||category!==matn.category)throw Error('اسم المتن وتصنيفه يأتيان من الفهرس المشترك');}
+    const record={...(!existing&&input.copyFromHoldingId?{copyFromHoldingId:input.copyFromHoldingId}:{}),label:input.label??existing?.label,teacher:input.teacher??existing?.teacher,archived:input.archived??existing?.archived,sortOrder:input.sortOrder??existing?.sortOrder,modifiedAt:new Date().toISOString(),...(catalogId?{catalogId}:{}),name,category,sanadText,wordingText,introductionId:input.introductionId??existing?.introductionId??'',conclusionId:input.conclusionId??existing?.conclusionId??'',sanadFormatting:input.sanadFormatting??existing?.sanadFormatting??'',ownerId,createdAtText:existing?.createdAtText||new Date().toISOString()};
     const saved=existing?await zite.mutoonHoldings.update({id:existing.id,record}):await zite.mutoonHoldings.create({record});
     savedId=saved.id;
    }

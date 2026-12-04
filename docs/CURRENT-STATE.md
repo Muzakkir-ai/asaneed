@@ -1,3 +1,7 @@
+## Received Mutūn and template management candidate
+
+The stacked candidate extends received-certificate review and the existing template library. The implementation, historical exceptions, disposable rollback and recovery inventory are documented in [Mutūn completion](MUTUN-COMPLETION.md#received-matn-certificates-and-template-library). Hosted release remains pending.
+
 ## Mutūn source management candidate
 
 The stacked review branch introduces permanent holding selection and transactional Matn draft creation. See docs/MUTUN-COMPLETION.md for scope, rollback and manual acceptance. Release and hosted acceptance are pending.

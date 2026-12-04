@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - fix/mutun-source-safety
+      - feat/mutun-source-management
       - audit/chat12-integration-c1ae83cba1a2
   workflow_dispatch:
 
@@ -17,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.base_ref == 'fix/mutun-source-safety' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ (github.base_ref == 'fix/mutun-source-safety' || github.base_ref == 'feat/mutun-source-management') && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -50,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.base_ref == 'fix/mutun-source-safety' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ (github.base_ref == 'fix/mutun-source-safety' || github.base_ref == 'feat/mutun-source-management') && github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:

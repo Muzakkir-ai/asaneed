@@ -34,7 +34,7 @@ export default function MatnTemplatePicker({kind,value,templates,onSelect,onTemp
   <div className="flex flex-wrap items-end gap-2">
    <label className="min-w-0 flex-1 text-sm">{label}
     <select className="mt-1 block w-full rounded border bg-background p-2" value={value||''} disabled={saving} onChange={event=>onSelect(event.target.value)}>
-     <option value="">بدون {label}</option>
+     <option value="">بدون {label}</option>{value&&!templates.some(t=>t.id===value)&&<option disabled value={value}>النموذج المرتبط غير متاح</option>}
      {templates.filter(item=>item.kind===kind).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
     </select>
    </label>

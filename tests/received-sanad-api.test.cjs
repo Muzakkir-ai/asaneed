@@ -61,6 +61,7 @@ async function main(){
  certificate.status='draft';await assert.rejects(()=>invoke({action:'preview',certificateId}),/نهائية/);certificate.status='finalized';
  context.account.role='student';await assert.rejects(()=>invoke({action:'preview',certificateId}),/مساحته الشخصية/);context.account.role='shaykh';
  context.scope={inspection:true};await assert.rejects(()=>invoke({action:'preview',certificateId}),/مساحته الشخصية/);context.scope={readOnly:true};await assert.rejects(()=>invoke({action:'preview',certificateId}),/مساحته الشخصية/);delete context.scope;
+ context.scope={inspection:true};context.account.role='admin';await assert.rejects(()=>invoke({kind:'matn',action:'preview',certificateId}),/مساحته الشخصية/);delete context.scope;context.account.role='shaykh';
  const preview=await invoke({action:'preview',certificateId});
  assert.match(preview.personalChain,/شيخ الاختبار/);
  assert.equal(holdings.length,0);

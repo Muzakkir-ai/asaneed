@@ -1,3 +1,7 @@
+## Received Mutūn acceptance
+
+Verify scholarly transmission boundaries, recipient links and physical output during owner acceptance. Include historical import provenance and the template-link journal in the integrated recovery rehearsal. Draft recovery from an unavailable previous source requires separately reviewed evidence and approval.
+
 ## Additional shaykh readings
 
 Use اختيار الروايات to select full Ṣughrā, individual Ṣughrā riwāyāt or library-linked Kubrā. Approve a route in الكتب والطرق to include it for Kubrā-linked profiles. أسانيد هذه الرواية lists the basic/shared sanad and named alternatives. Use إضافة سند آخر لهذه الرواية to create an alternative. Check the updated riwayah save/cancel flow and reusable introduction/conclusion choices with real issuing accounts on mobile after release.
