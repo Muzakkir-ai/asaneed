@@ -140,7 +140,7 @@ alter function private.restore_application_backup(jsonb,boolean) rename to resto
 revoke all on function private.restore_application_backup_v1(jsonb,boolean) from public,anon,authenticated,service_role;
 
 create function private.restore_application_backup(data jsonb,overwrite boolean default false) returns jsonb
-language plpgsql security definer set search_path='' set lock_timeout='5s' as $
+language plpgsql security definer set search_path='' set lock_timeout='5s' as $$
 declare result jsonb; version_two boolean; floors jsonb;
 begin
  if not private.is_admin() then raise exception 'Administrator required' using errcode='42501';end if;

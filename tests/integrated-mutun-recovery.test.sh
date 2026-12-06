@@ -192,9 +192,9 @@ do $$ declare p jsonb:=(select data from incoming); k text; actual jsonb:=public
 end $$;
 create temp table old_review as select * from private.matn_approval_reviews;
 select private.invalidate_recovered_matn_reviews();
-do $ begin if exists(select 1 from private.matn_approval_reviews) or private.recovery_active() then raise exception 'Recovered receipts remain active';end if;end $;
+do $$ begin if exists(select 1 from private.matn_approval_reviews) or private.recovery_active() then raise exception 'Recovered receipts remain active';end if;end $$;
 set request.jwt.claim.sub='00000000-0000-4000-8000-000000000002';
-do $ declare old_ticket private.matn_approval_reviews; st jsonb; reviewed jsonb; ticket uuid; settings jsonb; typography jsonb:='{"font":"Amiri","size":12,"color":"primary"}'; begin
+do $$ declare old_ticket private.matn_approval_reviews; st jsonb; reviewed jsonb; ticket uuid; settings jsonb; typography jsonb:='{"font":"Amiri","size":12,"color":"primary"}'; begin
  select * into strict old_ticket from old_review;
  settings:=jsonb_build_object('borderColor','#112233','accentColor','#223344','typography',jsonb_build_object('reading',typography,'sanad',typography,'conclusion',typography,'shaykh',typography),'phrases','[]'::jsonb);
  begin
@@ -206,6 +206,6 @@ do $ declare old_ticket private.matn_approval_reviews; st jsonb; reviewed jsonb;
  ticket:=public.review_matn_approval(old_ticket.certificate_id,reviewed);
  perform public.finalize_certificate(old_ticket.certificate_id,jsonb_build_object('formatting',jsonb_build_object('settings',settings,'approvalReceipt',ticket)::text));
  if not exists(select 1 from public.certificates where id=old_ticket.certificate_id and status='finalized') then raise exception 'Fresh post-recovery approval failed';end if;
-end $;
+end $$;
 SQL
 echo 'PASS integrated migration ordering, v1/v2 logical recovery, archived sources, immutable certificates, provenance, journals, sequence floors, transactional rollback, and encrypted full database recovery';
