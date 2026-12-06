@@ -21,45 +21,45 @@ declare st jsonb:=private.matn_approval_state(target);
 begin return jsonb_build_object('document',st->'document','chain',st->'chain','footerProfile',st->'footerProfile','issuerDisplayName',st->'issuerDisplayName','approval',st->'approval');end $$;
 do $$
 declare ref jsonb:=jsonb_build_object('issuerId',pg_temp.f(201),'ownerId',pg_temp.f(2),'guestId','','sourceType','personal','id',pg_temp.f(801),'catalogId',pg_temp.f(701));
- facts jsonb; issued uuid; draft uuid; ticket uuid; r jsonb; settings jsonb; typography jsonb:='{"font":"Amiri","size":12,"color":"primary"}';
+ facts jsonb; issued uuid; draft_id uuid; ticket uuid; r jsonb; settings jsonb; typography jsonb:='{"font":"Amiri","size":12,"color":"primary"}';
 begin
  facts:=public.read_matn_source(pg_temp.f(201),ref);
  issued:=public.create_matn_draft(pg_temp.f(201),jsonb_build_object('document',facts->'document'),facts->>'chain',pg_temp.f(301),'Synthetic student',false,'2026-08-01','{}');
- draft:=public.create_matn_draft(pg_temp.f(201),jsonb_build_object('document',facts->'document'),facts->>'chain',pg_temp.f(301),'Synthetic student',false,'2026-08-02','{}');
- if (select count(*) from public.certificates c where c.id in (issued,draft) and nullif(c.draft->'editor'->>'shahadaNumber','') is not null and registration_number is not null)<>2
- then raise exception 'Privileged Matn draft skipped number allocation';end if;
- if (select count(distinct c.draft->'editor'->>'shahadaNumber') from public.certificates c where c.id in (issued,draft))<>2 then raise exception 'Duplicate display number';end if;
+ draft_id:=public.create_matn_draft(pg_temp.f(201),jsonb_build_object('document',facts->'document'),facts->>'chain',pg_temp.f(301),'Synthetic student',false,'2026-08-02','{}');
+ if (select count(*) from public.certificates c where c.id in (issued,draft_id) and nullif(c.draft->'editor'->>'shahadaNumber','') is not null and registration_number is not null)<>2
+ then raise exception 'Privileged Matn draft_id skipped number allocation';end if;
+ if (select count(distinct c.draft->'editor'->>'shahadaNumber') from public.certificates c where c.id in (issued,draft_id))<>2 then raise exception 'Duplicate display number';end if;
  update public.certificates set recipient_account_id=pg_temp.f(105) where id=issued;
  settings:=jsonb_build_object('borderColor','#112233','accentColor','#223344','typography',jsonb_build_object('reading',typography,'sanad',typography,'conclusion',typography,'shaykh',typography),'phrases','[]'::jsonb);
  ticket:=public.review_matn_approval(issued,pg_temp.reviewed(issued));
  perform public.finalize_certificate(issued,jsonb_build_object('formatting',jsonb_build_object('settings',settings,'approvalReceipt',ticket)::text));
- insert into result_ids values(issued,'issued'),(draft,'draft');
- ticket:=public.review_matn_approval(draft,pg_temp.reviewed(draft));
+ insert into result_ids values(issued,'issued'),(draft_id,'draft');
+ ticket:=public.review_matn_approval(draft_id,pg_temp.reviewed(draft_id));
  begin
-  perform public.recover_unavailable_matn_source(draft,pg_temp.f(802));
+  perform public.recover_unavailable_matn_source(draft_id,pg_temp.f(802));
   raise exception 'Available source exceptional switch accepted' using errcode='XX000';
  exception when raise_exception then if sqlerrm not like 'Use normal review%' then raise;end if;end;
  update public.workspace_records set payload=payload||'{"archived":true}' where id=pg_temp.f(801);
  update public.workspace_records set payload=payload||'{"status":"archived"}' where id=pg_temp.f(800);
  begin
-  perform public.recover_unavailable_matn_source(draft,pg_temp.f(803));
+  perform public.recover_unavailable_matn_source(draft_id,pg_temp.f(803));
   raise exception 'Unrelated replacement accepted' using errcode='XX000';
  exception when raise_exception then if sqlerrm not like 'Select a holding for the same matn%' then raise;end if;end;
- r:=public.recover_unavailable_matn_source(draft,pg_temp.f(802));
+ r:=public.recover_unavailable_matn_source(draft_id,pg_temp.f(802));
  begin
-  perform public.recover_unavailable_matn_source(draft,pg_temp.f(802),'stale','Synthetic recovery review');
+  perform public.recover_unavailable_matn_source(draft_id,pg_temp.f(802),'stale','Synthetic recovery review');
   raise exception 'Stale review accepted' using errcode='XX000';
  exception when raise_exception then if sqlerrm not like 'Review changed%' then raise;end if;end;
  if exists(select 1 from private.matn_source_recovery_history) then raise exception 'Opening review wrote history';end if;
- perform public.recover_unavailable_matn_source(draft,pg_temp.f(802),r->>'revision','Synthetic archived-source review');
- if (select count(*) from private.matn_source_recovery_history)<>1 or exists(select 1 from private.matn_approval_reviews where certificate_id=draft)
+ perform public.recover_unavailable_matn_source(draft_id,pg_temp.f(802),r->>'revision','Synthetic archived-source review');
+ if (select count(*) from private.matn_source_recovery_history)<>1 or exists(select 1 from private.matn_approval_reviews where certificate_id=draft_id)
  then raise exception 'Exceptional recovery history or receipt invalidation failed';end if;
  begin
-  perform public.finalize_certificate(draft,jsonb_build_object('formatting',jsonb_build_object('settings',settings,'approvalReceipt',ticket)::text));
+  perform public.finalize_certificate(draft_id,jsonb_build_object('formatting',jsonb_build_object('settings',settings,'approvalReceipt',ticket)::text));
   raise exception 'Old receipt accepted' using errcode='XX000';
  exception when raise_exception then if sqlerrm not like 'Refresh the reviewed%' then raise;end if;end;
- perform public.review_matn_approval(draft,pg_temp.reviewed(draft));
- if not exists(select 1 from private.matn_approval_reviews where certificate_id=draft) then raise exception 'Fresh receipt missing';end if;
+ perform public.review_matn_approval(draft_id,pg_temp.reviewed(draft_id));
+ if not exists(select 1 from private.matn_approval_reviews where certificate_id=draft_id) then raise exception 'Fresh receipt missing';end if;
 end $$;
 set request.jwt.claim.sub='00000000-0000-4000-8000-000000000005';
 do $$ declare issued uuid:=(select id from result_ids where kind='issued'); r jsonb; begin
