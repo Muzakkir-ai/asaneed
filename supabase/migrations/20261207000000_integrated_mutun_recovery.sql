@@ -265,8 +265,8 @@ begin
  if owner_id is null or (guest and not private.is_admin())
   or (old_ref ? 'ownerId' and old_ref->>'ownerId' is distinct from owner_id)
   or (old_ref ? 'issuerId' and old_ref->>'issuerId' is distinct from c.issuer_id::text)
-  or (old_ref ? 'sourceType' and old_ref->>'sourceType' is distinct from case when guest then 'additional' else 'personal' end)
-  or coalesce(old_ref->>'guestId','') is distinct from case when guest then c.issuer_id::text else '' end
+  or (old_ref ? 'sourceType' and old_ref->>'sourceType' is distinct from (case when guest then 'additional' else 'personal' end))
+  or coalesce(old_ref->>'guestId','') is distinct from (case when guest then c.issuer_id::text else '' end)
   or nullif(old_ref->>'catalogId','') is distinct from nullif(original->'sourceMatn'->>'catalogId','')
  then raise exception 'Historical source scope mismatch' using errcode='42501';end if;
  if replacement_id::text=old_ref->>'id' then raise exception 'Select a different source';end if;
