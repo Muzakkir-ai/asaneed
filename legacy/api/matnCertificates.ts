@@ -10,7 +10,7 @@ import {context as requestContext} from '../compat/context';
 const option=z.object({label:z.string().optional(),id:z.string(),name:z.string(),category:z.string(),sanadText:z.string(),wordingText:z.string()});
 export default createEndpoint({
  description:'Create matn ijazah certificates from an explicitly selected issuer-owned matn',authenticated:true,
- inputSchema:z.object({action:z.enum(['options','save','review','confirm']),issuerKey:z.string().regex(/^(?:user|guest):[^:]+$/),matnId:z.string().optional(),reviewRevision:z.string().optional(),id:z.string().optional(),studentName:z.string().trim().min(2).max(300).optional(),studentId:z.string().uuid().optional(),createStudent:z.boolean().optional(),completionDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),hijriDayOffset:z.number().int().min(-2).max(2).default(0),notes:z.string().max(10000).default('')}),
+ inputSchema:z.object({action:z.enum(['options','save','review','confirm']),issuerKey:z.string().regex(/^(?:user|guest):[^:]+$/),matnId:z.string().optional(),reviewRevision:z.string().optional(),recoverUnavailable:z.boolean().optional(),recoveryReason:z.string().trim().max(2000).optional(),id:z.string().optional(),studentName:z.string().trim().min(2).max(300).optional(),studentId:z.string().uuid().optional(),createStudent:z.boolean().optional(),completionDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),hijriDayOffset:z.number().int().min(-2).max(2).default(0),notes:z.string().max(10000).default('')}),
  outputSchema:z.object({options:z.array(option),review:z.object({status:z.enum(['verified','review','ambiguous','missing','exception']),before:z.string(),after:z.string().optional(),revision:z.string().optional(),holdingId:z.string().optional()}).optional(),certificateId:z.string().optional()}),
  execute:async({input,context})=>{
   const admin=await isAppAdmin(context.user.email);
@@ -48,6 +48,15 @@ export default createEndpoint({
    if(!storedMatnDocument.safeParse(original).success)return {options,review:{status:'exception' as const,before:'null'}};
    const ref=cert.matnSource??original.sourceMatn;
    if(ref?.ownerId&&ref.ownerId!==uid||ref?.guestId&&ref.guestId!==guestId)throw Error('المصدر خارج نطاق المُجيز');
+   if(input.recoverUnavailable){
+    if(!input.matnId||context.scope?.readOnly)throw Error('اختر السند البديل في مساحة التعديل');
+    if(input.action==='confirm'&&(!input.reviewRevision||!input.recoveryReason||input.recoveryReason.length<12))throw Error('راجع السند التاريخي واكتب سبب الاستبدال');
+    const {data,error}=await requestContext().client.rpc('recover_unavailable_matn_source',{
+     target:cert.id,replacement_id:input.matnId,expected_revision:input.action==='confirm'?input.reviewRevision:null,
+     reason:input.action==='confirm'?input.recoveryReason:null});
+    if(error||!data)throw Error(error?.message||'تعذرت مراجعة المصدر التاريخي');
+    return {options,review:{status:'review' as const,before:JSON.stringify(data.before,null,2),after:JSON.stringify(data.after,null,2),revision:data.revision,holdingId:data.holdingId}};
+   }
    const stable=typeof ref?.id==='string'&&!!ref.id&&!/^\d+$/.test(ref.id);
    const {client}=requestContext();
    const {data:record,error}=await client.from('certificates').select('issuer_id').eq('id',cert.id).single();
