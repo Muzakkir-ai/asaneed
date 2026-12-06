@@ -4,7 +4,7 @@
 -- Only restore/verification-related functions and uniqueness constraints are
 -- reproduced; this fixture is not a replacement for a Supabase project backup.
 do $$ begin
- if current_database() not in ('asaneed_dr_source','asaneed_dr_target') or current_setting('asaneed.qa_disposable',true) is distinct from 'recovery' then
+ if current_database() not in ('asaneed_dr_source','asaneed_dr_target','asaneed_dr_legacy') or current_setting('asaneed.qa_disposable',true) is distinct from 'recovery' then
   raise exception 'Disposable recovery database required';
  end if;
 end $$;
