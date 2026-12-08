@@ -64,6 +64,29 @@ begin
  end loop;
 end $$;
 
+
+-- A receipt is valid only in the originating running database. A restart,
+-- database clone or recovered database requires a new review even before the
+-- operator purges the transient rows. The epoch is not client-controlled.
+create function private.matn_receipt_hash(state jsonb) returns text
+language sql stable security invoker set search_path='' as $$
+ select encode(sha256(convert_to(jsonb_build_array(state,current_database(),
+  (select oid from pg_catalog.pg_database where datname=current_database()),
+  pg_postmaster_start_time())::text,'UTF8')),'hex');
+$$;
+revoke all on function private.matn_receipt_hash(jsonb) from public,anon,authenticated,service_role;
+do $$
+declare d text; name text; anchor text:='encode(sha256(convert_to(state::text,''UTF8'')),''hex'')';
+begin
+ foreach name in array array['public.review_matn_approval(uuid,jsonb)','private.verify_matn_snapshot_source()'] loop
+  d:=pg_get_functiondef(name::regprocedure);
+  if strpos(d,anchor)=0 then raise exception 'Unexpected approval hash: %',name;end if;
+  execute replace(d,anchor,'private.matn_receipt_hash(state)');
+ end loop;
+end $$;
+revoke all on private.matn_approval_reviews,private.matn_template_link_changes from service_role;
+revoke all on function private.matn_approval_state(uuid),private.verify_matn_snapshot_source() from service_role;
+
 -- Preserve the 27-array format for historical archives. New exports carry a
 -- versioned envelope and two durable journals, with sequence next-value floors.
 alter function private.full_application_backup() rename to full_application_backup_v1;
@@ -141,22 +164,75 @@ revoke all on function private.restore_application_backup_v1(jsonb,boolean) from
 
 create function private.restore_application_backup(data jsonb,overwrite boolean default false) returns jsonb
 language plpgsql security definer set search_path='' set lock_timeout='5s' as $$
-declare result jsonb; version_two boolean; floors jsonb;
+declare result jsonb; version_two boolean; floors jsonb; operator_session boolean;
 begin
  if not private.is_admin() then raise exception 'Administrator required' using errcode='42501';end if;
- perform private.assert_integrated_manifest(data);
- -- The authenticated import endpoint accepts only an exact retained archive.
- -- Independently verified external archives require a database-owner session
- -- with an existing admin identity claim, not a caller-controlled recovery flag.
- if not (session_user='postgres' and current_setting('role') in ('none','postgres'))
-  and not exists(select 1 from private.application_backups where snapshot=data)
- then raise exception 'Use an exact retained backup or authorized operator recovery' using errcode='42501';end if;
- version_two:=data ? '_recovery';
- lock table public.accounts,public.issuers,public.students,public.sanads,public.certificates,
+ if overwrite is null then raise exception 'Explicit recovery mode required' using errcode='22023';end if;
+ operator_session:=session_user='postgres' and current_setting('role') in ('none','postgres');
+ -- Lock every table written by the legacy restore, as well as authorization
+ -- and archive evidence, before checking permissions or comparing history.
+ lock table public.accounts,public.issuers,public.issuer_accounts,public.students,public.student_accounts,
+  public.qiraat,public.riwayat,public.certificate_subjects,public.sanads,public.certificates,
   public.certificate_snapshots,public.workspace_records,public.matn_catalog,public.matn_requests,public.content_audit,
   public.builder_people,public.builder_books,public.builder_chains,public.builder_nodes,public.builder_person_merges,
-  private.matn_template_link_changes,private.matn_source_recovery_history,private.matn_approval_reviews in share row exclusive mode;
+  private.registration_counters,private.issuer_certificate_counters,private.certificate_number_allocations,
+  private.annual_issuer_counters,private.annual_certificate_allocations,private.legacy_records,private.ijazah_verification_index,
+  private.application_backups,private.account_deletions,private.matn_template_link_changes,private.matn_source_recovery_history,
+  private.matn_approval_reviews in share row exclusive mode;
+ if not private.is_admin() then raise exception 'Administrator required' using errcode='42501';end if;
  if private.recovery_active() then raise exception 'Nested restore prohibited';end if;
+ perform private.assert_integrated_manifest(data);
+ if not operator_session then
+  if not exists(select 1 from private.application_backups where snapshot=data)
+  then raise exception 'Use an exact retained backup or authorized operator recovery' using errcode='42501';end if;
+  -- A genuine old archive may contain revoked permissions. Browser recovery
+  -- cannot resurrect an account, issuer grant, recipient link or old profile,
+  -- nor overwrite existing data. Identity recovery is an operator-only task.
+  if overwrite or exists(select 1 from jsonb_populate_recordset(null::public.accounts,data->'accounts') b
+   left join public.accounts a on a.id=b.id where a.id is null or
+    (a.auth_user_id,a.role,a.active,a.can_issue,a.username,a.legacy_auth_id)
+    is distinct from (b.auth_user_id,b.role,b.active,b.can_issue,b.username,b.legacy_auth_id))
+   or exists(select 1 from jsonb_populate_recordset(null::public.issuers,data->'issuers') b
+    left join public.issuers i on i.id=b.id where i.id is null or i.print_profile is distinct from b.print_profile)
+   or exists(select 1 from jsonb_populate_recordset(null::public.issuer_accounts,data->'issuer_accounts') b
+    where not exists(select 1 from public.issuer_accounts a where a.issuer_id=b.issuer_id and a.account_id=b.account_id))
+   or exists(select 1 from jsonb_populate_recordset(null::public.student_accounts,data->'student_accounts') b
+    where not exists(select 1 from public.student_accounts a where a.student_id=b.student_id and a.account_id=b.account_id))
+  then raise exception 'Identity recovery or overwrite requires authorized operator recovery' using errcode='42501';end if;
+ end if;
+ version_two:=data ? '_recovery';
+ -- Account tombstones survive logical recovery. Do not insert an old active
+ -- identity that was intentionally deleted, even during operator recovery.
+ if exists(select 1 from jsonb_populate_recordset(null::public.accounts,data->'accounts') b
+  join private.account_deletions d on d.account_id=b.id where b.active or b.role='admin')
+ then raise exception 'Backup conflicts with a deleted account';end if;
+ -- Never silently reuse or discard historically allocated serials.
+ if exists(select 1 from jsonb_populate_recordset(null::private.annual_certificate_allocations,data->'annual_certificate_allocations') b
+  join private.annual_certificate_allocations a on a.certificate_id=b.certificate_id or (a.issuer_id,a.year,a.serial)=(b.issuer_id,b.year,b.serial)
+  where to_jsonb(a) is distinct from to_jsonb(b))
+ or exists(select 1 from jsonb_populate_recordset(null::private.certificate_number_allocations,data->'certificate_number_allocations') b
+  join private.certificate_number_allocations a on a.certificate_id=b.certificate_id or (a.issuer_id,a.serial)=(b.issuer_id,b.serial)
+  where to_jsonb(a) is distinct from to_jsonb(b))
+ then raise exception 'Backup conflicts with historical number allocations';end if;
+ -- The old merge inserts missing nodes even into existing confirmed routes.
+ -- Refuse any alteration to an existing confirmed chain or its membership.
+ if exists(select 1 from jsonb_populate_recordset(null::public.builder_chains,data->'builder_chains') b
+  join public.builder_chains c on c.id=b.id and c.confirmed where to_jsonb(c) is distinct from to_jsonb(b))
+ or exists(select 1 from jsonb_populate_recordset(null::public.builder_nodes,data->'builder_nodes') b
+  join public.builder_chains c on c.id=b.chain_id and c.confirmed
+  left join public.builder_nodes n on (n.chain_id,n.branch,n.position)=(b.chain_id,b.branch,b.position)
+  where to_jsonb(n) is distinct from to_jsonb(b))
+ then raise exception 'Backup conflicts with a confirmed scholarly route';end if;
+ -- An older snapshot cannot erase a confirmed exceptional association or
+ -- silently roll back journaled template links.
+ if overwrite and (exists(select 1 from jsonb_populate_recordset(null::public.certificates,data->'certificates') b
+  join public.certificates c on c.id=b.id join private.matn_source_recovery_history j on j.certificate_id=c.id
+  where c.draft->'matnSource' is distinct from b.draft->'matnSource')
+  or exists(select 1 from jsonb_populate_recordset(null::public.workspace_records,data->'workspace_records') b
+  join public.workspace_records w on (w.kind,w.id)=(b.kind,b.id)
+  join private.matn_template_link_changes j on j.source_id=w.id and j.source_kind=w.kind
+  where private.matn_holding_links(w.kind,w.payload) is distinct from private.matn_holding_links(b.kind,b.payload)))
+ then raise exception 'Backup conflicts with reviewed Matn source history';end if;
  -- Do not allow a merge to rewrite the sanad linked to an existing issued certificate.
  if exists(select 1 from jsonb_populate_recordset(null::public.sanads,data->'sanads') b join public.sanads s on s.id=b.id
   where to_jsonb(s)<>to_jsonb(b) and exists(select 1 from public.certificates c where c.sanad_id=s.id and c.status='finalized'))
@@ -188,6 +264,14 @@ begin
   or exists(select 1 from jsonb_populate_recordset(null::private.ijazah_verification_index,data->'verification_index') b
    left join private.ijazah_verification_index v on v.registration_number=b.registration_number where b.published and to_jsonb(v) is distinct from to_jsonb(b))
  then raise exception 'Recovered immutable certificate evidence differs';end if;
+ if exists(select 1 from jsonb_populate_recordset(null::public.certificates,data->'certificates') c
+  join jsonb_populate_recordset(null::public.sanads,data->'sanads') b on b.id=c.sanad_id
+  left join public.sanads s on s.id=b.id where c.status='finalized' and to_jsonb(s) is distinct from to_jsonb(b))
+ or exists(select 1 from jsonb_populate_recordset(null::private.annual_certificate_allocations,data->'annual_certificate_allocations') b
+  left join private.annual_certificate_allocations a on a.certificate_id=b.certificate_id where to_jsonb(a) is distinct from to_jsonb(b))
+ or exists(select 1 from jsonb_populate_recordset(null::private.certificate_number_allocations,data->'certificate_number_allocations') b
+  left join private.certificate_number_allocations a on a.certificate_id=b.certificate_id where to_jsonb(a) is distinct from to_jsonb(b))
+ then raise exception 'Recovered sanad or number evidence differs';end if;
  if version_two then
   insert into private.matn_template_link_changes overriding system value select * from jsonb_populate_recordset(null::private.matn_template_link_changes,data->'matn_template_link_changes') on conflict(id) do nothing;
   insert into private.matn_source_recovery_history select * from jsonb_populate_recordset(null::private.matn_source_recovery_history,data->'matn_source_recovery_history') on conflict(id) do nothing;
@@ -240,13 +324,18 @@ revoke all on function private.invalidate_recovered_matn_reviews() from public,a
 -- Explicit exceptional recovery; the stored evidence must actually describe
 -- the currently bound source. No guessed historical association or fallback.
 create function public.recover_unavailable_matn_source(target uuid,replacement_id uuid,expected_revision text default null,reason text default null)
-returns jsonb language plpgsql security definer set search_path='' as $$
+returns jsonb language plpgsql security definer set search_path='' set lock_timeout='5s' as $$
 declare c public.certificates; s public.sanads; i public.issuers; original jsonb; old_ref jsonb; identity jsonb;
- guest boolean; owner_id text; facts jsonb; prior jsonb; unavailable boolean:=false; fingerprint text;
+ guest boolean; owner_id text; facts jsonb; prior jsonb; holding jsonb; ext jsonb; tpl jsonb; slot text; template_kind text; n integer; unavailable boolean:=false; fingerprint text;
 begin
  if not private.issuance_allowed() then raise exception 'Issuing capability required' using errcode='42501';end if;
- select * into strict c from public.certificates where id=target and status='draft' for update;
- if not private.can_manage_issuer(c.issuer_id) then raise exception 'Issuer access required' using errcode='42501';end if;
+ -- Consistent table order with logical restore; acquire locks before checking
+ -- authorization and evidence so source and recipient changes cannot race review.
+ lock table public.accounts,public.issuers,public.issuer_accounts,public.sanads,public.certificates,
+  public.workspace_records,public.matn_catalog in share row exclusive mode;
+ if not private.issuance_allowed() then raise exception 'Issuing capability required' using errcode='42501';end if;
+ select * into c from public.certificates where id=target and status='draft' and private.can_manage_issuer(issuer_id) for update;
+ if not found then raise exception 'Issuer access required' using errcode='42501';end if;
  select * into strict s from public.sanads where id=c.sanad_id and issuer_id=c.issuer_id for share;
  if s.body->'editor'->>'matnCode' is distinct from c.riwayah_code or not exists(select 1 from public.certificate_subjects where code=c.riwayah_code and kind='matn') then raise exception 'Matn subject mismatch';end if;
  select * into strict i from public.issuers where id=c.issuer_id for share;
@@ -260,7 +349,7 @@ begin
   where certificate_id=c.id and replacement_document->'sourceMatn'=old_ref order by reviewed_at desc,id desc limit 1;
   if original is null then raise exception 'Insufficient historical evidence for current binding';end if;
  end if;
- guest:=nullif(s.body->'editor'->>'additionalShaykh','') is not null;
+ guest:=nullif(i.print_profile->>'personalAccount','') is null or nullif(s.body->'editor'->>'additionalShaykh','') is not null;
  owner_id:=case when guest then auth.uid()::text else private.matn_personal_owner(i)::text end;
  if owner_id is null or (guest and not private.is_admin())
   or (old_ref ? 'ownerId' and old_ref->>'ownerId' is distinct from owner_id)
@@ -271,19 +360,52 @@ begin
  then raise exception 'Historical source scope mismatch' using errcode='42501';end if;
  if replacement_id::text=old_ref->>'id' then raise exception 'Select a different source';end if;
  identity:=jsonb_build_object('issuerId',c.issuer_id,'ownerId',owner_id,'guestId',case when guest then c.issuer_id::text else '' end,'sourceType',case when guest then 'additional' else 'personal' end);
- -- Serialize candidate changes while comparing both the historical evidence and
- -- current source. A live prior source must use normal reviewed reassociation.
- lock table public.workspace_records,public.matn_catalog in share mode;
- begin
+ -- Inspect the actual locked holding. Do not convert arbitrary validation,
+ -- malformed documents, wrong ownership or ambiguous identity into absence.
+ if guest then
+  select count(*) into n from public.workspace_records where kind='additionalShaykhExtensions' and payload->>'shaykhId'=c.issuer_id::text;
+  if n>1 then raise exception 'Ambiguous historical issuer extension';end if;
+  select payload into ext from public.workspace_records where kind='additionalShaykhExtensions' and payload->>'shaykhId'=c.issuer_id::text;
+  if ext is not null then
+   if jsonb_typeof((ext->>'mutoonJson')::jsonb) is distinct from 'array' then raise exception 'Invalid historical issuer extension';end if;
+   select count(*) into n from jsonb_array_elements((ext->>'mutoonJson')::jsonb) m where m->>'id'=old_ref->>'id';
+   if n>1 then raise exception 'Ambiguous historical holding';end if;
+   select m into holding from jsonb_array_elements((ext->>'mutoonJson')::jsonb) m where m->>'id'=old_ref->>'id';
+  end if;
+ else
+  select payload into holding from public.workspace_records where kind='mutoonHoldings' and id=(old_ref->>'id')::uuid;
+  if holding is not null and holding->>'ownerId' is distinct from owner_id then raise exception 'Historical holding owner mismatch' using errcode='42501';end if;
+ end if;
+ if holding is null then unavailable:=true;
+ else
+  if nullif(holding->>'catalogId','') is distinct from nullif(old_ref->>'catalogId','')
+   or (nullif(old_ref->>'catalogId','') is null and holding->>'name' is distinct from original->>'bookName')
+  then raise exception 'Historical holding identity changed';end if;
+  if holding->'archived'='true'::jsonb then unavailable:=true;
+  elsif nullif(holding->>'catalogId','') is not null and not exists(select 1 from public.matn_catalog where id=(holding->>'catalogId')::uuid and status='published') then unavailable:=true;
+  else
+   foreach template_kind in array array['introduction','conclusion'] loop
+    slot:=nullif(holding->>(template_kind||'Id'),'');
+    if slot is null then continue;end if;
+    select payload into tpl from public.workspace_records where kind='mutoonTextTemplates' and id=slot::uuid;
+    if tpl is null then unavailable:=true;continue;end if;
+    if tpl->>'kind' is distinct from template_kind or not (tpl->>'ownerId'=owner_id or coalesce(tpl->>'ownerId','')='' or tpl->'reusable'='true'::jsonb)
+    then raise exception 'Historical template scope mismatch';end if;
+    if not private.matn_template_published(tpl) then unavailable:=true;end if;
+   end loop;
+  end if;
+ end if;
+ if not unavailable then
+  -- Propagate any validation failure; only the conditions above qualify.
   prior:=public.read_matn_source(c.issuer_id,old_ref||identity);
- exception when no_data_found or raise_exception or data_exception then unavailable:=true;
- end;
- if not unavailable then raise exception 'Use normal review for an available source';end if;
+  raise exception 'Use normal review for an available source';
+ end if;
  facts:=public.read_matn_source(c.issuer_id,identity||jsonb_build_object('id',replacement_id));
  if nullif(facts->'document'->'sourceMatn'->>'catalogId','') is distinct from nullif(old_ref->>'catalogId','')
   or (nullif(old_ref->>'catalogId','') is null and facts->'document'->>'bookName' is distinct from original->>'bookName')
  then raise exception 'Select a holding for the same matn';end if;
- fingerprint:=encode(sha256(convert_to(jsonb_build_array(c.id,c.draft,s.body,original,old_ref,facts->'document')::text,'UTF8')),'hex');
+ fingerprint:=encode(sha256(convert_to(jsonb_build_array(c.id,c.draft,s.body,original,old_ref,holding,facts->'document')::text,'UTF8')),'hex');
+ if expected_revision is null and reason is not null then raise exception 'Review revision required';end if;
  if expected_revision is not null then
   if expected_revision is distinct from fingerprint or coalesce(length(btrim(reason)),0) not between 12 and 2000 then raise exception 'Review changed or recovery reason missing';end if;
   insert into private.matn_source_recovery_history(certificate_id,issuer_id,actor,reason,prior_binding,prior_document,replacement_document,review_hash)

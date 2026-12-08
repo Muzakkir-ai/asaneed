@@ -114,10 +114,18 @@ do $$ begin
 end $$;
 reset role;
 insert into private.application_backups(purpose,snapshot) select 'Trusted fixture archive',data from incoming;
-begin;
-set local role authenticated;
-select public.restore_application_backup((select data from incoming),false);
+set role authenticated;
+do $$ begin
+ begin
+  perform public.restore_application_backup((select data from incoming),false);
+  raise exception 'Browser restored missing identity grants';
+ exception when insufficient_privilege then
+  if sqlerrm not like 'Identity recovery or overwrite%' then raise;end if;
+ end;
+end $$;
 reset role;
+begin;
+select public.restore_application_backup((select data from incoming),false);
 do $$ begin
  if (select count(*) from public.certificates where status='finalized')<>2
  or not exists(select 1 from private.matn_source_recovery_history)
@@ -131,10 +139,54 @@ do $$ begin
  or exists(select 1 from private.matn_template_link_changes) or private.recovery_active()
  then raise exception 'Failed restore leaked state';end if;
 end $$;
+-- Operator restores the authorization graph; retained browser merge is now
+-- permitted only when every incoming authorization relationship still exists.
+select public.restore_application_backup((select data from incoming),false);
 set role authenticated;
 select public.restore_application_backup((select data from incoming),false);
-select public.restore_application_backup((select data from incoming),false);
+do $$ begin
+ begin
+  perform public.restore_application_backup((select data from incoming),true);
+  raise exception 'Browser overwrite accepted';
+ exception when insufficient_privilege then
+  if sqlerrm not like 'Identity recovery or overwrite%' then raise;end if;
+ end;
+end $$;
 reset role;
+begin;
+delete from public.issuer_accounts where account_id='00000000-0000-4000-8000-000000000102';
+set local role authenticated;
+do $$ begin
+ begin
+  perform public.restore_application_backup((select data from incoming),false);
+  raise exception 'Revoked issuer grant resurrected';
+ exception when insufficient_privilege then
+  if sqlerrm not like 'Identity recovery or overwrite%' then raise;end if;
+ end;
+end $$;
+rollback;
+begin;
+update private.annual_certificate_allocations set serial=serial+10000 where certificate_id=(select id from public.certificates order by id limit 1);
+do $$ begin
+ begin
+  perform public.restore_application_backup((select data from incoming),false);
+  raise exception 'Conflicting allocation accepted' using errcode='XX000';
+ exception when raise_exception then
+  if sqlerrm not like 'Backup conflicts with historical number allocations%' then raise;end if;
+ end;
+end $$;
+rollback;
+begin;
+update public.builder_nodes set source_level='prophet' where chain_id='00000000-0000-4000-8000-000000000521' and branch=0;
+do $$ begin
+ begin
+  perform public.restore_application_backup((select data from incoming),false);
+  raise exception 'Conflicting confirmed node accepted' using errcode='XX000';
+ exception when raise_exception then
+  if sqlerrm not like 'Backup conflicts with a confirmed scholarly route%' then raise;end if;
+ end;
+end $$;
+rollback;
 do $$ declare p jsonb:=(select data from incoming); k text; expected jsonb; actual jsonb; begin
  actual:=public.full_application_backup();
  for k in select jsonb_object_keys(p) loop
@@ -191,6 +243,17 @@ do $$ declare p jsonb:=(select data from incoming); k text; actual jsonb:=public
  or not exists(select 1 from private.matn_approval_reviews) then raise exception 'Full recovery evidence missing';end if;
 end $$;
 create temp table old_review as select * from private.matn_approval_reviews;
+set request.jwt.claim.sub='00000000-0000-4000-8000-000000000002';
+-- The copied receipt must already be unusable in the recovered database,
+-- even before the required operator purge.
+do $$ declare old_ticket private.matn_approval_reviews; settings jsonb; typography jsonb:='{"font":"Amiri","size":12,"color":"primary"}'; begin
+ select * into strict old_ticket from old_review;
+ settings:=jsonb_build_object('borderColor','#112233','accentColor','#223344','typography',jsonb_build_object('reading',typography,'sanad',typography,'conclusion',typography,'shaykh',typography),'phrases','[]'::jsonb);
+ begin
+  perform public.finalize_certificate(old_ticket.certificate_id,jsonb_build_object('formatting',jsonb_build_object('settings',settings,'approvalReceipt',old_ticket.receipt)::text));
+  raise exception 'Copied receipt accepted before purge' using errcode='XX000';
+ exception when raise_exception then if sqlerrm not like 'Refresh the reviewed%' then raise;end if;end;
+end $$;
 select private.invalidate_recovered_matn_reviews();
 do $$ begin if exists(select 1 from private.matn_approval_reviews) or private.recovery_active() then raise exception 'Recovered receipts remain active';end if;end $$;
 set request.jwt.claim.sub='00000000-0000-4000-8000-000000000002';

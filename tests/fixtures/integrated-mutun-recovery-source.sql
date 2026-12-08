@@ -39,6 +39,12 @@ begin
   perform public.recover_unavailable_matn_source(draft_id,pg_temp.f(802));
   raise exception 'Available source exceptional switch accepted' using errcode='XX000';
  exception when raise_exception then if sqlerrm not like 'Use normal review%' then raise;end if;end;
+ -- Invalid source content is not an unavailable historical source.
+ begin
+  update public.workspace_records set payload=payload||'{"sanadText":""}' where id=pg_temp.f(801);
+  perform public.recover_unavailable_matn_source(draft_id,pg_temp.f(802));
+  raise exception 'Malformed source treated as unavailable' using errcode='XX000';
+ exception when raise_exception then if sqlerrm not like 'Inactive or empty holding%' then raise;end if;end;
  update public.workspace_records set payload=payload||'{"archived":true}' where id=pg_temp.f(801);
  update public.workspace_records set payload=payload||'{"status":"archived"}' where id=pg_temp.f(800);
  begin

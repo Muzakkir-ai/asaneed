@@ -36,6 +36,16 @@ begin
   execute replace(d,anchor,'');
  end loop;
 end $$;
+do $$
+declare d text; name text; anchor text:='private.matn_receipt_hash(state)';
+begin
+ foreach name in array array['public.review_matn_approval(uuid,jsonb)','private.verify_matn_snapshot_source()'] loop
+  d:=pg_get_functiondef(name::regprocedure);
+  if strpos(d,anchor)=0 then raise exception 'Unexpected approval hash: %',name;end if;
+  execute replace(d,anchor,'encode(sha256(convert_to(state::text,''UTF8'')),''hex'')');
+ end loop;
+end $$;
+drop function private.matn_receipt_hash(jsonb);
 drop function public.recover_unavailable_matn_source(uuid,uuid,text,text);
 drop function private.invalidate_recovered_matn_reviews();
 drop function public.restore_application_backup(jsonb,boolean);
