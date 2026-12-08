@@ -39,6 +39,19 @@ begin
   perform public.recover_unavailable_matn_source(draft_id,pg_temp.f(802));
   raise exception 'Available source exceptional switch accepted' using errcode='XX000';
  exception when raise_exception then if sqlerrm not like 'Use normal review%' then raise;end if;end;
+ -- A private template owned by another account, including a legacy template
+ -- without the optional reusable flag, is not a legitimate unavailable source.
+ begin
+  insert into public.workspace_records(kind,id,payload) values('mutoonTextTemplates',pg_temp.f(804),
+   jsonb_build_object('ownerId',pg_temp.f(5),'name','Private legacy introduction','kind','introduction','body','الحمد لله','formatting','[]','status','archived'));
+  -- The bad association is historical fixture data, not an allowed normal write.
+  -- Disable only the link check in this synthetic transaction, never in runtime.
+  alter table public.workspace_records disable trigger check_matn_holding_links;
+  update public.workspace_records set payload=payload||jsonb_build_object('introductionId',pg_temp.f(804)) where id=pg_temp.f(801);
+  alter table public.workspace_records enable trigger check_matn_holding_links;
+  perform public.recover_unavailable_matn_source(draft_id,pg_temp.f(802));
+  raise exception 'Cross-owner template treated as unavailable' using errcode='XX000';
+ exception when raise_exception then if sqlerrm not like 'Historical template scope mismatch%' then raise;end if;end;
  -- Invalid source content is not an unavailable historical source.
  begin
   update public.workspace_records set payload=payload||'{"sanadText":""}' where id=pg_temp.f(801);

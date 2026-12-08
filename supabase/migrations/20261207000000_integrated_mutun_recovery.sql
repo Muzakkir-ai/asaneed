@@ -341,7 +341,7 @@ begin
  select * into strict i from public.issuers where id=c.issuer_id for share;
  original:=(s.body->'editor'->>'matnFormatting')::jsonb->'document';
  old_ref:=coalesce(c.draft->'matnSource',original->'sourceMatn');
- if jsonb_typeof(original) is distinct from 'object' or nullif(btrim(original->>'sanad'),'') is null or nullif(btrim(original->>'bookName'),'') is null
+ if jsonb_typeof(original) is distinct from 'object' or jsonb_typeof(original->'sanad') is distinct from 'string' or jsonb_typeof(original->'bookName') is distinct from 'string' or nullif(btrim(original->>'sanad'),'') is null or nullif(btrim(original->>'bookName'),'') is null
   or coalesce(old_ref->>'id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
  then raise exception 'Insufficient historical evidence';end if;
  if original->'sourceMatn'->>'id' is distinct from old_ref->>'id' then
@@ -356,6 +356,10 @@ begin
   or (old_ref ? 'issuerId' and old_ref->>'issuerId' is distinct from c.issuer_id::text)
   or (old_ref ? 'sourceType' and old_ref->>'sourceType' is distinct from (case when guest then 'additional' else 'personal' end))
   or coalesce(old_ref->>'guestId','') is distinct from (case when guest then c.issuer_id::text else '' end)
+  or (original->'sourceMatn' ? 'ownerId' and original->'sourceMatn'->>'ownerId' is distinct from owner_id)
+  or (original->'sourceMatn' ? 'issuerId' and original->'sourceMatn'->>'issuerId' is distinct from c.issuer_id::text)
+  or (original->'sourceMatn' ? 'sourceType' and original->'sourceMatn'->>'sourceType' is distinct from (case when guest then 'additional' else 'personal' end))
+  or (original->'sourceMatn' ? 'guestId' and coalesce(original->'sourceMatn'->>'guestId','') is distinct from (case when guest then c.issuer_id::text else '' end))
   or nullif(old_ref->>'catalogId','') is distinct from nullif(original->'sourceMatn'->>'catalogId','')
  then raise exception 'Historical source scope mismatch' using errcode='42501';end if;
  if replacement_id::text=old_ref->>'id' then raise exception 'Select a different source';end if;
@@ -389,7 +393,7 @@ begin
     if slot is null then continue;end if;
     select payload into tpl from public.workspace_records where kind='mutoonTextTemplates' and id=slot::uuid;
     if tpl is null then unavailable:=true;continue;end if;
-    if tpl->>'kind' is distinct from template_kind or not (tpl->>'ownerId'=owner_id or coalesce(tpl->>'ownerId','')='' or tpl->'reusable'='true'::jsonb)
+    if tpl->>'kind' is distinct from template_kind or (tpl->>'ownerId'=owner_id or coalesce(tpl->>'ownerId','')='' or tpl->'reusable'='true'::jsonb) is not true
     then raise exception 'Historical template scope mismatch';end if;
     if not private.matn_template_published(tpl) then unavailable:=true;end if;
    end loop;
