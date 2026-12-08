@@ -177,7 +177,7 @@ do $$ begin
 end $$;
 rollback;
 begin;
-update public.builder_nodes set source_level='prophet' where chain_id='00000000-0000-4000-8000-000000000521' and branch=0;
+update public.builder_nodes set person_id='00000000-0000-4000-8000-000000000502' where chain_id='00000000-0000-4000-8000-000000000521' and branch=0;
 do $$ begin
  begin
   perform public.restore_application_backup((select data from incoming),false);
