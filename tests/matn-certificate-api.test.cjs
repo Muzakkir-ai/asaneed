@@ -29,4 +29,34 @@ const call=value=>endpoint.execute({input:endpoint.inputSchema.parse(value),cont
  assert.equal(r.certificateId,'certificate');assert.equal(created[0].metadata.document.sourceMatn.id,'held');assert.ok(created[0].assembled_chain.includes('أجزت mujaaz في الجزرية'));
  console.log('PASS: actual matn endpoint options, ownership, unknown holding/date rejection, token assembly and draft linkage');
 }
-main().catch(e=>{console.error(e);process.exitCode=1});
+async function backupRegression(){
+ const archive={_recovery:{version:2,next:{route:10,artwork:20,display:30,templateJournal:40}},workspace_records:[{kind:'certificateSnapshots',id:'same',payload:{historical:true}},{kind:'asaneed',id:'same',payload:{text:'unchanged'}}],builder_nodes:[{chain_id:'chain',branch:0,position:1},{chain_id:'chain',branch:0,position:2}],matn_template_link_changes:[],matn_source_recovery_history:[]};
+ let admin=true;const rpcCalls=[];
+ const backupCtx={user:{id:'admin',email:'admin@example.invalid'},client:{rpc:async(name,args)=>{rpcCalls.push({name,args});if(name==='full_application_backup')return {data:archive,error:null};assert.equal(name,'restore_application_backup');assert.deepEqual(args,{data:archive,overwrite:false});return {data:{backupVersion:2},error:null}}}};
+ const {code}=await swc.transform(fs.readFileSync('legacy/api/adminBackup.ts','utf8'),{filename:'adminBackup.ts',jsc:{parser:{syntax:'typescript'}},module:{type:'commonjs'}});
+ const mod=new Module(__filename,module);mod.filename=__filename;mod.paths=module.paths;
+ const backupStubs={'../compat/context':{context:()=>backupCtx},'../lib/backupManifest':{BACKUP_TABLES:[],BACKUP_READ_ONLY:{}},'zitejs/backend':{createEndpoint:x=>x,ZiteError:Error},'zitejs/db':{zite:{auth:{findAllUsers:async()=>({records:[],hasMore:false})}}},'../lib/admin':{isAppAdmin:async()=>admin}};
+ mod.require=id=>id in backupStubs?backupStubs[id]:require(id);mod._compile(code,__filename);
+ const endpoint=mod.exports.default;
+ const call=input=>endpoint.execute({input,context:backupCtx});
+ const exported=await call({action:'export'});
+ assert.deepEqual(exported.backup.tables._supabase,[{id:'complete-database',...archive}]);
+ const backup=exported.backup;
+ const preview=await call({action:'preview',backup});
+ assert.equal(preview.stats.some(s=>s.table==='_recovery'),false);
+ assert.equal(preview.stats.find(s=>s.table==='workspace_records').identical,2);
+ assert.equal(preview.stats.find(s=>s.table==='builder_nodes').identical,2);
+ const restored=await call({action:'restore',backup,mode:'addMissing'});
+ assert.equal(restored.result.updated,0);
+ const count=()=>rpcCalls.filter(c=>c.name==='restore_application_backup').length;
+ assert.equal(count(),1);
+ await assert.rejects(()=>call({action:'restore',backup,mode:'restore',confirmOverwrite:true}),/operator recovery/);
+ await assert.rejects(()=>call({action:'restore',backup:{...backup,tables:{}}}),/preview-only/);
+ await assert.rejects(()=>call({action:'restore',backup:{...backup,tables:{_supabase:[{id:'wrong',...archive}]}}}),/envelope/);
+ await assert.rejects(()=>call({action:'restore',backup:{...backup,app:'wrong'}}),/Unsupported/);
+ admin=false;
+ await assert.rejects(()=>call({action:'restore',backup}));
+ assert.equal(count(),1);
+ console.log('PASS: actual backup endpoint v2 round trip, legacy draft snapshots, compound keys, operator boundary and fail-closed legacy restore');
+}
+main().then(backupRegression).catch(e=>{console.error(e);process.exitCode=1});
