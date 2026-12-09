@@ -56,26 +56,11 @@ function writable(t: TableName, r: Rec, includeLinks: boolean) {
   return o;
 }
 
-// Replace every old record id (UUID) that appears inside strings / arrays / JSON text with its new id.
-function remap(v: unknown, map: Map<string, string>): unknown {
-  if (typeof v === 'string') {
-    if (map.has(v)) return map.get(v);
-    return v.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, (m) => map.get(m) ?? m);
-  }
-  if (Array.isArray(v)) return v.map((x) => remap(x, map));
-  if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,value])=>[k,remap(value,map)]));
-  return v;
-}
-
 const norm = (v: unknown) => JSON.stringify(Array.isArray(v) ? [...v].sort() : v ?? null);
 const differs = (t: TableName, a: Rec, b: Rec) => {
   const A = writable(t, a, true), B = writable(t, b, true);
   return [...new Set([...Object.keys(A), ...Object.keys(B)])].some((k) => norm(A[k]) !== norm(B[k]));
 };
-
-async function inBatches<T>(items: T[], n: number, fn: (x: T) => Promise<unknown>) {
-  for (let i = 0; i < items.length; i += n) await Promise.all(items.slice(i, i + n).map(fn));
-}
 
 const backupSchema = z.object({
   app: z.string(),
@@ -107,16 +92,36 @@ export default createEndpoint({
   execute: async ({ input, context }) => {
     if (!(await isAppAdmin(context.user.email))) throw new ZiteError({ code: 'FORBIDDEN', message: 'Not admin', userFacingMessage: 'هذه العملية متاحة للمدير فقط' });
 
-    const bundle=input.backup?.tables?._supabase?.[0];
-    if(bundle && input.action!=='export'){
-      const {client}=requestContext();const now=await client.rpc('full_application_backup');if(now.error)throw new Error(now.error.message);
-      const canonical=(value:any):string=>JSON.stringify(value,(_key,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
-      const stats=Object.entries(now.data as Record<string,any[]>).map(([table,live])=>{const rows=(bundle[table]??[]) as any[];const key=(r:any)=>r.id??r.code??r.certificate_id??(r.kind+'|'+r.source_table+'|'+r.source_id+'|'+r.issuer_id+'|'+r.account_id+'|'+r.completion_year+'|'+r.riwayah_code);const index=new Map(live.map(r=>[key(r),r]));const missing=rows.filter(r=>!index.has(key(r))).length;const conflicts=rows.filter(r=>index.has(key(r))&&canonical(index.get(key(r)))!==canonical(r)).length;return {table,inBackup:rows.length,missing,conflicts,identical:rows.length-missing-conflicts,onlyInDatabase:live.filter(r=>!rows.some(b=>key(b)===key(r))).length};});
-      const warnings=['الاستعادة عملية واحدة؛ الشهادات المعتمدة ونسخها لا تُستبدل، ولا تُحذف السجلات الأحدث غير الموجودة في الملف. كلمات المرور وجلسات الدخول ليست ضمن النسخة.'];
-      if(input.action==='preview')return {stats,warnings};
-      if(input.mode==='restore'&&!input.confirmOverwrite)throw new Error('Confirm restore first');
-      const result=await client.rpc('restore_application_backup',{data:bundle,overwrite:input.mode==='restore'});if(result.error)throw new Error(result.error.message);
-      return {stats,warnings,result:{created:stats.reduce((n,s)=>n+s.missing,0),updated:input.mode==='restore'?stats.reduce((n,s)=>n+s.conflicts,0):0,deleted:0,accountsUpdated:0}};
+    if(input.action!=='export'){
+      if(!input.backup||input.backup.app!==APP_TAG||input.backup.schemaVersion>BACKUP_SCHEMA_VERSION)throw new Error('Unsupported application backup');
+      const envelope=input.backup.tables._supabase;
+      if(envelope!==undefined){
+        if(envelope.length!==1||envelope[0].id!=='complete-database')throw new Error('Invalid database backup envelope');
+        // The transport marker is not part of the database manifest or retained archive.
+        const {id: _transportId,...bundle}=envelope[0];
+        const {client}=requestContext();
+        const now=await client.rpc('full_application_backup');if(now.error)throw new Error(now.error.message);
+        const canonical=(value:any):string=>JSON.stringify(value,(_key,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
+        const keys:Record<string,string[]>={issuer_accounts:['issuer_id','account_id'],student_accounts:['student_id'],workspace_records:['kind','id'],builder_nodes:['chain_id','branch','position'],registration_counters:['issuer_id','completion_year','riwayah_code'],legacy_records:['source_table','source_id'],verification_index:['registration_number'],issuer_certificate_counters:['issuer_id'],annual_issuer_counters:['issuer_id','year'],certificate_number_allocations:['certificate_id'],annual_certificate_allocations:['certificate_id'],certificate_snapshots:['certificate_id'],certificate_subjects:['code'],riwayat:['code']};
+        const stats=Object.entries(now.data as Record<string,unknown>).filter(([table])=>table!=='_recovery').map(([table,live])=>{
+          const rows=bundle[table]??[];
+          if(!Array.isArray(live)||!Array.isArray(rows))throw new Error('Invalid backup table: '+table);
+          const key=(r:any)=>JSON.stringify((keys[table]??['id']).map(k=>r[k]));
+          const index=new Map(live.map(r=>[key(r),r]));
+          const incoming=new Set(rows.map(key));
+          const missing=rows.filter(r=>!index.has(key(r))).length;
+          const conflicts=rows.filter(r=>index.has(key(r))&&canonical(index.get(key(r)))!==canonical(r)).length;
+          return {table,inBackup:rows.length,missing,conflicts,identical:rows.length-missing-conflicts,onlyInDatabase:live.filter(r=>!incoming.has(key(r))).length};
+        });
+        const warnings=['الاستعادة عملية واحدة؛ الشهادات المعتمدة ونسخها لا تُستبدل، ولا تُحذف السجلات الأحدث غير الموجودة في الملف. كلمات المرور وجلسات الدخول ليست ضمن النسخة.'];
+        if(input.action==='preview')return {stats,warnings};
+        if(input.mode==='restore')throw new Error('Overwrite requires authorized database operator recovery');
+        const result=await client.rpc('restore_application_backup',{data:bundle,overwrite:false});if(result.error)throw new Error(result.error.message);
+        return {stats,warnings,result:{created:stats.reduce((n,s)=>n+s.missing,0),updated:0,deleted:0,accountsUpdated:0}};
+      }
+      // Legacy per-table imports are not atomic, can rewrite IDs, and do not
+      // prove archive provenance. Keep them available for inspection only.
+      if(input.action==='restore')throw new Error('Complete retained database backup required; legacy backups are preview-only');
     }
     const current = {} as Record<TableName, Rec[]>;
     for (const t of TABLES) current[t] = await readAll(t);
@@ -157,60 +162,6 @@ export default createEndpoint({
     if (missingAccounts.length) warnings.push(`${missingAccounts.length} حساب في النسخة غير موجود حالياً؛ ستُستعاد سجلاته لكن لن ترتبط بصاحبها حتى يُعاد إنشاء الحساب بنفس المعرّف.`);
     if (input.action === 'preview') return { stats, warnings, accountStats };
 
-    const mode = input.mode ?? 'addMissing';
-    if (mode === 'restore' && !input.confirmOverwrite) throw new ZiteError({ code: 'BAD_REQUEST', message: 'Confirmation required', userFacingMessage: 'يجب تأكيد الاستبدال أولاً' });
-
-    // Phase 1: create missing records (without links), building old→new id map. Existing ids map to themselves.
-    const idMap = new Map<string, string>();
-    let created = 0, updated = 0, deleted = 0;
-    const createdPairs: { t: TableName; old: Rec; newId: string }[] = [];
-    for (const p of plan) {
-      for (const r of p.rows) if (!p.missing.includes(r)) idMap.set(r.id, r.id);
-      for (let i = 0; i < p.missing.length; i += 100) {
-        const chunk = p.missing.slice(i, i + 100);
-        const res = await client(p.t).bulkCreate({ records: chunk.map((r) => writable(p.t, r, false)) });
-        res.records.forEach((nr, j) => { idMap.set(chunk[j].id, nr.id); createdPairs.push({ t: p.t, old: chunk[j], newId: nr.id }); });
-        created += res.records.length;
-      }
-    }
-
-    for(const p of plan){
-      for(const old of p.rows.filter(r=>!p.missing.includes(r))){
-        const patch:Record<string,unknown>={};
-        for(const [key,value] of Object.entries(writable(p.t,old,true))){
-          const mapped=remap(value,idMap);
-          if(norm(value)!==norm(mapped))patch[key]=mapped;
-        }
-        if(Object.keys(patch).length)await client(p.t).update({id:old.id,record:patch});
-      }
-    }
-    // Phase 2: rewrite id references + links on newly created records.
-    await inBatches(createdPairs, 10, async ({ t, old, newId }) => {
-      const full = writable(t, old, true);
-      const patch: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(full)) {
-        const nv = remap(v, idMap);
-        if ((LINKS[t] ?? []).includes(k) || norm(nv) !== norm(v)) patch[k] = nv;
-      }
-      if (Object.keys(patch).length) await client(t).update({ id: newId, record: patch });
-    });
-
-    if (mode === 'restore') {
-      // Overwrite records that differ, then remove records not present in the backup.
-      const conflicts = plan.flatMap((p) => p.conflicts.map((r) => ({ t: p.t, r })));
-      await inBatches(conflicts, 10, async ({ t, r }) => {
-        const rec = writable(t, r, true);
-        for (const k of Object.keys(rec)) rec[k] = remap(rec[k], idMap);
-        await client(t).update({ id: r.id, record: rec });
-        updated++;
-      });
-      const extras = [...plan].reverse().flatMap((p) => p.extra.map((r) => ({ t: p.t, id: r.id })));
-      await inBatches(extras, 10, async ({ t, id }) => { await client(t).delete({ id }); deleted++; });
-    }
-    let accountsUpdated = 0;
-    if (mode === 'restore') {
-      await inBatches(changedAccounts, 5, async (a) => { await zite.auth.updateUserProfile(a.id, { firstName: a.firstName, lastName: a.lastName, image: a.image ?? undefined }); accountsUpdated++; });
-    }
-    return { stats, warnings, accountStats, result: { created, updated, deleted, accountsUpdated } };
+    throw new Error('Complete retained database backup required');
   },
 });

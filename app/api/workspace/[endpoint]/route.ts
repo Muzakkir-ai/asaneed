@@ -25,7 +25,7 @@ export async function POST(request:Request,{params}:{params:Promise<{endpoint:st
   const input=await readBoundedJson(request,15000000);
   if(!input||typeof input!=='object'||Array.isArray(input))return NextResponse.json({error:'Invalid request'},{status:400,headers:{'Cache-Control':'no-store'}});
   const body=input as Record<string,unknown>;
-  if(!account.can_issue&&(['issueQiraah','prepareIjazah','finalizeCertificate','saveCertificate','certificateDraftFormatting','receivedSanad'].includes(endpoint)||endpoint==='matnCertificates'&&body.action==='save'||['mutoonHoldings','ijazahHoldings'].includes(endpoint)&&body.action!=='list'&&body.action!==undefined))return NextResponse.json({error:'صلاحية الإصدار غير مفعّلة لهذا الحساب'},{status:403});
+  if(!account.can_issue&&(['issueQiraah','prepareIjazah','finalizeCertificate','saveCertificate','certificateDraftFormatting','receivedSanad'].includes(endpoint)||endpoint==='matnCertificates'&&['save','confirm'].includes(String(body.action))||['mutoonHoldings','ijazahHoldings'].includes(endpoint)&&body.action!=='list'&&body.action!==undefined))return NextResponse.json({error:'صلاحية الإصدار غير مفعّلة لهذا الحساب'},{status:403});
   // Administrative directories use existing RLS grants, independently of list filters.
   // Only the explicit read-only refresh operation can request admin-wide visibility.
   const adminRefresh=endpoint==='prepareIjazah'&&body.refreshScope==='admin';

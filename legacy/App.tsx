@@ -1,5 +1,6 @@
 'use client';
 import {useCardTouchFeedback} from './lib/useCardTouchFeedback';
+import MatnTemplateLibrary from './components/MatnTemplateLibrary';
 import MatnCatalogPage,{MatnDecisionNotice} from './components/MatnCatalogPage';
 import SharedContentPage from './components/SharedContentPage';
 import CertificateAppearance from './components/CertificateAppearance';
@@ -65,7 +66,7 @@ function PrivateApp() {
   const [active,setActivePage]=useState(()=>{
     const fallback=user?.role==='student'?'mycerts':'certs';
     const page=new URLSearchParams(window.location.search).get('page')||'';
-    const allowed=['profile','mycerts','asaneed','narrators',...((user?.canIssue ?? user?.role!=='student')?['qurra-diagrams','sanad-explorer']:[]),...(user?.role==='student'?[]:['certs','available-mutoon','appearance']),...(user?.role==='admin'?['shaykh-sanads','shared-mutoon','content-requests','shared-texts','shared-sanads','extra-sheikhs','users']:[])];
+    const allowed=['profile','mycerts','asaneed','narrators',...((user?.canIssue ?? user?.role!=='student')?['qurra-diagrams','sanad-explorer']:[]),...(user?.role==='student'?[]:['certs','available-mutoon','mutun-templates','appearance']),...(user?.role==='admin'?['shaykh-sanads','shared-mutoon','content-requests','shared-texts','shared-sanads','extra-sheikhs','users']:[])];
     return allowed.includes(page)?page:fallback;
   });
   const navigationAllowed=()=>window.dispatchEvent(new Event('asaneed-before-navigation',{cancelable:true}));
@@ -79,7 +80,7 @@ function PrivateApp() {
     window.history.pushState(window.history.state,'',url);
     activeUrl.current=url.href;setActivePage(page);
   };
-  useEffect(()=>{const restore=()=>{const page=new URLSearchParams(window.location.search).get('page')||'';if(page!==active&&!navigationAllowed()){window.history.pushState(window.history.state,'',activeUrl.current);return;}activeUrl.current=window.location.href;const allowed=['profile','mycerts','asaneed','narrators',...((user?.canIssue??user?.role!=='student')?['qurra-diagrams','sanad-explorer']:[]),...(user?.role==='student'?[]:['certs','available-mutoon','appearance']),...(user?.role==='admin'?['shaykh-sanads','shared-mutoon','content-requests','shared-texts','shared-sanads','extra-sheikhs','users']:[])];setActivePage(allowed.includes(page)?page:user?.role==='student'?'mycerts':'certs');};window.addEventListener('popstate',restore);return()=>window.removeEventListener('popstate',restore);},[user?.role,user?.canIssue,active]);
+  useEffect(()=>{const restore=()=>{const page=new URLSearchParams(window.location.search).get('page')||'';if(page!==active&&!navigationAllowed()){window.history.pushState(window.history.state,'',activeUrl.current);return;}activeUrl.current=window.location.href;const allowed=['profile','mycerts','asaneed','narrators',...((user?.canIssue??user?.role!=='student')?['qurra-diagrams','sanad-explorer']:[]),...(user?.role==='student'?[]:['certs','available-mutoon','mutun-templates','appearance']),...(user?.role==='admin'?['shaykh-sanads','shared-mutoon','content-requests','shared-texts','shared-sanads','extra-sheikhs','users']:[])];setActivePage(allowed.includes(page)?page:user?.role==='student'?'mycerts':'certs');};window.addEventListener('popstate',restore);return()=>window.removeEventListener('popstate',restore);},[user?.role,user?.canIssue,active]);
   const [collapsed,setCollapsed]=useState(()=>localStorage.getItem('asaneed-sidebar')==='collapsed');
   const scopeVersion=useRef(0);
   const person=directory?.accounts.find(a=>a.id===(target||directory.actorId));
@@ -184,13 +185,14 @@ function PrivateApp() {
           <TabsContent value="certs">
             <CertificatesView scopeKey={directory.actorId+':'+target} administrativeView={inspecting} readOnly={inspecting&&!editInspection} loading={refreshing} error={loadError} onRetry={load} data={data} currentUserId={user.id} onChange={load} onPrint={setPrinting} />
           </TabsContent>
+          {isStaff&&<TabsContent value="mutun-templates"><MatnTemplateLibrary locale={language} readOnly={inspecting||user.canIssue===false}/></TabsContent>}
           {isStaff&&<TabsContent value="available-mutoon"><MatnCatalogPage/></TabsContent>}
           {isStaff&&<TabsContent value="appearance"><CertificateAppearance onMatn={()=>setActive('available-mutoon')}/></TabsContent>}
           {isAdmin&&!inspecting&&<TabsContent value="shared-mutoon"><MatnCatalogPage admin/></TabsContent>}
           {isAdmin&&!inspecting&&<TabsContent value="content-requests"><MatnCatalogPage admin requestsOnly/></TabsContent>}
           {isAdmin&&!inspecting&&<TabsContent value="shared-texts"><SharedContentPage/></TabsContent>}
           <TabsContent value="asaneed"><IjazahHoldingsView key={user.id+':'+String(inspecting)} adminRefresh={isAdmin&&!inspecting}/></TabsContent>
-          <TabsContent value="mycerts"><MyCertificatesPage key={user.id} onPrint={setPrinting} onImported={()=>void load()}/></TabsContent>
+          <TabsContent value="mycerts"><MyCertificatesPage locale={language} key={user.id} onPrint={setPrinting} onImported={()=>void load()}/></TabsContent>
           <TabsContent value="narrators"><SanadExplorer initialView="narrators" canViewQurra={isStaff} canViewShaykhs={isAdmin&&!inspecting}/></TabsContent>
           {isStaff&&<TabsContent value="sanad-explorer"><SanadExplorer canViewShaykhs={isAdmin&&!inspecting}/></TabsContent>}
           {isAdmin&&!inspecting&&<TabsContent value="shaykh-sanads"><SanadExplorer initialView="sheikhs" canViewShaykhs/></TabsContent>}

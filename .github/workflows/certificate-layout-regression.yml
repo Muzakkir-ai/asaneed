@@ -32,6 +32,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ (github.base_ref == 'fix/mutun-source-safety' || github.base_ref == 'feat/mutun-source-management') && github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -47,6 +49,10 @@ jobs:
         env:
           CI: 'true'
           ASANEED_CERTIFICATE_REVIEW_SCREENSHOTS: /tmp
+      - name: Exercise received Matn review and template management at phone and desktop widths
+        run: node tests/received-mutun-browser.test.cjs
+        env:
+          MUTUN_SCREENSHOTS: /tmp/received-mutun
       - name: Upload synthetic certificate screenshots and PDFs
         if: always()
         uses: actions/upload-artifact@v4
@@ -55,4 +61,5 @@ jobs:
           path: |
             /tmp/certificate-*.png
             /tmp/certificate-*.pdf
+            /tmp/received-mutun/*.png
           if-no-files-found: ignore

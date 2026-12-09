@@ -1,0 +1,34 @@
+name: Integrated Mutun recovery regression
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integrated-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: [17, 18]
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_PASSWORD: fixture-only
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Exercise all four migrations and restore immutable Matn history
+        env:
+          ASANEED_DR_PG_MAJOR: ${{ matrix.postgres }}
+          ASANEED_DR_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash tests/integrated-mutun-recovery.test.sh

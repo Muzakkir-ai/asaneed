@@ -12,7 +12,7 @@ async function main(){
  const {requestContext}=load('legacy/compat/context.ts'),{zite}=load('legacy/compat/database.ts'),directory=load('legacy/api/studentDirectory.ts').default;
  const ids=Array.from({length:6},(_,i)=>'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'));
  const [first,second,unused,linked,fresh,stale]=ids;
- const tables={students:[{id:first,display_name:'أَحْمَد الاختبار'},{id:second,display_name:'احمد الاختبار'},{id:unused,display_name:'أحمد الاختبار'},{id:linked,display_name:'طالب مرتبط'}],certificates:[{id:'draft',student_id:second,sanad_id:'sanad',issuer_id:'issuer',status:'draft',draft:{}}],sanads:[{id:'sanad',issuer_id:'issuer',body:{chain:'【بيان القراءة:رواية حفص عن الإمام عاصم】 عن شيخ الاختبار'}}],issuers:[{id:'issuer',print_profile:{}}],student_accounts:[{student_id:linked,account_id:'linked-account'}]};
+ const tables={students:[{id:first,display_name:'أَحْمَد الاختبار'},{id:second,display_name:'احمد الاختبار'},{id:unused,display_name:'أحمد الاختبار'},{id:linked,display_name:'طالب مرتبط'}],certificates:[{id:'draft',student_id:second,sanad_id:'sanad',issuer_id:'issuer',status:'draft',draft:{matnSource:{id:'reviewed-fixture-id'}}}],sanads:[{id:'sanad',issuer_id:'issuer',body:{chain:'【بيان القراءة:رواية حفص عن الإمام عاصم】 عن شيخ الاختبار'}}],issuers:[{id:'issuer',print_profile:{}}],student_accounts:[{student_id:linked,account_id:'linked-account'}]};
  const writes=[];
  const clone=x=>structuredClone(x);
  const client={rpc:async()=>({data:[],error:null}),from(name){
@@ -21,7 +21,7 @@ async function main(){
    eq(key,value){this.filters.push(r=>r[key]===value);return this;},
    order(){return this;},limit(n){this.max=n;return this;},
    range(a,b){return Promise.resolve({data:clone(this.rows().slice(a,b+1)),error:null});},
-   rows(){let rows=table.filter(r=>this.filters.every(fn=>fn(r))).slice(0,this.max);if(name==='certificates'&&this.fields.includes('editor:draft'))rows=rows.map(r=>({...r,editor:r.draft?.editor,source:r.draft?.source,studentName:r.draft?.studentName}));return rows;},
+   rows(){let rows=table.filter(r=>this.filters.every(fn=>fn(r))).slice(0,this.max);if(name==='certificates'&&this.fields.includes('editor:draft'))rows=rows.map(r=>({...r,matnSource:this.fields.includes('matnSource:draft->matnSource')?r.draft?.matnSource:undefined,editor:r.draft?.editor,source:r.draft?.source,studentName:r.draft?.studentName}));return rows;},
    insert(patch){this.mode='insert';this.patch=patch;return this;},
    update(patch){this.mode='update';this.patch=patch;return this;},
    delete(){this.mode='delete';return this;},
@@ -32,6 +32,7 @@ async function main(){
  }};
  const ctx={client,user:{id:'issuer',name:'Fixture issuer',email:'issuer@example.invalid',image:null},account:{id:'fixture',role:'admin',active:true,can_issue:true}};
  await requestContext.run(ctx,async()=>{
+  assert.equal((await zite.certificates.findOne({id:'draft'})).matnSource.id,'reviewed-fixture-id','a fresh workspace request projects the confirmed certificate binding');
   const base={sanad:'sanad',studentName:'أحمد الاختبار',completionDate:'2026-01-01'};
   await assert.rejects(()=>zite.certificates.create({record:base}),/أكثر من طالب/);assert.equal(writes.length,0);
   await zite.certificates.update({id:'draft',record:{studentName:base.studentName,notes:'Updated draft'}});
