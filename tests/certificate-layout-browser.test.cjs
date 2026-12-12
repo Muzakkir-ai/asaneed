@@ -384,6 +384,66 @@ async function checkIPadSharePdf(page){
     'finalized print button must invoke native printing exactly once');
    assert.equal(qPage.isClosed(),false,'print action must leave certificate page open');
   }finally{await qPage.close();}
+
+  // Exercise the exact reported Ibn Kathir continuation, in both ordinary
+  // and rich-flow rendering, with non-default certificate palette colors.
+  const prophetPage=await browser.newPage({viewport:{width:1440,height:900}});
+  try{
+   const passage="وَهَؤُلَاءِ الثَّلَاثَةُ: عُمَرُ بْنُ الْخَطَّابِ، وَأُبَيُّ بْنُ كَعْبٍ، وَزَيْدُ بْنُ ثَابِتٍ j قَرَأُوا عَلَى رَسُولِ الله مُحَمَّدِ بْنِ عَبْدِ الله ﷺ، الآخِذِ عَنْ جِبْرِيلَ n، عَنْ رَبِّ الْعَالَمِينَ b.";
+   const before='عَنِ الشَّيْخِ الاختباريِّ. ';
+   const after=' هذا، وأوصيه بتقوى الله.';
+   let rich=false,primary='#926e35';
+   const secondary='#075f69';
+   await prophetPage.route('**/api/workspace/certificateDraftPreview',request=>{
+    const formatting=JSON.parse(qMock.formatting);
+    formatting.palette={primaryColor:primary,secondaryColor:secondary};
+    formatting.appearanceDefaults=false;
+    formatting.phrases=rich?[{text:passage,scope:passage,start:0,end:passage.length,font:'KSA Regular',size:9,color:'charcoal',rich:[{text:'عُمَرُ',start:passage.indexOf('عُمَرُ'),end:passage.indexOf('عُمَرُ')+'عُمَرُ'.length,bold:false,color:'default',center:false,indent:0}]}]:[];
+    const chain=qMock.chain.split('\n')[0]+'\n'+before+passage+after;
+    request.fulfill({json:{...qMock,chain,formatting:JSON.stringify(formatting)}});
+   });
+   const rgb=hex=>'rgb('+[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16)).join(', ')+')';
+   for(const useRich of [false,true]){
+    rich=useRich;primary=rich?'#783a5a':'#926e35';
+    const ready=prophetPage.waitForResponse(r=>r.url().includes('/api/workspace/certificateDraftPreview')&&r.status()===200);
+    await prophetPage.goto(qiraatUrl);
+    await installFixtureFrame(prophetPage);
+    await ready;
+    await prophetPage.evaluate(()=>document.fonts.ready);
+    await prophetPage.waitForFunction(expected=>{
+     const nodes=[...document.querySelectorAll('.certificate-draft-prophet-color .certificate-prophet-chain')];
+     return nodes.length>0&&nodes.every(n=>getComputedStyle(n).color===expected);
+    },rgb(primary));
+    for(const media of ['screen','print']){
+     await prophetPage.emulateMedia({media});
+     const result=await prophetPage.evaluate(()=>{
+      const roots=[...document.querySelectorAll('.certificate-draft-prophet-color .certificate-prophet-chain')];
+      const text=[],ordinary=[],symbols=[];
+      for(const root of roots){
+       const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+       while(walker.nextNode()){
+        const node=walker.currentNode,element=node.parentElement;
+        text.push(node.textContent);
+        if(!node.textContent.trim())continue;
+        const style=getComputedStyle(element);
+        const item={text:node.textContent,color:style.color,weight:style.fontWeight,font:style.fontFamily};
+        (element.closest('.certificate-symbol,.certificate-salawat')?symbols:ordinary).push(item);
+       }
+      }
+      return {text:text.join(''),ordinary,symbols};
+     });
+     assert.ok(result.text.startsWith('وَهَؤُلَاءِ الثَّلَاثَةُ'),JSON.stringify(result));
+     assert.ok(result.text.includes('عَنْ رَبِّ الْعَالَمِينَ'),JSON.stringify(result));
+     assert.ok(!result.text.includes('الاختباري')&&!result.text.includes('وأوصيه'),'adjacent text is outside the prophet continuation');
+     assert.ok(result.ordinary.length>0&&result.ordinary.every(n=>n.color===rgb(primary)&&n.weight==='700'&&n.font.includes('Sakkal Kitab')),JSON.stringify(result));
+     assert.ok(result.symbols.length>=4&&result.symbols.every(n=>n.color===rgb(secondary)),JSON.stringify(result));
+     console.log('PROPHET_COLOR_PASS',JSON.stringify({rich,media,primary,secondary,ordinaryRuns:result.ordinary.length,symbolRuns:result.symbols.length}));
+    }
+    await prophetPage.emulateMedia({media:'screen'});
+    const out=process.env.ASANEED_CERTIFICATE_REVIEW_SCREENSHOTS;
+    if(out)await prophetPage.locator('.print-area').screenshot({path:out+'/certificate-prophet-'+(rich?'rich':'plain')+'.png'});
+   }
+  }finally{await prophetPage.close();}
   console.log('PASS PDF viewer matn and qiraat SVG title, mujeez footer, draft save/reset and responsive print');
  }finally{
   if(browser)await browser.close().catch(()=>{});
