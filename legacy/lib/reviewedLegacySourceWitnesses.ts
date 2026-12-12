@@ -1,5 +1,7 @@
 // Reviewed shared scholarly source witnesses only; no private holdings or certificate data.
 // Exact source/graph fingerprints recorded 2026-12-02. Changes require a new review.
+// 2026-12-12: eight witnesses re-reviewed against the verified pre-correction archive;
+// only the approved dual-form قرءا → قرآ source change and route revision increment.
 export type LegacySourceWitness={code:string;route_id:string;revision:number;parent_rev:number;qari:string;rawi:string;witness:string;parts:number;tails:number};
 export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
   {
@@ -27,22 +29,22 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
   {
     "code": "1057",
     "route_id": "b62bcb1b-8762-4ea2-9de8-985dc9dd32ca",
-    "revision": 10,
+    "revision": 11,
     "parent_rev": 5,
     "qari": "ibnkathir",
     "rawi": "البزّي",
-    "witness": "f9fc46edfcfaacaf82420fbd4f9befcd094b06811caa736111b92bab503a91fa",
+    "witness": "7ca21147cc4a88f1e01c602691285d0b6d06f591cfe44c99d884f3537b729ac4",
     "parts": 5,
     "tails": 3
   },
   {
     "code": "1058",
     "route_id": "1fbbbe9a-c37e-4b50-8e76-e6705127b655",
-    "revision": 7,
+    "revision": 8,
     "parent_rev": 5,
     "qari": "ibnkathir",
     "rawi": "قُنبل",
-    "witness": "f6aa20623305f33ca52575f4b969d98bbbb0bdca75650cc4308cc6010f1619e7",
+    "witness": "5962b752c32390310ceb25cf82b727013b3667ff1fb8b4018b18b8bcaba25f9d",
     "parts": 5,
     "tails": 3
   },
@@ -71,44 +73,44 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
   {
     "code": "1061",
     "route_id": "46a55523-701f-4194-bba6-3ad2df2047b3",
-    "revision": 7,
+    "revision": 8,
     "parent_rev": 5,
     "qari": "ibnamir",
     "rawi": "هشام",
-    "witness": "89d2e6e3d29ebc88b907b572b1bf43c5920bbffb2c5710be7e9bf685ed856202",
+    "witness": "21c812ddde9ec8d39b5316b13d972cc8baa9bd82795d04ed9dea97a062c61ce6",
     "parts": 5,
     "tails": 3
   },
   {
     "code": "1062",
     "route_id": "d4d53b7a-c3b4-4f62-b1f8-d78bd1bd7deb",
-    "revision": 7,
+    "revision": 8,
     "parent_rev": 5,
     "qari": "ibnamir",
     "rawi": "ابن ذكوان",
-    "witness": "ba825da7d1edd45e69180e6ca5850b7fe3badccb0c9c00f6da82d8650de3c3c9",
+    "witness": "4ed06cf2ca2425cd333bbd66d88712fa8d2a559375605d42fb376e5b31883eb5",
     "parts": 5,
     "tails": 3
   },
   {
     "code": "1063",
     "route_id": "50e71ff8-908d-4c51-9a30-82e3ce678c2b",
-    "revision": 8,
+    "revision": 9,
     "parent_rev": 5,
     "qari": "asim",
     "rawi": "شعبة",
-    "witness": "f886db0489d10c58243a8773acfa8711779d1b2dff7ba0b7543af35c5d364735",
+    "witness": "38d8e194fe9020e37a23aae64be5d738a25a7351397f2c640dc02aa2158df041",
     "parts": 5,
     "tails": 3
   },
   {
     "code": "1064",
     "route_id": "0ca08fa1-7121-45df-a054-265e5c92161e",
-    "revision": 8,
+    "revision": 9,
     "parent_rev": 5,
     "qari": "asim",
     "rawi": "حفص",
-    "witness": "fdc1a54ffa4dd3d18a5c9779c18908955528ba531868c3826d2cc25266c2e864",
+    "witness": "57458b5281b26933d96efa32cad738ca8ab90a07f998ff41df81ab972e0a3bb8",
     "parts": 5,
     "tails": 3
   },
@@ -181,22 +183,22 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
   {
     "code": "1074",
     "route_id": "9a9e6529-625f-4e81-bf9e-63de55317cc9",
-    "revision": 8,
+    "revision": 9,
     "parent_rev": 2,
     "qari": "khalaf",
     "rawi": "إسحاق",
-    "witness": "49f68601e454752ad4f380a2daf3aa592ed9002a5864d558397d5bebb1e801ea",
+    "witness": "50af722d7dee5826eaa7730ffcd9ec7b667851f14ef671ee5ccf5e0683c0a7f1",
     "parts": 4,
     "tails": 3
   },
   {
     "code": "1075",
     "route_id": "11dab698-aa9c-4308-87d0-7d6f22e5c4a1",
-    "revision": 9,
+    "revision": 10,
     "parent_rev": 2,
     "qari": "khalaf",
     "rawi": "إدريس",
-    "witness": "0cfda81c2ad395a4cd11c33733c4a64849431e4ac50bfd8c0b875c4778004721",
+    "witness": "08f898bcb2be207c65f4b8eab6959266fd32419baea9b5a30919c500039d8774",
     "parts": 4,
     "tails": 3
   }
