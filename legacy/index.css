@@ -812,3 +812,8 @@ select:not([multiple]):not([size]):dir(rtl){background-position:left 12px center
   scale:var(--certificate-artwork-scale,1);
   transform-origin:center top;
 }
+
+/* Draft prophet continuation keeps the selected certificate palette even inside explicit phrase formatting. Preserve symbol-specific colors. */
+.certificate-draft-prophet-color .certificate-prophet-chain span:not(.certificate-symbol):not(.certificate-salawat):not(.certificate-qcf):not(.certificate-ayah-marker):not(.certificate-verse-bracket) {
+  color:var(--certificate-primary,#926e35) !important;
+}
