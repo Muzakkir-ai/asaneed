@@ -60,6 +60,18 @@ async function main(){
  await act(async()=>select(source.length));await act(async()=>{document.querySelector('summary[aria-label="المزيد من التنسيق"]').click();Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='إدراج اسم المُجاز').click();});assert.ok(value.text.endsWith('{{mujaaz}}'));assert.equal(box().querySelector('bdi').contentEditable,'false');
  await act(async()=>box().dispatchEvent(new InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'deleteContentBackward'})));assert.equal(value.text,source);
  const flow=await compile('legacy/components/RichSanadFlow.tsx');
+ const prophetText='وَهَذَانِ قرآ عَلَى رَسُولِ اللهِ ﷺ عَنْ جِبْرِيلَ عَنْ رَبِّ الْعَالَمِينَ b';
+ const fullProphet='قبل السند '+prophetText+' وبعد السند';
+ const scopedBlack=[{text:fullProphet,scope:fullProphet,start:0,end:fullProphet.length,font:'KSA Regular',size:12,color:'charcoal',rich:[]}];
+ const sacred=renderToStaticMarkup(flow.renderRichSanadFlow(fullProphet,'#123456','#654321',scopedBlack,t=>t,undefined,true));
+ const sacredDoc=new JSDOM(sacred).window.document;
+ const sacredRuns=[...sacredDoc.querySelectorAll('.certificate-prophet-chain')];
+ assert.equal(sacredRuns.map(x=>x.textContent).join(''),prophetText,'draft prophet range does not include neighboring sanad text');
+ assert.ok(sacredRuns.every(x=>x.style.color==='rgb(18, 52, 86)'&&x.style.fontWeight==='700'));
+ const historical=renderToStaticMarkup(flow.renderRichSanadFlow(fullProphet,'#123456','#654321',scopedBlack,t=>t));
+ assert.ok(!historical.includes('certificate-prophet-chain'),'historical rich-flow layout stays unchanged');
+ assert.ok(fs.readFileSync('legacy/index.css','utf8').includes('.certificate-draft-prophet-color .certificate-prophet-chain span:not(.certificate-symbol):not(.certificate-salawat)'));
+
  const sizedFlow=renderToStaticMarkup(flow.renderRichSanadFlow(source,'#123456','#654321',sectionPrintPhrases(source,{...legacy,rich:{text:source,formats:[{...initial[0],sizePt:24}]}}),t=>t));assert.ok(sizedFlow.includes('calc(24pt *'));
  const printFile='legacy/components/CertificatePrint.tsx';const transformed=await swc.transform(fs.readFileSync(printFile,'utf8')+'\nexport {renderSanadWithConclusion};',{filename:printFile,jsc:{parser:{syntax:'typescript',tsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}});const printModule=new Module(path.resolve(printFile),module);printModule.paths=module.paths;printModule.require=id=>id==='./RichSanadFlow'?flow:id==='./MatnFormatting'?{MatnPreview}:id==='../lib/sanadFormatting'?{scopedPhraseRanges}:id==='../lib/prophetChainRanges'?{prophetChainRanges:()=>[]}:id.startsWith('.')||id.startsWith('@project/')?{}:require(id);printModule._compile(transformed.code,path.resolve(printFile));
  const printRich=renderToStaticMarkup(printModule.exports.renderSanadWithConclusion(source,'#123456','#654321',{},sectionPrintPhrases(source,rich)));assert.equal((printRich.match(/font-weight:700/g)||[]).length,1,'precise repeated-name formatting survives real certificate renderer');assert.ok(printRich.includes('أَحْمَدُ'));
