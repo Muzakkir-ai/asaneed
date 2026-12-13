@@ -104,7 +104,7 @@ function highlightCertificateNames(chain:string,teacher:string,student:string,he
   // The assembled kalimat al-ijazah inserts the reading with a leading ب.
   const readings=heading?[heading.startsWith('ب')?heading:'ب'+heading,(heading.startsWith('ب')?heading:'ب'+heading).replace(/\s*[—–]\s*/gu,' ')]:[];
   const reading=readings.find(value=>result.includes(value));
-  if(reading&&!draftReading)result=result.replace(reading,emphasize(reading));
+  if(reading&&!readingRanges.length)result=result.replace(reading,emphasize(reading));
   // The al-Ajhuri route now names Ibn al-Jazari once, after وهم على.
   // Match that full name alone, and use Sakkal Kitab 10pt in the primary color.
   const last=result.lastIndexOf(jazariFullName);
