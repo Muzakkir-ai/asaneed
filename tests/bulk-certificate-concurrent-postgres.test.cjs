@@ -29,6 +29,7 @@ const guard=ids=>sql("set role authenticated;select set_config('request.jwt.clai
   insert into public.certificate_snapshots values(c.id,snapshot);
   update public.certificates set status='finalized' where id=c.id;return c.registration_number;
  end$$;`);
+ sql("create function public.finalize_certificate(certificate_id uuid,snapshot jsonb) returns text language sql set search_path='' as $$ select private.finalize_certificate(certificate_id,snapshot) $$;revoke all on function public.finalize_certificate(uuid,jsonb),private.finalize_certificate(uuid,jsonb) from public,anon,authenticated,service_role;grant execute on function public.finalize_certificate(uuid,jsonb) to authenticated,service_role;grant execute on function private.finalize_certificate(uuid,jsonb) to authenticated;");
  const tables=[...new Set([...migration.matchAll(/from ((?:public|private)\.[a-z_]+) t\)/g)].map(m=>m[1]))];
  for(const table of tables.filter(t=>!['public.certificates','public.certificate_snapshots'].includes(t)))sql('create table '+table+'(id uuid primary key default gen_random_uuid(),payload text);');
  sql(migration);
