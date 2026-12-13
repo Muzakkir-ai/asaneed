@@ -354,6 +354,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const footerArea=useRef<HTMLDivElement>(null);
   const [centerFits,setCenterFits]=useState(true);
   const [overflow,setOverflow]=useState(false),[layoutChecked,setLayoutChecked]=useState(false);
+  const overflowDiagnostic=useRef('');
   const measureOverflow=()=>{
     const page=printArea.current,body=bodyArea.current,footer=footerArea.current,header=headerArea.current;
     if(!page||!footer)return false;
@@ -382,6 +383,8 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     const layout=contentLayout.current??page;
     const footerOverflows=footer.scrollHeight>footer.clientHeight+2||footer.scrollWidth>footer.clientWidth+2;
     const unsafe=endingOverlaps||borderUnsafe||svgCollides||footerOverflows||certificateOverflows({page:p,footer:f,body:b,header:h,scrollHeight:layout.scrollHeight,clientHeight:layout.clientHeight,scrollWidth:layout.scrollWidth,clientWidth:layout.clientWidth});
+    const rect=(r?:DOMRect)=>r?{x:Math.round(r.left-p.left),y:Math.round(r.top-p.top),width:Math.round(r.width),height:Math.round(r.height),bottom:Math.round(r.bottom-p.top)}:null;
+    overflowDiagnostic.current=unsafe?JSON.stringify({endingOverlaps,borderUnsafe,svgCollides,footerOverflows,page:rect(p),header:rect(h),body:rect(b),footer:rect(f),layout:[layout.scrollWidth,layout.clientWidth,layout.scrollHeight,layout.clientHeight],footerSize:[footer.scrollWidth,footer.clientWidth,footer.scrollHeight,footer.clientHeight]}):'';
     setOverflow(unsafe);setLayoutChecked(true);return unsafe;
   };
   const [textTopMm,setTextTopMm]=useState(52.8);
@@ -593,7 +596,10 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     await Promise.all([...masks].map(src=>{const img=new Image();img.src=src;return img.decode().catch(()=>{throw Error('تعذر تحميل رسم الشهادة');});}));
     await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
     if(!page.isConnected||Math.abs(page.offsetWidth-297*96/25.4)>2||Math.abs(page.offsetHeight-210*96/25.4)>2)throw Error('A4 landscape size mismatch');
-    if(measureOverflow())throw Error('محتوى الشهادة يتجاوز المساحة الآمنة للطباعة');
+    if(measureOverflow()){
+      console.warn('CERTIFICATE_BATCH_OVERFLOW',overflowDiagnostic.current);
+      throw Error('محتوى الشهادة يتجاوز المساحة الآمنة للطباعة');
+    }
     if(!isDraft)return null;
     const fresh=await certificateDraftPreview({certificateId:cert.id});
     const expectedPreview=await previewDigest(draftData);
