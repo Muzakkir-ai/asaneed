@@ -394,7 +394,8 @@ async function checkIPadSharePdf(page){
    const readingClause="بِرِوَايَةِ قُنْبُلٍ عَنِ الإِمَامِ ابْنِ كَثِيرٍ المَكِّيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ";
    const before='القرآن الكريم كاملاً من حفظه '+readingClause+'، ولما استكمل. عَنِ الشَّيْخِ الاختباريِّ. ';
    const after=' هذا، وأوصيه بتقوى الله.';
-   let rich=false,primary='#926e35';
+   let rich=false,primary='#926e35',lastPreview=null;
+   let finalizationRequests=0;
    const secondary='#075f69';
    await prophetPage.route('**/api/workspace/certificateDraftPreview',request=>{
     const formatting=JSON.parse(qMock.formatting);
@@ -403,7 +404,16 @@ async function checkIPadSharePdf(page){
     formatting.phrases=rich?[{text:passage,scope:passage,start:0,end:passage.length,font:'KSA Regular',size:9,color:'charcoal',rich:[{text:'عُمَرُ',start:passage.indexOf('عُمَرُ'),end:passage.indexOf('عُمَرُ')+'عُمَرُ'.length,bold:false,color:'default',center:false,indent:0}]}]:[];
     if(rich)formatting.phrases.push({text:before,scope:before,start:0,end:before.length,font:'KSA Regular',size:9,color:'charcoal',rich:[{text:readingClause,start:before.indexOf(readingClause),end:before.indexOf(readingClause)+readingClause.length,bold:false,color:'primary',center:false,indent:0}]});
     const chain='【بيان القراءة:'+readingHeading+'】\n'+before+passage+after;
-    request.fulfill({json:{...qMock,chain,formatting:JSON.stringify(formatting)}});
+    lastPreview={...qMock,chain,formatting:JSON.stringify(formatting)};
+    request.fulfill({json:lastPreview});
+   });
+   await prophetPage.route('**/api/workspace/certificatePrintAuthorization',request=>request.fulfill({json:{allowed:true,message:''}}));
+   await prophetPage.route('**/api/workspace/finalizeCertificate',request=>{
+    finalizationRequests++;
+    const input=request.request().postDataJSON();
+    assert.equal(input.expectedChain,lastPreview.chain);
+    const current=JSON.parse(lastPreview.formatting);
+    request.fulfill({json:{chain:lastPreview.chain,heading:readingHeading,formatting:JSON.stringify({sanadEmphasisVersion:1,headerPosition:'fixed',footerWidthLinked:true,settings:input.settings,phrases:current.phrases,footerProfile:qMock.footerProfile,issuerDisplayName:qMock.issuerName,printMode:'number'})}});
    });
    const rgb=hex=>'rgb('+[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16)).join(', ')+')';
    for(const useRich of [false,true]){
@@ -448,6 +458,29 @@ async function checkIPadSharePdf(page){
     await prophetPage.emulateMedia({media:'screen'});
     const out=process.env.ASANEED_CERTIFICATE_REVIEW_SCREENSHOTS;
     if(out)await prophetPage.locator('.print-area').screenshot({path:out+'/certificate-prophet-'+(rich?'rich':'plain')+'.png'});
+    const colors=()=>prophetPage.evaluate(()=>{
+     const inspect=selector=>[...document.querySelectorAll(selector)].map(n=>{
+      const style=getComputedStyle(n);return {text:n.textContent,color:style.color,weight:style.fontWeight,font:style.fontFamily};
+     });
+     return {reading:inspect('.certificate-reading-clause'),prophet:inspect('.certificate-draft-prophet-color .certificate-prophet-chain')};
+    });
+    const draftColors=await colors();
+    const approve=prophetPage.getByRole('button',{name:'اعتماد نهائي',exact:true});
+    await approve.waitFor();
+    await prophetPage.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='اعتماد نهائي'&&!b.disabled));
+    await approve.click();
+    await prophetPage.getByRole('alertdialog').getByRole('button',{name:'اعتماد نهائي',exact:true}).click();
+    await prophetPage.getByRole('button',{name:'طباعة',exact:true}).waitFor();
+    await prophetPage.waitForFunction(expected=>{
+     const nodes=[...document.querySelectorAll('.certificate-draft-prophet-color .certificate-prophet-chain')];return nodes.length>0&&nodes.every(n=>getComputedStyle(n).color===expected);
+    },rgb(primary));
+    assert.deepEqual(await colors(),draftColors,'final approval retains exact reading/Prophet text and styles');
+    assert.equal(finalizationRequests,useRich?2:1);
+    console.log('FINAL_EMPHASIS_PASS',JSON.stringify({rich,primary,secondary}));
+    await prophetPage.getByRole('button',{name:'legacy',exact:true}).click();
+    await prophetPage.locator('.print-area').waitFor();
+    assert.equal(await prophetPage.locator('.certificate-reading-clause').count(),0,'older snapshots do not opt into new reading rule');
+    assert.equal(await prophetPage.locator('.certificate-draft-prophet-color').count(),0,'older snapshots do not opt into new Prophet override');
    }
   }finally{await prophetPage.close();}
   console.log('PASS PDF viewer matn and qiraat SVG title, mujeez footer, draft save/reset and responsive print');
