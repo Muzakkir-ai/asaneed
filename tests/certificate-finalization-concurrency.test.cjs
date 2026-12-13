@@ -95,6 +95,44 @@ async function main(){
   assert.deepEqual(await stored(a,cert(3)),before);
   assert.equal((await row(a,'select body from public.sanads where id=$1',[sanad])).body.chain,originalChain);
   assert.equal((await row(a,'select count(*)::int n from public.certificate_snapshots')).n,6);
+  // Apply the candidate migration over the actual legacy finalizer and number
+  // reservation DDL already installed above. Only unrelated guard-only tables
+  // omitted by this focused fixture receive empty stand-ins.
+  const batchMigration=read('20261213070000_atomic_certificate_batch.sql');
+  const guardTables=[...new Set([...batchMigration.matchAll(/from ((?:public|private)\.[a-z_]+) t\)/g)].map(m=>m[1]))];
+  for(const table of guardTables)if(!(await row(a,'select to_regclass($1) present',[table])).present){
+    assert.ok(!['public.certificates','public.certificate_snapshots','public.sanads','public.issuers','public.accounts','private.annual_certificate_allocations','private.annual_issuer_counters'].includes(table),'required actual DDL missing: '+table);
+    await a.query('create table '+table+'(id uuid primary key,payload text)');
+  }
+  await a.query(batchMigration);
+  await add(8,'2030-01-01');await add(9,'2030-01-02');await add(10,'2030-01-03');
+  await actor(a,2);
+  await reserve(a,cert(8));
+  const numbers=await a.query('select id,registration_number from public.certificates where id=any($1::uuid[]) order by id',[[cert(8),cert(9),cert(10)]]);
+  assert.equal(numbers.rows.length,3);
+  const batch= numbers.rows.slice(0,2).map(r=>({certificateId:r.id,registrationNumber:r.registration_number,snapshot:{chain:originalChain,heading:'رواية حفص',formatting:JSON.stringify({sanadEmphasisVersion:1,settings:{borderColor:'#123456'}})}}));
+  const ids=batch.map(r=>r.certificateId);
+  const rev=(await row(a,'select public.certificate_batch_revision($1::uuid[]) revision',[ids])).revision;
+  await assert.rejects(()=>approve(a,cert(8),'forged legacy snapshot'),/permission denied/);
+  await assert.rejects(()=>a.query('select private.finalize_certificate($1,$2::jsonb)',[cert(8),JSON.stringify(snap('forged'))]),/permission denied/);
+  await assert.rejects(()=>a.query('select public.finalize_certificate_batch($1,$2,$3)',[JSON.stringify(batch),rev,uid(2)]),/permission denied/);
+  await a.query('reset role;set role service_role');await b.query('reset role;set role service_role');
+  const commit=db=>row(db,'select public.finalize_certificate_batch($1::jsonb,$2,$3) result',[JSON.stringify(batch),rev,uid(2)]);
+  const winners=await Promise.allSettled([commit(a),commit(b)]);
+  assert.equal(winners.filter(x=>x.status==='fulfilled').length,1,JSON.stringify(winners));
+  assert.match(winners.find(x=>x.status==='rejected').reason.message,/unavailable|repeat preflight/);
+  await a.query('reset role');await b.query('reset role');
+  for(const item of batch){
+    const saved=await stored(a,item.certificateId);assert.equal(saved.registration_number,item.registrationNumber);assert.equal(saved.content.chain,originalChain);assert.equal(JSON.parse(saved.content.formatting).sanadEmphasisVersion,1);assert.equal(JSON.parse(saved.content.formatting).verificationToken,saved.verification_token);
+    assert.equal((await row(a,'select published from private.ijazah_verification_index where certificate_id=$1',[item.certificateId])).published,true);
+  }
+  assert.equal((await row(a,'select status from public.certificates where id=$1',[cert(10)])).status,'draft');
+  assert.deepEqual(await stored(a,cert(3)),before);
+  const issued=await stored(a,cert(8));
+  await a.query(fs.readFileSync('database/rollback-atomic-certificate-batch.sql','utf8'));
+  assert.deepEqual(await stored(a,cert(8)),issued);
+  assert.deepEqual(await stored(a,cert(3)),before);
+  console.log('BULK_REAL_FINALIZER_PASS exact reservation/finalizer DDL, concurrent commit, tokens and verification projection, legacy RPC denial, migration rollback');
   console.log('PASS: observed waits for distinct drafts, same draft and reserve/approve; unique annual numbers; serial 100 and annual reset; immutable first snapshot and source; recipient visibility and denied retries');
  }finally{await Promise.all([a.end(),b.end()]);}
 }
