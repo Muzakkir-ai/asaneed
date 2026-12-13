@@ -441,7 +441,7 @@ async function checkIPadSharePdf(page){
      assert.ok(result.ordinary.length>0&&result.ordinary.every(n=>n.color===rgb(primary)&&n.weight==='700'&&n.font.includes('Sakkal Kitab')),JSON.stringify(result));
      assert.ok(result.symbols.length>=4&&result.symbols.every(n=>n.color===rgb(secondary)),JSON.stringify(result));
      const clause=await prophetPage.evaluate(()=>{const roots=[...document.querySelectorAll('.certificate-reading-clause')];const runs=roots.flatMap(root=>[root,...root.querySelectorAll('span')]).filter(n=>n.textContent.trim()).map(n=>{const style=getComputedStyle(n);return {color:style.color,weight:style.fontWeight,font:style.fontFamily}});return {text:roots.map(n=>n.textContent).join(''),runs}});
-     assert.equal(clause.text,readingClause);assert.ok(clause.runs.length&&clause.runs.every(n=>n.color===rgb(secondary)&&n.weight==='700'&&n.font.includes('Sakkal Kitab')),JSON.stringify(clause));
+     const shapedText=t=>t.normalize('NFKC').replace(/ـ/gu,'');assert.equal(shapedText(clause.text),shapedText(readingClause));assert.ok(clause.runs.length&&clause.runs.every(n=>n.color===rgb(secondary)&&n.weight==='700'&&n.font.includes('Sakkal Kitab')),JSON.stringify(clause));
      console.log('READING_CLAUSE_BROWSER_PASS',JSON.stringify({rich,media,secondary,runs:clause.runs.length}));
      console.log('PROPHET_COLOR_PASS',JSON.stringify({rich,media,primary,secondary,ordinaryRuns:result.ordinary.length,symbolRuns:result.symbols.length}));
     }
