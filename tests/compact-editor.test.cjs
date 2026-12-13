@@ -9,7 +9,7 @@ async function main(){
  await swc.loadBindings();
  const cache=new Map();
  async function compile(file){file=path.resolve(file);if(cache.has(file))return cache.get(file);const {code}=await swc.transform(fs.readFileSync(file,'utf8'),{filename:file,jsc:{parser:{syntax:'typescript',tsx:file.endsWith('tsx')},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}});const m=new Module(file,module);m.filename=file;m.paths=module.paths;cache.set(file,m.exports);const deps={};for(const match of code.matchAll(/require\("(\.[^"]+)"\)/g)){let target=path.resolve(path.dirname(file),match[1]);if(fs.existsSync(target+'.ts'))deps[match[1]]=await compile(target+'.ts');else if(fs.existsSync(target+'.tsx')&&!target.endsWith('sakkalPrintNodes'))deps[match[1]]=await compile(target+'.tsx');}
- m.require=id=>id==='zitejs/auth'?{useAuth:()=>({})}:id==='../lib/assets'?{currentArtwork:()=>[],assetBase:()=>''}:id==='../lib/sakkalPrintNodes'?{sakkalPrintNodes:x=>x}:id==='@project/components/ui/button'?{Button:({size,variant,...p})=>React.createElement('button',p)}:deps[id]||require(id);m._compile(code,file);cache.set(file,m.exports);return m.exports;}
+ m.require=id=>id==='zitejs/auth'?{useAuth:()=>({})}:id==='../lib/assets'?{currentArtwork:()=>[],assetBase:()=>''}:id==='../lib/sakkalPrintNodes'?{sakkalPrintNodes:x=>x}:id==='@project/components/ui/button'?{Button:({size,variant,...p})=>React.createElement('button',p)}:deps[id]||require(id.startsWith('.')?path.resolve(path.dirname(file),id):id);m._compile(code,file);cache.set(file,m.exports);return m.exports;}
  // Avoid loading artwork network helpers for this isolated editing story.
  cache.set(path.resolve('legacy/lib/assets.ts'),{currentArtwork:()=>[],assetBase:()=>''});
  const engine=await compile('legacy/lib/matnRichText.ts'),adapter=await compile('legacy/lib/richDocument.ts');
@@ -72,8 +72,122 @@ async function main(){
  assert.ok(!historical.includes('certificate-prophet-chain'),'historical rich-flow layout stays unchanged');
  assert.ok(fs.readFileSync('legacy/index.css','utf8').includes('.certificate-draft-prophet-color .certificate-prophet-chain span:not(.certificate-symbol):not(.certificate-salawat)'));
 
+ const {readingClauseRanges}=await compile('legacy/lib/readingClauseRanges.ts');
+ const {vocalizeReadingLabel}=await compile('legacy/lib/vocalizedReading.ts');
+ // Verified public reading headings and corresponding issuance clauses (all 20 riwayat + five Kubra routes).
+ const readingFixtures=[
+  [
+    "برواية أبو الحارث عن الإمام الكسائي مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ",
+    "بِرِوَايَةِ أَبِي الحَارِثِ عَنِ الإِمَامِ الكِسَائِيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ"
+  ],
+  [
+    "برواية إدريس عن الإمام خلف البزار من طَرِيقَيِ الدُّرَّةِ والتَّحْبِيرِ",
+    "بِرِوَايَةِ إِدْرِيسَ عَنِ الإِمَامِ خَلَفٍ البَزَّارِ من طَرِيقَيِ الدُّرَّةِ والتَّحْبِيرِ"
+  ],
+  [
+    "برواية إسحاق عن الإمام خلف البزار من طَرِيقَيِ الدُّرَّةِ والتَّحْبِيرِ",
+    "بِرِوَايَةِ إِسْحَاقَ عَنِ الإِمَامِ خَلَفٍ البَزَّارِ من طَرِيقَيِ الدُّرَّةِ والتَّحْبِيرِ"
+  ],
+  [
+    "برواية ابن جمّاز عن الإمام أبو جعفر المدني من طَرِيقَيِ الدُّرَّةِ والتَّحْبِيرِ",
+    "بِرِوَايَةِ ابْنِ جَمَّازٍ عَنِ الإِمَامِ أَبِي جَعْفَرٍ المَدَنِيِّ من طَرِيقَيِ الدُّرَّةِ والتَّحْبِيرِ"
+  ],
+  [
+    "برواية ابن ذكوان عن الإمام ابن عامر الشامي مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ",
+    "بِرِوَايَةِ ابْنِ ذَكْوَانَ عَنِ الإِمَامِ ابْنِ عَامِرٍ الشَّامِيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ"
+  ],
+  [
+    "برواية ابن وردان عن الإمام أبو جعفر المدني من طَرِيقَيِ الدُّرَّةِ والتَّحْبِيرِ",
+    "بِرِوَايَةِ ابْنِ وَرْدَانَ عَنِ الإِمَامِ أَبِي جَعْفَرٍ المَدَنِيِّ من طَرِيقَيِ الدُّرَّةِ والتَّحْبِيرِ"
+  ],
+  [
+    "برواية البزّي عن الإمام ابن كثير المكي مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ",
+    "بِرِوَايَةِ البَزِّيِّ عَنِ الإِمَامِ ابْنِ كَثِيرٍ المَكِّيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ"
+  ],
+  [
+    "برواية الدوري عن الإمام أبو عمرو البصري مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ",
+    "بِرِوَايَةِ الدُّورِيِّ عَنِ الإِمَامِ أَبِي عَمْرٍو البَصْرِيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ"
+  ],
+  [
+    "برواية السوسي عن الإمام أبو عمرو البصري مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ",
+    "بِرِوَايَةِ السُّوسِيِّ عَنِ الإِمَامِ أَبِي عَمْرٍو البَصْرِيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ"
+  ],
+  [
+    "برواية حفص الدوري عن الإمام الكسائي مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ",
+    "بِرِوَايَةِ حَفْصٍ الدُّورِيِّ عَنِ الإِمَامِ الكِسَائِيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ"
+  ],
+  [
+    "برواية حفص عن الإمام عاصم الكوفي من طريق المصباح",
+    "بِرِوَايَةِ حَفْصٍ عَنِ الإِمَامِ عَاصِمٍ الكُوفِيِّ من طريق المصباح"
+  ],
+  [
+    "برواية حفص عن الإمام عاصم الكوفي من طريق المصباح — الفيل",
+    "بِرِوَايَةِ حَفْصٍ عَنِ الإِمَامِ عَاصِمٍ الكُوفِيِّ من طريق المصباح — الفيل"
+  ],
+  [
+    "برواية حفص عن الإمام عاصم الكوفي مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ",
+    "بِرِوَايَةِ حَفْصٍ عَنِ الإِمَامِ عَاصِمٍ الكُوفِيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ"
+  ],
+  [
+    "برواية خلّاد عن الإمام حمزة الزيات مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ",
+    "بِرِوَايَةِ خَلَّادٍ عَنِ الإِمَامِ حَمْزَةَ الزَّيَّاتِ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ"
+  ],
+  [
+    "برواية خلف عن الإمام حمزة الزيات مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ",
+    "بِرِوَايَةِ خَلَفٍ عَنِ الإِمَامِ حَمْزَةَ الزَّيَّاتِ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ"
+  ],
+  [
+    "برواية رَوح عن الإمام يعقوب الحضرمي من طريق المستنير",
+    "بِرِوَايَةِ رَوْحٍ عَنِ الإِمَامِ يَعْقُوبَ الحَضْرَمِيِّ من طريق المستنير"
+  ],
+  [
+    "برواية رَوح عن الإمام يعقوب الحضرمي من طريق المستنير — طريق ابن الخشنام",
+    "بِرِوَايَةِ رَوْحٍ عَنِ الإِمَامِ يَعْقُوبَ الحَضْرَمِيِّ من طريق المستنير — طريق ابن الخشنام"
+  ],
+  [
+    "برواية رَوح عن الإمام يعقوب الحضرمي من طَرِيقَيِ الدُّرَّةِ والتَّحْبِيرِ",
+    "بِرِوَايَةِ رَوْحٍ عَنِ الإِمَامِ يَعْقُوبَ الحَضْرَمِيِّ من طَرِيقَيِ الدُّرَّةِ والتَّحْبِيرِ"
+  ],
+  [
+    "برواية رُويس عن الإمام يعقوب الحضرمي من طريق المستنير",
+    "بِرِوَايَةِ رُوَيْسٍ عَنِ الإِمَامِ يَعْقُوبَ الحَضْرَمِيِّ من طريق المستنير"
+  ],
+  [
+    "برواية رُويس عن الإمام يعقوب الحضرمي من طَرِيقَيِ الدُّرَّةِ والتَّحْبِيرِ",
+    "بِرِوَايَةِ رُوَيْسٍ عَنِ الإِمَامِ يَعْقُوبَ الحَضْرَمِيِّ من طَرِيقَيِ الدُّرَّةِ والتَّحْبِيرِ"
+  ],
+  [
+    "برواية شعبة عن الإمام عاصم الكوفي مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ",
+    "بِرِوَايَةِ شُعْبَةَ عَنِ الإِمَامِ عَاصِمٍ الكُوفِيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ"
+  ],
+  [
+    "برواية قالون عن الإمام نافع المدني مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ",
+    "بِرِوَايَةِ قَالُونَ عَنِ الإِمَامِ نَافِعٍ المَدَنِيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ"
+  ],
+  [
+    "برواية قُنبل عن الإمام ابن كثير المكي مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ",
+    "بِرِوَايَةِ قُنْبُلٍ عَنِ الإِمَامِ ابْنِ كَثِيرٍ المَكِّيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ"
+  ],
+  [
+    "برواية هشام عن الإمام ابن عامر الشامي مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ",
+    "بِرِوَايَةِ هِشَامٍ عَنِ الإِمَامِ ابْنِ عَامِرٍ الشَّامِيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ"
+  ],
+  [
+    "برواية ورش عن الإمام نافع المدني مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ",
+    "بِرِوَايَةِ وَرْشٍ عَنِ الإِمَامِ نَافِعٍ المَدَنِيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ"
+  ]
+];
+ for(const [heading,clause] of readingFixtures){
+  const label=vocalizeReadingLabel(heading),body='قبل العبارة '+clause+'، ولما استكمل';
+  const range=readingClauseRanges(body,label);assert.equal(range.length,1,heading);assert.equal(body.slice(range[0].start,range[0].end),clause,heading);
+  const result=renderToStaticMarkup(flow.renderRichSanadFlow(body,'#123456','#654321',[{text:body,scope:body,start:0,end:body.length,font:'KSA Regular',size:9,color:'charcoal',rich:[]}],t=>t,undefined,true,label));
+  const doc=new JSDOM(result).window.document;const runs=[...doc.querySelectorAll('.certificate-reading-clause')];assert.equal(runs.map(x=>x.textContent).join(''),clause);assert.ok(runs.every(x=>x.style.color==='rgb(101, 67, 33)'&&x.style.fontWeight==='700'));
+  assert.equal(readingClauseRanges(body,'').length,0);
+ }
+ console.log('READING_CLAUSE_PASS',readingFixtures.length);
  const sizedFlow=renderToStaticMarkup(flow.renderRichSanadFlow(source,'#123456','#654321',sectionPrintPhrases(source,{...legacy,rich:{text:source,formats:[{...initial[0],sizePt:24}]}}),t=>t));assert.ok(sizedFlow.includes('calc(24pt *'));
- const printFile='legacy/components/CertificatePrint.tsx';const transformed=await swc.transform(fs.readFileSync(printFile,'utf8')+'\nexport {renderSanadWithConclusion};',{filename:printFile,jsc:{parser:{syntax:'typescript',tsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}});const printModule=new Module(path.resolve(printFile),module);printModule.paths=module.paths;printModule.require=id=>id==='./RichSanadFlow'?flow:id==='./MatnFormatting'?{MatnPreview}:id==='../lib/sanadFormatting'?{scopedPhraseRanges}:id==='../lib/prophetChainRanges'?{prophetChainRanges:()=>[]}:id.startsWith('.')||id.startsWith('@project/')?{}:require(id);printModule._compile(transformed.code,path.resolve(printFile));
+ const printFile='legacy/components/CertificatePrint.tsx';const transformed=await swc.transform(fs.readFileSync(printFile,'utf8')+'\nexport {renderSanadWithConclusion};',{filename:printFile,jsc:{parser:{syntax:'typescript',tsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}});const printModule=new Module(path.resolve(printFile),module);printModule.paths=module.paths;printModule.require=id=>id==='./RichSanadFlow'?flow:id==='./MatnFormatting'?{MatnPreview}:id==='../lib/sanadFormatting'?{scopedPhraseRanges}:id==='../lib/prophetChainRanges'?{prophetChainRanges:()=>[]}:id==='../lib/readingClauseRanges'?{readingClauseRanges}:id.startsWith('.')||id.startsWith('@project/')?{}:require(id);printModule._compile(transformed.code,path.resolve(printFile));
+ for(const [heading,clause] of readingFixtures){const body='قبل العبارة '+clause+'، ولما استكمل';const label=vocalizeReadingLabel(heading);const rendered=renderToStaticMarkup(printModule.exports.renderSanadWithConclusion(body,'#123456','#654321',{},[],true,label));const doc=new JSDOM(rendered).window.document;assert.equal(doc.querySelector('.certificate-reading-clause')?.textContent,clause,heading);assert.ok(!renderToStaticMarkup(printModule.exports.renderSanadWithConclusion(body,'#123456','#654321',{},[],false)).includes('certificate-reading-clause'));}
  const printRich=renderToStaticMarkup(printModule.exports.renderSanadWithConclusion(source,'#123456','#654321',{},sectionPrintPhrases(source,rich)));assert.equal((printRich.match(/font-weight:700/g)||[]).length,1,'precise repeated-name formatting survives real certificate renderer');assert.ok(printRich.includes('أَحْمَدُ'));
  const multi=source+'\n'+source;const multiRich={...legacy,rich:{text:multi,formats:engine.applyMatnPatch(multi,[],0,source.length,{alignment:'center',lineSpacing:1.8})}};const multiPrint=renderToStaticMarkup(printModule.exports.renderSanadWithConclusion(multi,'#123456','#654321',{},sectionPrintPhrases(multi,multiRich)));assert.ok(multiPrint.includes('text-align:center'));assert.equal((multiPrint.match(/أَحْمَدُ/g)||[]).length,4,'multiline rich scopes preserve every source name');
  const continuous=renderToStaticMarkup(printModule.exports.renderSanadWithConclusion('قبل '+source+' بعد','#123456','#654321',{},sectionPrintPhrases(source,rich)));assert.equal((continuous.match(/certificate-sanad-paragraph/g)||[]).length,1,'rich source boundaries must not split a continuous paragraph');assert.ok(!/<span[^>]*>\s*<div/u.test(continuous),'no block nested in inline wrapper');assert.equal((multiPrint.match(/certificate-sanad-paragraph/g)||[]).length,2,'only explicit newlines split paragraphs');

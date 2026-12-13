@@ -817,3 +817,13 @@ select:not([multiple]):not([size]):dir(rtl){background-position:left 12px center
 .certificate-draft-prophet-color .certificate-prophet-chain span:not(.certificate-symbol):not(.certificate-salawat):not(.certificate-qcf):not(.certificate-ayah-marker):not(.certificate-verse-bracket) {
   color:var(--certificate-primary,#926e35) !important;
 }
+
+/* Draft reading-and-route clause, independent of the primary-color scholarly names. */
+.certificate-composed-sanad .certificate-reading-clause,
+.certificate-composed-sanad .certificate-reading-clause span {
+  color:var(--certificate-secondary,#075f69) !important;
+  font-family:'Sakkal Kitab',serif !important;
+  font-weight:700 !important;
+  font-synthesis:none;
+  font-size:calc(10pt * var(--certificate-text-scale, 1));
+}
