@@ -7,7 +7,7 @@ export async function previewDigest(value:unknown){
 }
 export async function captureBulkPage(node:HTMLElement){
  node.classList.add('certificate-export-original-paper');
- try{return await toPng(node,{pixelRatio:4,width:node.offsetWidth,height:node.offsetHeight,cacheBust:false,style:{transform:'none',margin:'0',boxShadow:'none'}});}
+ try{const width=node.offsetWidth,height=node.offsetHeight;const png=await toPng(node,{pixelRatio:4,width,height,cacheBust:false,style:{transform:'none',margin:'0',boxShadow:'none'}});const img=new Image();img.src=png;await img.decode();if(img.naturalWidth!==width*4||img.naturalHeight!==height*4)throw Error('Print image was reduced below the expected resolution');return png;}
  finally{node.classList.remove('certificate-export-original-paper');}
 }
 export async function addA4Page(pdf:PDFDocument,png:string){
@@ -17,6 +17,12 @@ export async function addA4Page(pdf:PDFDocument,png:string){
 export function safePdfName(name:string,id:string,draft:boolean){
  const clean=name.normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'-').trim().slice(0,120)||'certificate';
  return (draft?'DRAFT-':'')+clean+'-'+id+'.pdf';
+}
+export async function shareBatchFile(bytes:Uint8Array,name:string,type:string){
+ const file=new File([new Uint8Array(bytes)],name,{type});
+ const nav=navigator as Navigator&{canShare?:(d:{files:File[]})=>boolean};
+ if(nav.canShare?.({files:[file]})){try{await nav.share({files:[file],title:name});return;}catch(e){if((e as Error).name==='AbortError')return;}}
+ saveBatchFile(bytes,name,type);
 }
 export function saveBatchFile(bytes:Uint8Array,name:string,type:string){
  const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type}));
