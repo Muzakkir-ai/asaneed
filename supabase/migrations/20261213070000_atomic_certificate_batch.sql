@@ -111,4 +111,6 @@ end $$;
 revoke all on function private.certificate_batch_revision(uuid[]),public.certificate_batch_revision(uuid[]),private.finalize_certificate_batch(jsonb,text),public.finalize_certificate_batch(jsonb,text,uuid) from public,anon,authenticated,service_role;
 grant execute on function private.certificate_batch_revision(uuid[]),public.certificate_batch_revision(uuid[]) to authenticated;
 grant execute on function public.finalize_certificate_batch(jsonb,text,uuid) to service_role;
+-- Retire direct snapshot submission through the old individual RPC too.
+revoke execute on function public.finalize_certificate(uuid,jsonb),private.finalize_certificate(uuid,jsonb) from public,anon,authenticated,service_role;
 commit;
