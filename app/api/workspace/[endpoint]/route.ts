@@ -37,7 +37,7 @@ export async function POST(request:Request,{params}:{params:Promise<{endpoint:st
   else if(['certificatePrintAuthorization','resolveSanadFormatting'].includes(endpoint))scope.certificateAccess='assigned-or-recipient';
   if(scope.readOnly&&!readOnlyWorkspaceRequest(endpoint,body))return NextResponse.json({error:'هذه المساحة للقراءة فقط. فعّل وضع التعديل من شريط المعاينة أولاً.'},{status:403});
   if(scope.inspection&&system)return NextResponse.json({error:'Return to your own administration area first'},{status:403});
-  const result=await requestContext.run({client,user:{id:scope.authUserId,email:user.email??'',name:scope.name,image:null},account,scope},()=>endpoints[endpoint as keyof typeof endpoints].invoke(body));
+  const result=await requestContext.run({actorAuthUserId:user.id,client,user:{id:scope.authUserId,email:user.email??'',name:scope.name,image:null},account,scope},()=>endpoints[endpoint as keyof typeof endpoints].invoke(body));
   return NextResponse.json(result,{headers:{'Cache-Control':'no-store'}});
  }catch(error){if(error instanceof RequestTooLarge)return NextResponse.json({error:'Request too large'},{status:413,headers:{'Cache-Control':'no-store'}});if(error instanceof SyntaxError)return NextResponse.json({error:'Invalid request'},{status:400,headers:{'Cache-Control':'no-store'}});return NextResponse.json({error:error instanceof Error?error.message:'Unable to complete request'},{status:400,headers:{'Cache-Control':'no-store'}});}
 }
