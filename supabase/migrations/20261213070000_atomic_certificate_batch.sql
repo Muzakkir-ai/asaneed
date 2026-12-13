@@ -101,13 +101,14 @@ end $$;
 -- Only the trusted backend can submit computed snapshots. Rebind the verified
 -- original actor (not a selected workspace account) for existing issuer checks.
 create function public.finalize_certificate_batch(items jsonb,expected_revision text,actor uuid) returns jsonb
-language plpgsql security invoker set search_path='' as $
+language plpgsql security definer set search_path='' as $$
 begin
  if actor is null then raise exception 'Actor required' using errcode='42501';end if;
  perform set_config('request.jwt.claim.sub',actor::text,true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',actor::text,'role','authenticated')::text,true);
  return private.finalize_certificate_batch(items,expected_revision);
-end $;
+end $$;
 revoke all on function private.certificate_batch_revision(uuid[]),public.certificate_batch_revision(uuid[]),private.finalize_certificate_batch(jsonb,text),public.finalize_certificate_batch(jsonb,text,uuid) from public,anon,authenticated,service_role;
-grant execute on function private.certificate_batch_revision(uuid[]),public.certificate_batch_revision(uuid[]),private.finalize_certificate_batch(jsonb,text),public.finalize_certificate_batch(jsonb,text) to authenticated;
+grant execute on function private.certificate_batch_revision(uuid[]),public.certificate_batch_revision(uuid[]) to authenticated;
+grant execute on function public.finalize_certificate_batch(jsonb,text,uuid) to service_role;
 commit;
