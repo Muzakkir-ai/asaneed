@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 (async()=>{
  await swc.loadBindings();const presentation=require(path.resolve('.vercel/matn-tests/legacy/lib/matnPresentation.js')),matn=require(path.resolve('.vercel/matn-tests/legacy/lib/matnCertificate.js'));
  const original={editorVersion:2,bookName:'الجزرية',intro:'مقدمة قديمة',wording:'إجازة قديمة',sanad:'سند قديم',end:'خاتمة قديمة',sourceMatn:{id:'0',guestId:'guest',ownerId:'owner',name:'الجزرية'}};
- let source={id:'11111111-1111-4111-8111-111111111111',name:'الجزرية',sanadText:'سند جديد',wordingText:'أجزت {{mujaaz}}',introductionId:'intro',conclusionId:'end',sanadFormatting:JSON.stringify([{text:'جديد',start:4,end:8,bold:true,center:false,indent:0}])},sources=[source],personal=[],snapshots=[],frozen,finalizeCalls=0,admin=true,subject='matn',catalog=null;
+ let source={id:'11111111-1111-4111-8111-111111111111',name:'الجزرية',sanadText:'سند قديم',wordingText:'أجزت {{mujaaz}}',introductionId:'intro',conclusionId:'end',sanadFormatting:JSON.stringify([{text:'جديد',start:4,end:8,bold:true,center:false,indent:0}])},sources=[source],personal=[],snapshots=[],frozen,finalizeCalls=0,admin=true,subject='matn',catalog=null;
  const sanad={id:'sid',shaykh:['owner'],additionalShaykh:'guest',matnCode:'21',chain:'نسخة سابقة',matnFormatting:JSON.stringify({document:original})},cert={id:'cert',shaykh:['owner'],additionalShaykh:'guest',sanad:['sid'],studentName:'طالب تجريبي',publicationStatus:'draft'};
  const templates=[{id:'intro',body:'مقدمة جديدة'},{id:'end',body:'خاتمة جديدة'}];
  const client={from:table=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:table==='matn_catalog'?catalog:{draft:{certificatePrintStyle:{version:1,printMode:'none'}}}}),single:async()=>({data:table==='certificate_subjects'?{kind:subject}:{content:frozen}})})})}),rpc:async(name,{snapshot})=>{assert.equal(name,'finalize_certificate');finalizeCalls++;frozen=structuredClone(snapshot);cert.publicationStatus='final';return {error:null}}};
@@ -11,23 +11,49 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  async function load(file,extras={}){const {code}=await swc.transform(fs.readFileSync(file,'utf8'),{filename:file,jsc:{parser:{syntax:'typescript'}},module:{type:'commonjs'}});const mod=new Module(path.resolve(file),module);mod.paths=module.paths;mod.require=id=>id in extras?extras[id]:id in common?common[id]:id.startsWith('.')?{}:require(id);mod._compile(code,path.resolve(file));return mod.exports;}
  const collector=await load('legacy/lib/certificateSnapshot.ts');const preview=(await load('legacy/api/certificateDraftPreview.ts',{'../lib/certificateSnapshot':collector})).default;const finalize=(await load('legacy/api/finalizeCertificate.ts',{'../lib/certificateSnapshot':collector})).default;
  const ctx={user:{id:'owner',email:'fixture@example.test'}},read=async()=>preview.execute({input:{certificateId:'cert'},context:ctx});
- let p=await read();assert.ok(p.chain.includes('سند جديد'));assert.ok(p.chain.includes('مقدمة جديدة'));assert.ok(p.chain.includes('أجزت mujaaz'));assert.equal(JSON.parse(p.formatting).matnDocument.sanad,'سند جديد');assert.equal(JSON.parse(p.formatting).matnDocument.formats[0].text,'جديد');assert.equal(sanad.chain,'نسخة سابقة');
+ let p=await read();assert.ok(p.chain.includes('سند قديم'));assert.ok(p.chain.includes('مقدمة جديدة'));assert.ok(p.chain.includes('أجزت mujaaz'));assert.equal(JSON.parse(p.formatting).matnDocument.sanad,'سند قديم');assert.equal(JSON.parse(p.formatting).matnDocument.formats[0].text,'جديد');assert.equal(sanad.chain,'نسخة سابقة');assert.equal(JSON.parse(p.formatting).matnDocument.sourceMatn.id,source.id);
  templates[0].status='draft';await assert.rejects(read,/غير متاح/);templates[0].status='published';
- source.sanadText='سند أحدث';sources=[{id:'other',name:'متن آخر',sanadText:'لا تختاره'},source];p=await read();assert.ok(p.chain.includes('سند أحدث'),'old positional link follows unique name after reordering');
+ sources=[{id:'other',name:'متن آخر',sanadText:'لا تختاره'},source];p=await read();assert.ok(p.chain.includes('سند قديم'),'legacy reference resolves only exact unique chain after reordering');
+ snapshots=[{ownerId:'owner',chain:'نسخة تاريخية'}];
+
+ // No draft can use a historical snapshot when the linked sanad itself is
+ // missing, inaccessible, or owned by another issuer. Legacy documents without
+ // verifiable structured matn data are blocked, not rewritten.
+ const fetchSanad=zite.asaneed.findOne,fetchSnapshots=zite.certificateSnapshots.findAll;
+ let invalidFallbackReads=0;
+ zite.certificateSnapshots.findAll=async()=>{invalidFallbackReads++;return {records:snapshots}};
+ const verifyDraftDenial=async(pattern)=>{
+  await assert.rejects(read,pattern);
+  await assert.rejects(()=>collector.getDraftSanadForCertificate('sid','owner','cert'),pattern);
+ };
+ zite.asaneed.findOne=async()=>null;await verifyDraftDenial(/السند غير موجود/);
+ zite.asaneed.findOne=async()=>{throw Error('lookup failed')};await verifyDraftDenial(/السند غير موجود/);
+ zite.asaneed.findOne=async()=>({...sanad,shaykh:['another']});await verifyDraftDenial(/السند غير موجود/);
+ zite.asaneed.findOne=fetchSanad;
+ const structuredFormatting=sanad.matnFormatting;
+ for(const invalid of ['{}','{"document":null}','{"document":{"bookName":"الجزرية"}}','invalid-json']){
+  sanad.matnFormatting=invalid;await verifyDraftDenial(/راجع السند المرتبط/);
+ }
+ sanad.matnFormatting=structuredFormatting;
+ assert.equal(invalidFallbackReads,0,'invalid source must never read historical fallback');
+ zite.certificateSnapshots.findAll=fetchSnapshots;
+
+ source.sanadText='سند أحدث';await assert.rejects(read,/راجع السند المرتبط/);
+ sources=[source,{...source,id:'another'}];await assert.rejects(read,/راجع السند المرتبط/);sources=[source];
  original.sourceMatn={id:source.id,guestId:'guest',ownerId:'owner',name:'الجزرية'};sanad.matnFormatting=JSON.stringify({document:original});source.name='اسم جديد';p=await read();assert.equal(JSON.parse(p.formatting).matnDocument.bookName,'اسم جديد','persistent ID survives rename');
- sources=[{...source,id:'replacement'}];p=await read();assert.equal(JSON.parse(p.formatting).matnDocument.sanad,'سند قديم','deleted stable source must not attach to replacement');sources=[source];
- sanad.additionalShaykh='';cert.additionalShaykh='';original.sourceMatn={id:'mine',ownerId:'owner',name:'الجزرية'};sanad.matnFormatting=JSON.stringify({document:original});personal=[{...source,id:'mine',ownerId:'owner'}];p=await read();assert.ok(p.chain.includes('سند أحدث'),'personal holding refreshed too');personal[0].ownerId='someone';p=await read();assert.equal(JSON.parse(p.formatting).matnDocument.sanad,'سند قديم','other-owner source denied');personal[0].ownerId='owner';
+ sources=[{...source,id:'replacement'}];await assert.rejects(read,/راجع السند المرتبط/);sources=[source];
+ sanad.additionalShaykh='';cert.additionalShaykh='';original.sourceMatn={id:'mine',ownerId:'owner',name:'الجزرية'};sanad.matnFormatting=JSON.stringify({document:original});personal=[{...source,id:'mine',ownerId:'owner'}];p=await read();assert.ok(p.chain.includes('سند أحدث'),'personal holding refreshed too');personal[0].ownerId='someone';await assert.rejects(read,/راجع السند المرتبط/);personal[0].ownerId='owner';
  personal[0].catalogId='catalog';
  catalog={status:'published',title:'عنوان من الفهرس',artwork_number:'12',heading:{...presentation.DEFAULT_MATN_HEADING,mainHeightPt:48}};
  const readDocument=async()=>JSON.parse((await read()).formatting).matnDocument;
  let document=await readDocument();
- assert.equal(document.bookName,catalog.title);assert.equal(document.headingArtworkNumber,'12');assert.equal(document.heading.mainHeightPt,48);
+ assert.equal(document.bookName,catalog.title);assert.equal(document.headingArtworkNumber,'12');assert.equal(document.heading.mainHeightPt,48);catalog.status='draft';await assert.rejects(read,/المتن المشترك غير متاح/);catalog.status='published';
  const personalFormatting={version:2,formats:[],heading:{...presentation.DEFAULT_MATN_HEADING,mainHeightPt:63}};
  personal[0].sanadFormatting=JSON.stringify(personalFormatting);
  catalog.title='عنوان منشور محدّث';catalog.heading.mainHeightPt=52;
  document=await readDocument();
  assert.equal(document.bookName,catalog.title);assert.equal(document.heading.mainHeightPt,63);assert.equal(document.wording,source.wordingText);
- const t={font:'KSA Regular',size:9.5,color:'primary'},settings={borderColor:'#123456',accentColor:'#654321',typography:{reading:t,sanad:t,conclusion:t,shaykh:t},phrases:[]};const issue=()=>finalize.execute({input:finalize.inputSchema.parse({certificateId:'cert',settings,printMode:'qr'}),context:ctx});templates[1].status='draft';await assert.rejects(issue,/غير متاح/);assert.equal(frozen,undefined);templates[1].status='published';const final=await issue();assert.ok(final.chain.includes('سند أحدث'));assert.equal(JSON.parse(frozen.formatting).printMode,'number');assert.equal(JSON.parse(frozen.formatting).headerPosition,'fixed');assert.equal(JSON.parse(frozen.formatting).footerWidthLinked,true);const saved=JSON.stringify(frozen);personal[0].sanadText='تغيير بعد النشر';catalog.title='تعديل بعد الإصدار';templates[0].body='مقدمة لاحقة';await assert.rejects(read,/نهائية/);assert.equal(JSON.stringify(frozen),saved,'finalized content stays frozen');assert.equal(JSON.parse(frozen.formatting).matnDocument.sanad,'سند أحدث');assert.equal(sanad.chain,'نسخة سابقة');
+ const t={font:'KSA Regular',size:9.5,color:'primary'},settings={borderColor:'#123456',accentColor:'#654321',typography:{reading:t,sanad:t,conclusion:t,shaykh:t},phrases:[]};const issue=()=>finalize.execute({input:finalize.inputSchema.parse({certificateId:'cert',settings,printMode:'qr'}),context:ctx});const beforeInvalid=finalizeCalls;zite.asaneed.findOne=async()=>null;await assert.rejects(issue,/السند غير موجود/);zite.asaneed.findOne=fetchSanad;const savedFormatting=sanad.matnFormatting;sanad.matnFormatting='{}';await assert.rejects(issue,/راجع السند المرتبط/);sanad.matnFormatting=savedFormatting;assert.equal(finalizeCalls,beforeInvalid,'invalid drafts never publish');personal[0].ownerId='someone';await assert.rejects(issue,/راجع السند المرتبط/);personal[0].ownerId='owner';templates[1].status='draft';await assert.rejects(issue,/غير متاح/);assert.equal(frozen,undefined);templates[1].status='published';const final=await issue();assert.ok(final.chain.includes('سند أحدث'));assert.equal(JSON.parse(frozen.formatting).printMode,'number');assert.equal(JSON.parse(frozen.formatting).headerPosition,'fixed');assert.equal(JSON.parse(frozen.formatting).footerWidthLinked,true);const saved=JSON.stringify(frozen);personal[0].sanadText='تغيير بعد النشر';catalog.title='تعديل بعد الإصدار';templates[0].body='مقدمة لاحقة';await assert.rejects(read,/نهائية/);assert.equal(JSON.stringify(frozen),saved,'finalized content stays frozen');assert.equal(JSON.parse(frozen.formatting).matnDocument.sanad,'سند أحدث');assert.equal(sanad.chain,'نسخة سابقة');
  const retryInput=finalize.inputSchema.parse({certificateId:'cert',settings:{...settings,borderColor:'#000000'}});
  assert.deepEqual(await finalize.execute({input:retryInput,context:ctx}),final,'retry returns the first snapshot despite source and print-setting changes');
  assert.equal(finalizeCalls,1,'retry makes no publication call');
