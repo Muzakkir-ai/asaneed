@@ -3,6 +3,7 @@ import {qiraatHeadingSchema} from '../lib/qiraatHeadingSettings';
 import {artworkListSchema} from '../lib/artworkCatalog';
 import {cdnBase} from '../lib/assets';
 import {ensureCertificateRegistration} from '../lib/certificateRegistration';
+import {finalizationRevision,commitPreparedSnapshots} from '../lib/trustedFinalization';
 import {isAppAdmin} from '../lib/admin';
 import {z} from 'zod';
 import {createEndpoint} from 'zitejs/backend';
@@ -23,13 +24,17 @@ async function readSnapshot(certificateId:string){
  if(error)throw new Error(error.message);
  return finalizationOutputSchema.parse(data.content);
 }
-/** Bulk preparation is read-only and requires an existing number. */
-export async function prepareFinalization(input:z.infer<typeof finalizationInputSchema>,context:Context,bulk=false){
-  const cert=await zite.certificates.findOne({id:input.certificateId}).catch(()=>null);
+async function authorizedCertificate(id:string,context:Context){
+  const cert=await zite.certificates.findOne({id}).catch(()=>null);
   if(!cert)throw new Error('الشهادة غير موجودة');
   const issuer=first(cert.shaykh);
   const admin=(await isAppAdmin(context.user.email));
   if(!issuer||(!admin&&issuer!==context.user.id))throw new Error('لا تملك صلاحية اعتماد هذه الشهادة');
+  return {cert,issuer};
+}
+/** Preparation never writes or reserves numbers. */
+export async function prepareFinalization(input:z.infer<typeof finalizationInputSchema>,context:Context,bulk=false){
+  const {cert,issuer}=await authorizedCertificate(input.certificateId,context);
   if(cert.publicationStatus==='final'){if(bulk)throw Error('الشهادة معتمدة بالفعل');return {alreadyFinal:true as const,certificateId:cert.id};}
   if(cert.publicationStatus!=='draft')throw new Error('هذه الشهادة ليست مسودة');
   const {records:existing}=await zite.certificateSnapshots.findAll({filters:{certificateId:cert.id},limit:100});
@@ -55,7 +60,7 @@ export async function prepareFinalization(input:z.infer<typeof finalizationInput
   const users=await zite.auth.findAllUsers({appIds:['qkvfmeznbu'],limit:2000});
   const u=users.records.find(u=>u.id===issuer);
   const issuerDisplayName=guest?.name||u?.name||[u?.firstName,u?.lastName].filter(Boolean).join(' ')||u?.email||'';
-  const registrationNumber=bulk?cert.registrationNumber:await ensureCertificateRegistration(cert.id);
+  const registrationNumber=cert.registrationNumber;
   if(!registrationNumber)throw Error('يجب تخصيص رقم للشهادة قبل الاعتماد');
   const verificationToken=cert.verificationToken||crypto.randomUUID();
   const {records:sources}=await zite.assetSources.findAll({filters:{key:'default'},limit:1});
@@ -69,8 +74,14 @@ export default createEndpoint({
  description:'Publish a drafted shahada and permanently snapshot its text and selected print settings',
  authenticated:true,inputSchema:finalizationInputSchema,outputSchema:finalizationOutputSchema,
  execute:async({input,context})=>{
+  const {cert}=await authorizedCertificate(input.certificateId,context);
+  if(cert.publicationStatus==='final')return readSnapshot(cert.id);
+  if(cert.publicationStatus!=='draft')throw Error('هذه الشهادة ليست مسودة');
+  // Number allocation precedes the revision, so it cannot invalidate its own guard.
+  if(!cert.registrationNumber)await ensureCertificateRegistration(cert.id);
+  const revision=await finalizationRevision([cert.id]);
   const prepared=await prepareFinalization(input,context);
-  if(!prepared.alreadyFinal){const {error}=await requestContext().client.rpc('finalize_certificate',{certificate_id:prepared.certificateId,snapshot:prepared.snapshot});if(error)throw new Error(error.message);}
+  if(!prepared.alreadyFinal)await commitPreparedSnapshots([prepared],revision);
   return readSnapshot(prepared.certificateId);
  }
 });
