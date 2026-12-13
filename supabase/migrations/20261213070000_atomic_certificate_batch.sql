@@ -40,17 +40,22 @@ create function public.certificate_batch_revision(ids uuid[]) returns text
 language sql set search_path='' as $$ select private.certificate_batch_revision(ids) $$;
 create function private.finalize_certificate_batch(items jsonb,expected_revision text) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare ids uuid[]; item jsonb; result text; actual text; changed jsonb:='[]'::jsonb;
+declare ids uuid[]; issuer uuid; item jsonb; result text; actual text; changed jsonb:='[]'::jsonb;
 begin
  if not private.issuance_allowed() then raise exception 'Issuing capability required' using errcode='42501';end if;
  if items is null or jsonb_typeof(items)<>'array' then raise exception 'Invalid batch';end if;
  if jsonb_array_length(items)<1 or jsonb_array_length(items)>60 then raise exception 'Invalid batch size';end if;
  select array_agg((v->>'certificateId')::uuid) into ids from jsonb_array_elements(items) v;
+ -- Match the existing per-issuer allocation lock order before locking tables.
+ perform set_config('lock_timeout','5s',true);
+ perform private.certificate_batch_revision(ids);
+ for issuer in select distinct c.issuer_id from public.certificates c where c.id=any(ids) order by c.issuer_id loop
+  perform pg_advisory_xact_lock(hashtextextended('khatam-numbers:'||issuer::text,0));
+ end loop;
  -- Fail closed on all shared source/identity/number changes since preflight. Locks
  -- are acquired before the revision comparison and retained through the atomic
  -- commit. Concurrent single issuance can cause a deadlock/lock timeout; retry
  -- only after a new preflight, never after partially publishing.
- perform set_config('lock_timeout','5s',true);
  lock table private.annual_certificate_allocations,
  private.annual_issuer_counters,
  private.certificate_number_allocations,
@@ -93,8 +98,16 @@ begin
  end loop;
  return changed;
 end $$;
-create function public.finalize_certificate_batch(items jsonb,expected_revision text) returns jsonb
-language sql set search_path='' as $$ select private.finalize_certificate_batch(items,expected_revision) $$;
-revoke all on function private.certificate_batch_revision(uuid[]),public.certificate_batch_revision(uuid[]),private.finalize_certificate_batch(jsonb,text),public.finalize_certificate_batch(jsonb,text) from public,anon,authenticated;
+-- Only the trusted backend can submit computed snapshots. Rebind the verified
+-- original actor (not a selected workspace account) for existing issuer checks.
+create function public.finalize_certificate_batch(items jsonb,expected_revision text,actor uuid) returns jsonb
+language plpgsql security invoker set search_path='' as $
+begin
+ if actor is null then raise exception 'Actor required' using errcode='42501';end if;
+ perform set_config('request.jwt.claim.sub',actor::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',actor::text,'role','authenticated')::text,true);
+ return private.finalize_certificate_batch(items,expected_revision);
+end $;
+revoke all on function private.certificate_batch_revision(uuid[]),public.certificate_batch_revision(uuid[]),private.finalize_certificate_batch(jsonb,text),public.finalize_certificate_batch(jsonb,text,uuid) from public,anon,authenticated;
 grant execute on function private.certificate_batch_revision(uuid[]),public.certificate_batch_revision(uuid[]),private.finalize_certificate_batch(jsonb,text),public.finalize_certificate_batch(jsonb,text) to authenticated;
 commit;
