@@ -28,6 +28,7 @@ export default createEndpoint({
   const before=await finalizationRevision(ids);
   if(input.action==='revision')return {revision:before};
   if(before!==input.revision)throw Error('تغيرت المصادر؛ أعد فحص الشهادات');
+  req.cache?.clear();
   const snapshots=[];
   for(const item of input.items){
    const preview=await certificateDraftPreview.invoke({certificateId:item.certificateId});
