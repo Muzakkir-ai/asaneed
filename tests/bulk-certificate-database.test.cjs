@@ -1,0 +1,51 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+(async()=>{
+ const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
+ const row=async(sql,p=[])=>((await db.query(sql,p)).rows[0]);
+ const uid=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const actor=async(n)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[uid(n)]);await db.exec('set role authenticated');};
+ const migration=fs.readFileSync('supabase/migrations/20261213070000_atomic_certificate_batch.sql','utf8');
+ try{
+  await db.exec(`create schema private;create schema auth;create role authenticated;create role anon;grant usage on schema private,public,auth to authenticated;
+  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+  create function private.issuance_allowed() returns boolean language sql stable as $$select auth.uid() in ('${uid(1)}','${uid(2)}')$$;
+  create function private.can_manage_issuer(i uuid) returns boolean language sql stable as $$select auth.uid()=i$$;
+  create table public.certificates(id uuid primary key,issuer_id uuid not null,sanad_id uuid,status text not null,registration_number text);
+  create table public.certificate_snapshots(certificate_id uuid primary key,content jsonb);
+  create function private.finalize_certificate(target uuid,snapshot jsonb) returns text language plpgsql security definer set search_path='' as $$declare c public.certificates%rowtype;begin
+   select * into strict c from public.certificates where id=target for update;
+   if not private.issuance_allowed() or not private.can_manage_issuer(c.issuer_id) then raise exception 'Forbidden';end if;
+   if c.status<>'draft' then raise exception 'Not a draft';end if;
+   if snapshot->>'chain'='FAIL_SYNTHETIC' then raise exception 'Synthetic finalization failure';end if;
+   insert into public.certificate_snapshots values(c.id,snapshot);
+   update public.certificates set status='finalized' where id=c.id;return c.registration_number;
+  end$$;`);
+  const tables=[...new Set([...migration.matchAll(/from ((?:public|private)\.[a-z_]+) t\)/g)].map(m=>m[1]))];
+  assert.ok(tables.length>=20,'full guard table inventory');
+  for(const table of tables.filter(t=>!['public.certificates','public.certificate_snapshots'].includes(t)))await db.exec('create table '+table+'(id uuid primary key default gen_random_uuid(),payload text)');
+  await db.exec(migration);
+  const ids=Array.from({length:43},(_,i)=>uid(100+i));
+  const snapshot={chain:'سند تجريبي',heading:'رواية اختبارية',formatting:JSON.stringify({sanadEmphasisVersion:1})};
+  const items=ids.map((certificateId,i)=>({certificateId,registrationNumber:'TEST-'+i,snapshot}));
+  for(const item of items)await db.query("insert into public.certificates values($1,$2,$3,'draft',$4)",[item.certificateId,uid(1),uid(900),item.registrationNumber]);
+  await db.query("insert into public.certificates values($1,$2,$3,'draft','OTHER')",[uid(999),uid(2),uid(900)]);
+  await db.query("insert into public.certificates values($1,$2,$3,'finalized','HIST')",[uid(998),uid(1),uid(900)]);
+  await db.query("insert into public.certificate_snapshots values($1,$2::jsonb)",[uid(998),JSON.stringify({chain:'historical immutable'})]);
+  const guard=async(list=ids)=>(await row('select public.certificate_batch_revision($1::uuid[]) r',[list])).r;
+  const approve=(v,revision)=>row('select public.finalize_certificate_batch($1::jsonb,$2) result',[JSON.stringify(v),revision]);
+  await actor(3);await assert.rejects(()=>guard(),/Issuing capability/);
+  await actor(2);await assert.rejects(()=>guard(),/unavailable/);
+  await actor(1);await assert.rejects(()=>guard([ids[0],ids[0]]),/Invalid batch/);
+  await assert.rejects(()=>guard([ids[0],uid(999)]),/unavailable/);await assert.rejects(()=>guard([uid(998)]),/unavailable/);
+  const first=await guard();assert.match(first,/^[0-9a-f]{64}$/);
+  await db.exec('reset role');await db.exec("insert into public.workspace_records(payload) values('source change')");await actor(1);
+  await assert.rejects(()=>approve(items,first),/repeat preflight/);
+  let revision=await guard();const faulty=items.map((x,i)=>i===42?{...x,snapshot:{...snapshot,chain:'FAIL_SYNTHETIC'}}:x);
+  await assert.rejects(()=>approve(faulty,revision),/Synthetic finalization failure/);
+  await db.exec('reset role');assert.equal(Number((await row("select count(*) n from public.certificates where status='finalized'")).n),1);assert.equal(Number((await row("select count(*) n from public.certificate_snapshots")).n),1);
+  await actor(1);assert.equal(await guard(),revision);const result=await approve(items,revision);assert.equal(result.result.length,43);
+  await assert.rejects(()=>approve(items,revision),/unavailable/);
+  await db.exec('reset role');assert.equal(Number((await row("select count(*) n from public.certificates where status='finalized'")).n),44);assert.equal(Number((await row("select count(*) n from public.certificate_snapshots")).n),44);assert.equal((await row('select content from public.certificate_snapshots where certificate_id=$1',[uid(998)])).content.chain,'historical immutable');assert.equal((await row('select status from public.certificates where id=$1',[uid(999)])).status,'draft');
+  console.log('BULK_DATABASE_PASS 43 atomic approvals, stale-source rejection, authorization, duplicate rejection, rollback and immutable history');
+ }finally{await db.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
