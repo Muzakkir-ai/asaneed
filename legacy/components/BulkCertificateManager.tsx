@@ -5,7 +5,7 @@ import type {Cert,Data} from '../App';
 import type {CertificateFilters} from '../lib/certificateFilters';
 import {certificateBatch,getDashboard} from '../lib/api';
 import CertificatePrint,{type BatchPreflight,type CertificateBatchControl} from './CertificatePrint';
-import {MAX_BATCH,addA4Page,makePdfZip,safePdfName,saveBatchFile} from '../lib/bulkCertificateFiles';
+import {MAX_BATCH,addA4Page,makePdfZip,safePdfName,saveBatchFile,shareBatchFile} from '../lib/bulkCertificateFiles';
 
 type Props={filters:CertificateFilters;data:Data;readOnly:boolean;onClose:()=>void;onChanged:()=>void};
 type RowResult={id:string;message:string;ok:boolean};
@@ -20,6 +20,7 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
  const [records,setRecords]=useState<Cert[]>([]),[loading,setLoading]=useState(true);
  const [selected,setSelected]=useState<string[]>([]),[student,setStudent]=useState('all'),[reading,setReading]=useState('all'),[route,setRoute]=useState('all');
  const [active,setActive]=useState<Cert|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[progress,setProgress]=useState(0),[results,setResults]=useState<RowResult[]>([]);
+ const [readyFile,setReadyFile]=useState<{bytes:Uint8Array;name:string;type:string}|null>(null);
  const [plan,setPlan]=useState<{revision:string;items:BatchPreflight[]}|null>(null),[confirmed,setConfirmed]=useState(false),[attempt,setAttempt]=useState(0);
  const approvedSelection=useRef<string[]>([]);
  const control=useRef<CertificateBatchControl|null>(null),running=useRef(false),cancel=useRef(false),mounted=useRef(true);
@@ -48,7 +49,7 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
  const readings=Array.from(new Map(records.map(c=>[readingKey(c),c.rawi||c.qiraahName])).entries());
  const routes=Array.from(new Set(records.map(c=>c.qiraahName)));
  const visible=records.filter(c=>(student==='all'||studentKey(c)===student)&&(reading==='all'||readingKey(c)===reading)&&(route==='all'||c.qiraahName===route));
- const resetPlan=()=>{setPlan(null);setConfirmed(false);setResults([]);setError('');};
+ const resetPlan=()=>{setReadyFile(null);setPlan(null);setConfirmed(false);setResults([]);setError('');};
  const changeSelection=(ids:string[])=>{if(ids.length>MAX_BATCH){setError('الحد الأقصى ٦٠ شهادة في الدفعة');return;}setSelected(ids);resetPlan();};
  const allDraft=chosen.length>0&&chosen.every(c=>c.publicationStatus==='draft');
  const allFinal=chosen.length>0&&chosen.every(c=>c.publicationStatus==='final');
@@ -100,21 +101,24 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
   }catch(e){onChanged();throw Error('لم يتم تأكيد الاعتماد. حدّث القائمة قبل أي إعادة محاولة. '+message(e));}
  });
  const exportFiles=(zip:boolean)=>run('export',async()=>{
+  setReadyFile(null);
   if(!allFinal)throw Error('اختر الشهادات النهائية فقط للتصدير');
   const combined=zip?null:await PDFDocument.create(),files:{name:string;bytes:Uint8Array}[]=[];
+  const mobile=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const maxBytes=mobile?80_000_000:250_000_000;
   let total=0;
   for(const cert of chosen){
    checkCancelled();const {png}=await inspectOne(cert,true);checkCancelled();
    if(!png)throw Error('تعذر التقاط الشهادة');
    // Conservative bound avoids excessive memory on mobile devices.
-   total+=png.length;if(total>250_000_000)throw Error('حجم الدفعة كبير؛ قسّم الاختيار');
+   total+=png.length;if(total>maxBytes)throw Error('حجم الدفعة كبير؛ قسّم الاختيار');
    if(combined)await addA4Page(combined,png);
    else{const pdf=await PDFDocument.create();await addA4Page(pdf,png);files.push({name:safePdfName(cert.studentName+'-'+cert.rawi+'-'+cert.registrationNumber,cert.id,false),bytes:await pdf.save()});}
    setProgress(p=>p+1);
   }
   checkCancelled();
-  if(combined)saveBatchFile(await combined.save(),'asaneed-certificates.pdf','application/pdf');
-  else saveBatchFile(makePdfZip(files),'asaneed-certificates.zip','application/zip');
+  const file=combined?{bytes:await combined.save(),name:'asaneed-certificates.pdf',type:'application/pdf'}:{bytes:makePdfZip(files),name:'asaneed-certificates.zip',type:'application/zip'};
+  checkCancelled();setReadyFile(file);
  });
  return <section dir="rtl" className="space-y-4 rounded-xl border bg-card p-4">
   <div className="flex flex-wrap gap-2 justify-between items-center"><h2 className="font-bold text-lg">إدارة الشهادات الجماعية</h2><Button disabled={!!busy} variant="outline" onClick={onClose}>رجوع</Button></div>
@@ -133,10 +137,11 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
     <Button disabled={!!busy||!allFinal} variant="outline" onClick={()=>exportFiles(false)}>PDF موحد</Button>
     <Button disabled={!!busy||!allFinal} variant="outline" onClick={()=>exportFiles(true)}>ملفات PDF منفصلة (ZIP)</Button>
    </div>
+   {readyFile&&<div className="border rounded-md p-3 space-y-2"><p>{readyFile.name}</p><Button disabled={!!busy} onClick={()=>void shareBatchFile(readyFile.bytes,readyFile.name,readyFile.type).catch(e=>setError(message(e)))}>حفظ أو مشاركة الملف</Button><Button disabled={!!busy} variant="outline" onClick={()=>saveBatchFile(readyFile.bytes,readyFile.name,readyFile.type)}>تنزيل الملف</Button></div>}
    {plan&&<div className="border rounded-md p-3 space-y-2"><p>جميع الشهادات اجتازت الفحص. الاعتماد نهائي ويحفظ النص والتنسيق. لن تتغير الشهادات بعد ذلك.</p><label className="flex gap-2"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>أؤكد اعتماد {chosen.length} شهادة نهائيًا</label><Button disabled={!!busy||!confirmed} onClick={approve}>اعتماد نهائي جماعي</Button></div>}
    {busy&&<div role="status" className="space-y-2"><p>{progress} / {chosen.length}</p><progress className="w-full" value={progress} max={chosen.length||1}/>{busy!=='approve'&&<Button variant="outline" onClick={()=>{cancel.current=true;}}>إلغاء العملية</Button>}</div>}
    <p className="text-xs text-muted-foreground">التصدير الجماعي يستخدم صورًا عالية الدقة داخل صفحات A4؛ النص غير قابل للتحديد. للطباعة المتجهة استخدم الطباعة الفردية الحالية.</p>
   </>}
-  {active&&<div aria-hidden="true" style={{position:'fixed',left:-16000,top:0,width:1400,pointerEvents:'none'}}><CertificatePrint key={active.id} batchControl={control} readOnly cert={active} sanad={active.snapshotChain?{id:active.sanadId,title:'',qiraahName:'',shaykhId:active.shaykhId,chain:active.snapshotChain}:data.asaneed.find(s=>s.id===active.sanadId)} shaykhName={active.shaykhName} onClose={noOp} onFinalized={noOp}/></div>}
+  {active&&<div className="no-print" aria-hidden="true" style={{position:'fixed',left:-16000,top:0,width:1400,pointerEvents:'none'}}><CertificatePrint key={active.id} batchControl={control} readOnly cert={active} sanad={active.snapshotChain?{id:active.sanadId,title:'',qiraahName:'',shaykhId:active.shaykhId,chain:active.snapshotChain}:data.asaneed.find(s=>s.id===active.sanadId)} shaykhName={active.shaykhName} onClose={noOp} onFinalized={noOp}/></div>}
  </section>;
 }
