@@ -517,7 +517,7 @@ async function checkIPadSharePdf(page){
    await batchPage.getByRole('button',{name:'اختيار جميع النتائج الظاهرة'}).click();
    await batchPage.getByRole('button',{name:'فحص جاهزية الطباعة'}).click();
    const approval=batchPage.getByRole('button',{name:'اعتماد نهائي جماعي',exact:true});
-   await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] [role="alert"]')||[...document.querySelectorAll('button')].some(b=>b.textContent==='اعتماد نهائي جماعي'),{},{timeout:150000});
+   await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] > [role="alert"]')||[...document.querySelectorAll('button')].some(b=>b.textContent==='اعتماد نهائي جماعي'),{},{timeout:150000});
    assert.equal(await approval.count(),1,'Batch preflight: '+await batchPage.locator('section[dir="rtl"]').first().innerText());
    assert.ok(await approval.isDisabled());assert.equal(approvals,0);
    await batchPage.getByText('أؤكد اعتماد 3 شهادة نهائيًا').click();
@@ -527,7 +527,7 @@ async function checkIPadSharePdf(page){
    assert.equal(approvals,1);assert.ok(listed>=4);
    await batchPage.getByRole('button',{name:'PDF موحد',exact:true}).click();
    const downloadButton=batchPage.getByRole('button',{name:'تنزيل الملف',exact:true});
-   await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] [role="alert"]')||[...document.querySelectorAll('button')].some(b=>b.textContent==='تنزيل الملف'),{},{timeout:150000});
+   await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] > [role="alert"]')||[...document.querySelectorAll('button')].some(b=>b.textContent==='تنزيل الملف'),{},{timeout:150000});
    assert.equal(await downloadButton.count(),1,'Batch export: '+await batchPage.locator('section[dir="rtl"]').first().innerText());
    const [download]=await Promise.all([batchPage.waitForEvent('download'),downloadButton.click()]);
    const combinedBytes=fs.readFileSync(await download.path());const combined=await PDFDocument.load(combinedBytes);
