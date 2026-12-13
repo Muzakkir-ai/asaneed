@@ -569,6 +569,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   };
   const inspectBatch=async():Promise<BatchPreflight|null|undefined>=>{
     if(printPermission==='blocked')throw Error(printMessage||'Certificate unavailable');
+    if(hasNumberedArtwork&&issuerArtStatus==='error')throw Error('تعذر تجهيز رسم المجيز للطباعة');
     if(printPermission!=='allowed'||!layoutChecked||preparingIssuerArtwork||!printArea.current)return undefined;
     if(!activeSanad?.chain?.trim()||!footerName||!cert.registrationNumber)throw Error('بيانات الشهادة غير مكتملة');
     if(isDraft&&(!draftData||draftData.source!=='current'))throw Error('تعذر التحقق من المصدر الحالي');
@@ -583,6 +584,13 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     }
     for(const font of fonts){const loaded=await document.fonts.load(font);if(!loaded.length||loaded.some(f=>f.status!=='loaded'))throw Error('تعذر تحميل خط الشهادة: '+font);}
     await Promise.all(Array.from(page.querySelectorAll('img')).map(img=>img.decode()));
+    const masks=new Set<string>();
+    for(const node of Array.from(page.querySelectorAll<HTMLElement>('.certificate-ornament,.certificate-custom-border,.certificate-header-art *'))){
+      const style=getComputedStyle(node);const mask=style.maskImage||style.webkitMaskImage;
+      for(const match of mask.matchAll(/url\(["']?(.*?)["']?\)/g))masks.add(match[1]);
+      if(node.matches('.certificate-ornament,.certificate-custom-border,.certificate-basmalah-svg,.certificate-ijazah-svg,.certificate-reading-svg-piece')&&(!mask||mask==='none'))throw Error('رسم الشهادة غير متاح');
+    }
+    await Promise.all([...masks].map(src=>{const img=new Image();img.src=src;return img.decode().catch(()=>{throw Error('تعذر تحميل رسم الشهادة');});}));
     await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
     if(!page.isConnected||Math.abs(page.offsetWidth-297*96/25.4)>2||Math.abs(page.offsetHeight-210*96/25.4)>2)throw Error('A4 landscape size mismatch');
     if(measureOverflow())throw Error('محتوى الشهادة يتجاوز المساحة الآمنة للطباعة');
