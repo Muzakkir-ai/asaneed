@@ -14,7 +14,9 @@ import {certificateFooterLift} from '../lib/certificateFooterLift';
 import {certificateOverflows} from '../lib/printOverflow';
 import type {Artwork} from '../lib/artworkCatalog';
 import RegistrationNumber from './RegistrationNumber';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useImperativeHandle } from 'react';
+import {captureBulkPage,previewDigest} from '../lib/bulkCertificateFiles';
+import type {FinalizeCertificateInputType} from '../lib/api';
 import {currentArtwork,currentArtworkBase,assetBase} from '../lib/assets';
 import { exportCertificatePdf } from '../lib/exportPdf';
 import { Toaster } from '@project/components/ui/sonner';
@@ -45,7 +47,9 @@ function FooterDateRow({label,date,suffix}:{label:string;date:string;suffix:stri
     <span className="certificate-date-suffix">{suffix}</span>
   </div>;
 }
-type Props = { previewPalette?:{primaryColor:string;secondaryColor:string};readOnly?:boolean;cert: Cert; sanad?: Data['asaneed'][0]; shaykhName: string; onClose: () => void; onFinalized:(result:{chain:string;heading:string;formatting:string})=>void };
+export type BatchPreflight={certificateId:string;registrationNumber:string;expectedChain:string;expectedPreview:string;settings:FinalizeCertificateInputType['settings']};
+export type CertificateBatchControl={inspect:()=>Promise<BatchPreflight|null|undefined>;capture:()=>Promise<string>};
+type Props = { batchControl?:React.Ref<CertificateBatchControl>;previewPalette?:{primaryColor:string;secondaryColor:string};readOnly?:boolean;cert: Cert; sanad?: Data['asaneed'][0]; shaykhName: string; onClose: () => void; onFinalized:(result:{chain:string;heading:string;formatting:string})=>void };
 const quranicVerse = 'ﲃﲄﲅﲆ۞ﲈﲉﲊﲋ۞';
 const hadiths = [
   '«خَيرُكُم مَن تَعَلَّم القُرآنَ وَعَلَّمَهُ»',
@@ -238,7 +242,7 @@ const defaults:Record<Area,Typography> = {
   conclusion:{font:'KSA Regular',size:9,color:'primary'},
   shaykh:{font:'KSA Regular',size:17,color:'secondary'},
 };
-export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onFinalized,readOnly=false,previewPalette }: Props) {
+export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onFinalized,readOnly=false,previewPalette,batchControl }: Props) {
   const isDraft=cert.publicationStatus==='draft';
   // Frozen opt-in: never reinterpret historical snapshots using a later style rule.
   const modernSanadEmphasis=isDraft||(()=>{try{return JSON.parse(cert.snapshotFormatting||'{}').sanadEmphasisVersion===1;}catch{return false;}})();
@@ -563,6 +567,35 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     }catch(e){toast.error(e instanceof Error?e.message:'تعذر استعادة تنسيق النظام');}
     finally{setSavingFormat(false);}
   };
+  const inspectBatch=async():Promise<BatchPreflight|null|undefined>=>{
+    if(printPermission==='blocked')throw Error(printMessage||'Certificate unavailable');
+    if(printPermission!=='allowed'||!layoutChecked||preparingIssuerArtwork||!printArea.current)return undefined;
+    if(!activeSanad?.chain?.trim()||!footerName||!cert.registrationNumber)throw Error('بيانات الشهادة غير مكتملة');
+    if(isDraft&&(!draftData||draftData.source!=='current'))throw Error('تعذر التحقق من المصدر الحالي');
+    if(!isDraft&&(!cert.snapshotChain||!cert.snapshotFormatting))throw Error('النسخة النهائية غير متاحة');
+    const page=printArea.current;
+    await document.fonts.ready;
+    const fonts=new Set<string>();
+    for(const node of Array.from(page.querySelectorAll<HTMLElement>('*'))){
+      if(!node.textContent?.trim()||node.children.length)continue;
+      const style=getComputedStyle(node),family=style.fontFamily.split(',')[0].replace(/['"]/g,'').trim();
+      if(['KSA Regular','Sakkal Kitab','Majalla','Bahij Muna','DigitalKhattV2','QCF2','KFGQPC Symbols'].includes(family))fonts.add(style.fontWeight+' 12px "'+family+'"');
+    }
+    for(const font of fonts){const loaded=await document.fonts.load(font);if(!loaded.length||loaded.some(f=>f.status!=='loaded'))throw Error('تعذر تحميل خط الشهادة: '+font);}
+    await Promise.all(Array.from(page.querySelectorAll('img')).map(img=>img.decode()));
+    await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+    if(!page.isConnected||Math.abs(page.offsetWidth-297*96/25.4)>2||Math.abs(page.offsetHeight-210*96/25.4)>2)throw Error('A4 landscape size mismatch');
+    if(measureOverflow())throw Error('محتوى الشهادة يتجاوز المساحة الآمنة للطباعة');
+    if(!isDraft)return null;
+    const fresh=await certificateDraftPreview({certificateId:cert.id});
+    const expectedPreview=await previewDigest(draftData);
+    if(await previewDigest(fresh)!==expectedPreview)throw Error('تغيرت المعاينة؛ أعد الفحص');
+    return {certificateId:cert.id,registrationNumber:cert.registrationNumber,expectedChain:draftData!.chain,expectedPreview,settings:printSettings()};
+  };
+  useImperativeHandle(batchControl,()=>({
+    inspect:inspectBatch,
+    capture:async()=>{const result=await inspectBatch();if(result===undefined||!printArea.current)throw Error('Certificate not ready');return captureBulkPage(printArea.current);}
+  }));
   const approveFinal=async()=>{
     if(readOnly||previewPalette||!isDraft||printPermission!=='allowed'||preparingIssuerArtwork)return;
     if(measureOverflow()){toast.error('لا يمكن اعتماد الشهادة قبل معالجة تجاوز مساحة الطباعة.');return;}
