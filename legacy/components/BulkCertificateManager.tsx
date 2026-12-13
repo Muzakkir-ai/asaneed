@@ -21,6 +21,7 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
  const [selected,setSelected]=useState<string[]>([]),[student,setStudent]=useState('all'),[reading,setReading]=useState('all'),[route,setRoute]=useState('all');
  const [active,setActive]=useState<Cert|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[progress,setProgress]=useState(0),[results,setResults]=useState<RowResult[]>([]);
  const [plan,setPlan]=useState<{revision:string;items:BatchPreflight[]}|null>(null),[confirmed,setConfirmed]=useState(false),[attempt,setAttempt]=useState(0);
+ const approvedSelection=useRef<string[]>([]);
  const control=useRef<CertificateBatchControl|null>(null),running=useRef(false),cancel=useRef(false),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;cancel.current=true;};},[]);
  useEffect(()=>{
@@ -29,7 +30,8 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
   (async()=>{
    const all:Cert[]=[];let pages=1,total=-1;
    for(let page=0;page<pages;page++){
-    const response=await getDashboard({listPage:{filters,view:'certificates',page}});
+    const status=approvedSelection.current.length?'all':filters.status==='draft'||filters.status==='final'?filters.status:'all';
+    const response=await getDashboard({listPage:{filters:{...filters,status},view:'certificates',page}});
     if(!live)return;
     const p=response.certificatePage;
     if(!p||p.page!==page||p.pages>100||p.totalCertificates>3000)throw Error('ضيّق نطاق التصفية أولًا');
@@ -37,7 +39,7 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
     total=p.totalCertificates;pages=p.pages;all.push(...response.certificates);
    }
    if(new Set(all.map(c=>c.id)).size!==all.length||all.length!==total)throw Error('تغيرت القائمة؛ أعد تحميلها');
-   if(live)setRecords(all);
+   if(live){setRecords(all);setSelected(approvedSelection.current.filter(id=>all.some(c=>c.id===id)));}
   })().catch(e=>{if(live)setError(message(e));}).finally(()=>{if(live)setLoading(false);});
   return()=>{live=false;};
  },[JSON.stringify(filters),attempt]);
@@ -61,10 +63,11 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
  };
  const inspectOne=async(cert:Cert,capture=false)=>{
   checkCancelled();control.current=null;setActive(cert);
+  const getControl=():CertificateBatchControl|null=>control.current;
   const deadline=Date.now()+45000;
   while(Date.now()<deadline){
    checkCancelled();
-   const c=control.current;
+   const c=getControl();
    if(c){
     const inspected=await Promise.race([c.inspect(),pause(Math.max(1,deadline-Date.now())).then(()=>{throw Error('انتهت مهلة فحص الشهادة');})]);
     if(inspected!==undefined){checkCancelled();return {inspected,png:capture?await c.capture():undefined};}
@@ -92,7 +95,7 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
    const result=await certificateBatch({action:'approve',certificateId:chosen[0].id,revision:approvedPlan.revision,items:approvedPlan.items});
    const ids=result.finalized||[];
    if(ids.length!==chosen.length||chosen.some(c=>!ids.includes(c.id)))throw Error('تعذر تأكيد النتيجة؛ حدّث القائمة');
-   setProgress(chosen.length);
+   setProgress(chosen.length);approvedSelection.current=[...ids];
    onChanged();setAttempt(v=>v+1);
   }catch(e){onChanged();throw Error('لم يتم تأكيد الاعتماد. حدّث القائمة قبل أي إعادة محاولة. '+message(e));}
  });
