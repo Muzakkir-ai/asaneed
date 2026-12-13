@@ -6,7 +6,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  const actor=async(n)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[uid(n)]);await db.exec('set role authenticated');};
  const migration=fs.readFileSync('supabase/migrations/20261213070000_atomic_certificate_batch.sql','utf8');
  try{
-  await db.exec(`create schema private;create schema auth;create role authenticated;create role anon;create role service_role;grant usage on schema private,public,auth to authenticated,service_role;
+  await db.exec(`create schema private;create schema auth;create role authenticated;create role anon;create role service_role;grant usage on schema private,public,auth to authenticated;grant usage on schema public to service_role;
   create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
   create function private.issuance_allowed() returns boolean language sql stable as $$select auth.uid() in ('${uid(1)}','${uid(2)}')$$;
   create function private.can_manage_issuer(i uuid) returns boolean language sql stable as $$select auth.uid()=i$$;
