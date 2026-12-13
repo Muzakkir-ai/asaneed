@@ -517,7 +517,8 @@ async function checkIPadSharePdf(page){
    await batchPage.getByRole('button',{name:'اختيار جميع النتائج الظاهرة'}).click();
    await batchPage.getByRole('button',{name:'فحص جاهزية الطباعة'}).click();
    const approval=batchPage.getByRole('button',{name:'اعتماد نهائي جماعي',exact:true});
-   await approval.waitFor({timeout:180000});
+   await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] [role="alert"]')||[...document.querySelectorAll('button')].some(b=>b.textContent==='اعتماد نهائي جماعي'),{},{timeout:150000});
+   assert.equal(await approval.count(),1,'Batch preflight: '+await batchPage.locator('section[dir="rtl"]').first().innerText());
    assert.ok(await approval.isDisabled());assert.equal(approvals,0);
    await batchPage.getByText('أؤكد اعتماد 3 شهادة نهائيًا').click();
    await approval.click();
@@ -526,7 +527,8 @@ async function checkIPadSharePdf(page){
    assert.equal(approvals,1);assert.ok(listed>=4);
    await batchPage.getByRole('button',{name:'PDF موحد',exact:true}).click();
    const downloadButton=batchPage.getByRole('button',{name:'تنزيل الملف',exact:true});
-   await downloadButton.waitFor({timeout:180000});
+   await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] [role="alert"]')||[...document.querySelectorAll('button')].some(b=>b.textContent==='تنزيل الملف'),{},{timeout:150000});
+   assert.equal(await downloadButton.count(),1,'Batch export: '+await batchPage.locator('section[dir="rtl"]').first().innerText());
    const [download]=await Promise.all([batchPage.waitForEvent('download'),downloadButton.click()]);
    const combinedBytes=fs.readFileSync(await download.path());const combined=await PDFDocument.load(combinedBytes);
    assert.equal(combined.getPageCount(),3);for(const page of combined.getPages()){assert.ok(Math.abs(page.getWidth()-841.89)<2&&Math.abs(page.getHeight()-595.28)<2);}
@@ -539,7 +541,7 @@ async function checkIPadSharePdf(page){
    await downloadButton.waitFor({timeout:180000});
    const [zipDownload]=await Promise.all([batchPage.waitForEvent('download'),downloadButton.click()]);
    const zip=fs.readFileSync(await zipDownload.path());assert.equal(zip.readUInt32LE(0),0x04034b50);assert.equal(zip.readUInt16LE(zip.length-12),3);
-   const out=process.env.ASANEED_CERTIFICATE_REVIEW_SCREENSHOTS;if(out)fs.writeFileSync(out+'/bulk-actual-render.pdf',combinedBytes);
+   const out=process.env.ASANEED_CERTIFICATE_REVIEW_SCREENSHOTS;if(out)fs.writeFileSync(out+'/certificate-bulk-actual-render.pdf',combinedBytes);
    console.log('BULK_BROWSER_PASS actual 3 certificate render/approval UI, A4 PDF/ZIP and emulated iPad save/share');
   }finally{await batchPage.close();}
   console.log('PASS PDF viewer matn and qiraat SVG title, mujeez footer, draft save/reset and responsive print');
