@@ -25,7 +25,8 @@ const preview={
 };
 export default function CertificateQiraatReview(){
  const [snapshotMode,setSnapshotMode]=useState<'draft'|'legacy'|'qr'|'none'|'number'>('draft');
- const certificate=snapshotMode==='draft'?cert:{
+ const [approved,setApproved]=useState<{chain:string;heading:string;formatting:string}|null>(null);
+ const certificate=snapshotMode==='draft'?(approved?{...cert,publicationStatus:'final',snapshotChain:approved.chain,snapshotHeading:approved.heading,snapshotFormatting:approved.formatting}:cert):{
   ...cert,id:snapshotMode,publicationStatus:'final',snapshotChain:chain,snapshotHeading:heading,
   snapshotFormatting:JSON.stringify({
    verificationToken:'synthetic-historical-token',
@@ -40,7 +41,7 @@ export default function CertificateQiraatReview(){
     <button key={mode} onClick={()=>setSnapshotMode(mode)}>{mode}</button>)}
   </div>
   <CertificatePrint key={snapshotMode} cert={certificate as any}
-   sanad={{id:'synthetic-qiraat',title:heading,qiraahName:'',chain,shaykhId:'synthetic'}}
-   shaykhName="الشيخ عبد الله بن أحمد" onClose={()=>{}} onFinalized={()=>{}}/>
+   sanad={{id:'synthetic-qiraat',title:heading,qiraahName:'',chain:snapshotMode==='draft'&&approved?approved.chain:chain,shaykhId:'synthetic'}}
+   shaykhName="الشيخ عبد الله بن أحمد" onClose={()=>{}} onFinalized={setApproved}/>
  </div>;
 }
