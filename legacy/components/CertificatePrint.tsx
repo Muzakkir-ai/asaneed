@@ -28,6 +28,7 @@ import CertificateHeading from './CertificateHeading';
 import { sanadTitleRanges,scholarlyNameRanges,lightVocalizeTitle } from '../lib/sanadTitleRanges';
 import CertificateQR from './CertificateQR';
 import { prophetChainRanges } from '../lib/prophetChainRanges';
+import { readingClauseRanges } from '../lib/readingClauseRanges';
 import { ijazahWordingRanges } from '../lib/ijazahWordingRanges';
 import { shaykhPrintProfile, certificatePrintAuthorization, certificateDraftPreview, certificateDraftFormatting, finalizeCertificate, type ShaykhPrintProfileOutputType } from '../lib/api';
 import { toast } from 'sonner';
@@ -77,7 +78,7 @@ const jazariNormalEnd='\uE105';
 const emphasizeTitle=(s:string)=>titleStart+s+titleEnd;
 const ijazahLicensePhrase='فأجزته بعد ما رأيته أهلًا لذلك بأن يقرأ ويقرئ فى أي مكان شاء -بشروطه المعتبرة عند أرباب هذا الفن-';
 const jazariFullName='إِمَامِ المُقرِئِينَ أَبِي الخَيرِ مُحَمَّدِ بنِ مُحَمَّدٍ الجَزَرِيِّ';
-function highlightCertificateNames(chain:string,teacher:string,student:string,heading:string,routeEmphasis:{bookAuthor?:string;routeSource?:string;routeSources?:string[]}={}){
+function highlightCertificateNames(chain:string,teacher:string,student:string,heading:string,routeEmphasis:{bookAuthor?:string;routeSource?:string;routeSources?:string[]}={},draftReading=false){
   // Wrap every raawi / imam identification in print-only markers, including
   // old assembled sanad text and old certificate snapshots.
   // Older issued snapshots contain an unvoweled reading inside Kalimat al-Ijazah.
@@ -85,8 +86,10 @@ function highlightCertificateNames(chain:string,teacher:string,student:string,he
   const possibleReadings=heading?[heading,heading.replace(/^برواية/u,'رواية'),heading.replace(/^رواية/u,'برواية')].filter(Boolean):[];
   const oldReading=possibleReadings.find(value=>chain.includes(value));
   const updatedChain=oldReading?chain.replace(oldReading,vocalizeReadingLabel(oldReading)):chain;
-  const sources=scholarlyNameRanges(updatedChain,[...new Set([routeEmphasis.routeSource||'',...(routeEmphasis.routeSources||[])])]);
-  const ranges=[...sanadTitleRanges(updatedChain),...scholarlyNameRanges(updatedChain),...scholarlyNameRanges(updatedChain,[routeEmphasis.bookAuthor||''])].filter(r=>!sources.some(t=>r.start<t.end&&t.start<r.end))
+  const readingRanges=draftReading?readingClauseRanges(updatedChain,vocalizeReadingLabel(heading)):[];
+  const outsideReading=(r:{start:number;end:number})=>!readingRanges.some(t=>r.start<t.end&&t.start<r.end);
+  const sources=scholarlyNameRanges(updatedChain,[...new Set([routeEmphasis.routeSource||'',...(routeEmphasis.routeSources||[])])]).filter(outsideReading);
+  const ranges=[...sanadTitleRanges(updatedChain),...scholarlyNameRanges(updatedChain),...scholarlyNameRanges(updatedChain,[routeEmphasis.bookAuthor||''])].filter(r=>outsideReading(r)&&!sources.some(t=>r.start<t.end&&t.start<r.end))
     .sort((a,b)=>a.start-b.start);
   let withTitles=updatedChain;
   // Wrap names in the same Sakkal Kitab 10pt, primary-color markers used for Ibn al-Jazari.
@@ -101,7 +104,7 @@ function highlightCertificateNames(chain:string,teacher:string,student:string,he
   // The assembled kalimat al-ijazah inserts the reading with a leading ب.
   const readings=heading?[heading.startsWith('ب')?heading:'ب'+heading,(heading.startsWith('ب')?heading:'ب'+heading).replace(/\s*[—–]\s*/gu,' ')]:[];
   const reading=readings.find(value=>result.includes(value));
-  if(reading)result=result.replace(reading,emphasize(reading));
+  if(reading&&!draftReading)result=result.replace(reading,emphasize(reading));
   // The al-Ajhuri route now names Ibn al-Jazari once, after وهم على.
   // Match that full name alone, and use Sakkal Kitab 10pt in the primary color.
   const last=result.lastIndexOf(jazariFullName);
@@ -188,8 +191,10 @@ function renderSanadText(text: string, primaryColor: string, secondaryColor: str
     return <span key={i}>{part}</span>;
   });
 }
-function renderSanadWithConclusion(text: string, primaryColor: string, secondaryColor:string, conclusionStyle?: React.CSSProperties, phrases:StyledPhrase[] = [],emphasizeDraftProphet=false):React.ReactNode {
-  if(phrases.some(p=>p.rich))return renderRichSanadFlow(text,primaryColor,secondaryColor,phrases,part=>renderSanadText(part,primaryColor,secondaryColor,phrases.filter(p=>p.scope===undefined)),conclusionStyle,emphasizeDraftProphet);
+function renderSanadWithConclusion(text: string, primaryColor: string, secondaryColor:string, conclusionStyle?: React.CSSProperties, phrases:StyledPhrase[] = [],emphasizeDraftProphet=false,readingHeading=''):React.ReactNode {
+  const readingRanges=readingClauseRanges(text,readingHeading);
+  const overlapsReading=scopedPhraseRanges(text,phrases).some(r=>readingRanges.some(t=>r.start<t.end&&t.start<r.end));
+  if(phrases.some(p=>p.rich)||overlapsReading)return renderRichSanadFlow(text,primaryColor,secondaryColor,phrases,part=>renderSanadText(part,primaryColor,secondaryColor,phrases.filter(p=>p.scope===undefined)),conclusionStyle,emphasizeDraftProphet,readingHeading);
   for(const r of scopedPhraseRanges(text,phrases).sort((a,b)=>b.start-a.start))text=text.slice(0,r.start)+'\uE110'+r.index+':'+text.slice(r.start,r.end)+'\uE111'+text.slice(r.end);
   // Keep the final Sahaba full stop and the Prophet section on the same
   // justified paragraph line (with a Sakkal Kitab, primary-color span).
@@ -197,10 +202,11 @@ function renderSanadWithConclusion(text: string, primaryColor: string, secondary
     const pieces:React.ReactNode[]=[];
     let cursor=0;
     let n=0;
-    for(const range of prophetChainRanges(part)){
+    const ranges=[...prophetChainRanges(part).map(r=>({...r,reading:false})),...readingClauseRanges(part,readingHeading).map(r=>({...r,reading:true}))].sort((a,b)=>a.start-b.start);
+    for(const range of ranges){
       const before=part.slice(cursor,range.start);
       if(before)pieces.push(<span key={`${i}-body-${n}`}>{renderSanadText(before,primaryColor,secondaryColor,phrases)}</span>);
-      pieces.push(<span key={`${i}-prophet-${n}`} className="certificate-prophet-chain" dir="rtl">{renderSanadText(part.slice(range.start,range.end),primaryColor,secondaryColor,phrases)}</span>);
+      pieces.push(<span key={`${i}-highlight-${n}`} className={range.reading?'certificate-reading-clause':'certificate-prophet-chain'} dir="rtl">{renderSanadText(range.reading?part.slice(range.start,range.end).replace(/[\uE100-\uE10B]/gu,''):part.slice(range.start,range.end),primaryColor,secondaryColor,range.reading?[]:phrases)}</span>);
       cursor=range.end;
       n++;
     }
@@ -315,7 +321,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const fixedContentLayout=isDraft||(()=>{try{return JSON.parse(cert.snapshotFormatting||'{}').settings?.contentScalePercent!==undefined;}catch{return false;}})();
   const modernMatnLayout=isDraft||!!(()=>{try{return JSON.parse(cert.snapshotFormatting||'{}').matnHeadingArtwork;}catch{return false;}})();
   const routeEmphasis=(()=>{try{return JSON.parse((isDraft?draftData?.formatting:cert.snapshotFormatting)||'{}').routeEmphasis||{};}catch{return {};}})();
-  const sanadBody = activeSanad?.chain ? highlightCertificateNames(activeSanad.chain.replace(/^【بيان القراءة:[^】]+】\s*/, ''),footerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis) : undefined;
+  const sanadBody = activeSanad?.chain ? highlightCertificateNames(activeSanad.chain.replace(/^【بيان القراءة:[^】]+】\s*/, ''),footerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,isDraft) : undefined;
   const hijriDate=certificateDate(cert.completionDate,'islamic-umalqura',cert.hijriDayOffset);
   const gregorianDate=certificateDate(cert.completionDate,'gregory');
   const [borderColor,setBorderColor]=useState('#926e35');
@@ -721,7 +727,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
           {sakkalPrintNodes(<div className="certificate-content relative z-10 h-full flex flex-col items-center text-center certificate-text" dir="rtl">
             <div ref={bodyArea} className="certificate-body-content w-full" style={{zoom:contentScalePercent/100,width:'100%','--certificate-content-scale':1} as React.CSSProperties}>
             {sanadBody?.trim() ? (
-              <div ref={sanadElement} onMouseUp={captureSelection} onKeyUp={captureSelection} className={`certificate-composed-sanad w-full whitespace-pre-line${isDraft?' certificate-draft-prophet-color':''}`} style={{...areaStyle('sanad'),'--certificate-conclusion-offset':`${typography.conclusion.offsetMm??0}mm`} as React.CSSProperties}>{matnDocument?<div style={{'--matn-primary':borderColor,'--matn-secondary':accentColor} as React.CSSProperties}><MatnPreview {...matnDocument} headingSettings={sharedHeading?resolvedHeading:undefined} legacyAlignment={!isDraft&&!matnDocument.editorVersion} bare studentName={cert.studentName} teacherName={footerName} certificateFont={typography.sanad.font} phraseOverrides={styledPhrases} justifyParagraphs={isDraft||!!typography.sanad.lastLineAlignment} centerConclusion={modernMatnLayout} legacySpacing={!modernMatnLayout} bodyStyle={modernMatnLayout?{lineHeight:typography.sanad.lineSpacing,marginBlockEnd:typography.sanad.paragraphSpacing!==undefined?`${typography.sanad.paragraphSpacing}pt`:'6pt',textIndent:typography.sanad.firstLineIndent!==undefined?`${typography.sanad.firstLineIndent}mm`:undefined,textAlign:'justify',textAlignLast:typography.sanad.lastLineAlignment??(typography.sanad.alignment==='center'?'center':'right')}:undefined} conclusionStyle={modernMatnLayout?areaStyle('conclusion'):undefined}/></div>:renderSanadWithConclusion(sanadBody.trim(), borderColor,accentColor,areaStyle('conclusion'), [...sharedPhrases.filter(p=>!styledPhrases.some(x=>x.text===p.text)), ...styledPhrases],isDraft)}</div>
+              <div ref={sanadElement} onMouseUp={captureSelection} onKeyUp={captureSelection} className={`certificate-composed-sanad w-full whitespace-pre-line${isDraft?' certificate-draft-prophet-color':''}`} style={{...areaStyle('sanad'),'--certificate-conclusion-offset':`${typography.conclusion.offsetMm??0}mm`} as React.CSSProperties}>{matnDocument?<div style={{'--matn-primary':borderColor,'--matn-secondary':accentColor} as React.CSSProperties}><MatnPreview {...matnDocument} headingSettings={sharedHeading?resolvedHeading:undefined} legacyAlignment={!isDraft&&!matnDocument.editorVersion} bare studentName={cert.studentName} teacherName={footerName} certificateFont={typography.sanad.font} phraseOverrides={styledPhrases} justifyParagraphs={isDraft||!!typography.sanad.lastLineAlignment} centerConclusion={modernMatnLayout} legacySpacing={!modernMatnLayout} bodyStyle={modernMatnLayout?{lineHeight:typography.sanad.lineSpacing,marginBlockEnd:typography.sanad.paragraphSpacing!==undefined?`${typography.sanad.paragraphSpacing}pt`:'6pt',textIndent:typography.sanad.firstLineIndent!==undefined?`${typography.sanad.firstLineIndent}mm`:undefined,textAlign:'justify',textAlignLast:typography.sanad.lastLineAlignment??(typography.sanad.alignment==='center'?'center':'right')}:undefined} conclusionStyle={modernMatnLayout?areaStyle('conclusion'):undefined}/></div>:renderSanadWithConclusion(sanadBody.trim(), borderColor,accentColor,areaStyle('conclusion'), [...sharedPhrases.filter(p=>!styledPhrases.some(x=>x.text===p.text)), ...styledPhrases],isDraft,isDraft?readingLabel:'')}</div>
             ) : (
               <>
                 <p className="mt-6">الحمد لله الذي أنزل القرآن، والصلاة والسلام على من أُرسل بالهدى والفرقان، أما بعد:</p>
