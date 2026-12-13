@@ -7,7 +7,7 @@ import {isAppAdmin} from '../lib/admin';
 import {z} from 'zod';
 import {createEndpoint} from 'zitejs/backend';
 import {zite} from 'zitejs/db';
-import {context as requestContext} from '../compat/context';
+import {context as requestContext,type Context} from '../compat/context';
 import {getDraftSanadForCertificate,collectSnapshotFormatting} from '../lib/certificateSnapshot';
 
 const font=z.enum(['KSA Regular','Sakkal Kitab','Majalla','Bahij Muna','Amiri']);
@@ -16,24 +16,21 @@ const typography=z.object({font,size:z.number().min(6).max(30),color,headingGapM
 const style=z.object({contentScalePercent:z.number().min(50).max(150).optional(),matnHeading:matnHeadingSchema.nullable().optional(),qiraatHeading:qiraatHeadingSchema.nullable().optional(),headingOffsetMm:z.number().min(-12).max(12).optional(),footerOffsetMm:z.number().min(-15).max(4).optional(),borderColor:z.string().regex(/^#[0-9a-fA-F]{6}$/),accentColor:z.string().regex(/^#[0-9a-fA-F]{6}$/),typography:z.object({reading:typography,sanad:typography,conclusion:typography,shaykh:typography}),phrases:z.array(z.object({text:z.string().min(1).max(300),font,size:z.number().min(6).max(30),color})).max(80)});
 const first=(v?:string|string[])=>Array.isArray(v)?v[0]:v;
 
-export default createEndpoint({
- description:'Publish a drafted shahada and permanently snapshot its text and selected print settings',
- authenticated:true,
- inputSchema:z.object({certificateId:z.string(),settings:style,expectedChain:z.string().min(1).optional()}),
- outputSchema:z.object({chain:z.string(),heading:z.string(),formatting:z.string()}),
- execute:async({input,context})=>{
+export const finalizationInputSchema=z.object({certificateId:z.string(),settings:style,expectedChain:z.string().min(1).optional()});
+export const finalizationOutputSchema=z.object({chain:z.string(),heading:z.string(),formatting:z.string()});
+async function readSnapshot(certificateId:string){
+ const {data,error}=await requestContext().client.from('certificate_snapshots').select('content').eq('certificate_id',certificateId).single();
+ if(error)throw new Error(error.message);
+ return finalizationOutputSchema.parse(data.content);
+}
+/** Bulk preparation is read-only and requires an existing number. */
+export async function prepareFinalization(input:z.infer<typeof finalizationInputSchema>,context:Context,bulk=false){
   const cert=await zite.certificates.findOne({id:input.certificateId}).catch(()=>null);
   if(!cert)throw new Error('الشهادة غير موجودة');
   const issuer=first(cert.shaykh);
   const admin=(await isAppAdmin(context.user.email));
   if(!issuer||(!admin&&issuer!==context.user.id))throw new Error('لا تملك صلاحية اعتماد هذه الشهادة');
-  const {client}=requestContext();
-  const readSnapshot=async()=>{
-   const {data,error}=await client.from('certificate_snapshots').select('content').eq('certificate_id',cert.id).single();
-   if(error)throw new Error(error.message);
-   return {chain:data.content.chain,heading:data.content.heading,formatting:data.content.formatting};
-  };
-  if(cert.publicationStatus==='final')return readSnapshot();
+  if(cert.publicationStatus==='final'){if(bulk)throw Error('الشهادة معتمدة بالفعل');return {alreadyFinal:true as const,certificateId:cert.id};}
   if(cert.publicationStatus!=='draft')throw new Error('هذه الشهادة ليست مسودة');
   const {records:existing}=await zite.certificateSnapshots.findAll({filters:{certificateId:cert.id},limit:100});
   if(existing.some(s=>s.ownerId!==issuer))throw new Error('صاحب النسخة المحفوظة لا يطابق المُجيز');
@@ -41,6 +38,7 @@ export default createEndpoint({
   if(!sanadId)throw new Error('لا يوجد سند لهذه الشهادة');
   const resolved=await getDraftSanadForCertificate(sanadId,issuer,cert.id);
   const chain=resolved.chain;
+  if(bulk&&resolved.source!=='current')throw Error('تعذر التحقق من المصدر الحالي؛ راجع الشهادة منفردة');
   if(input.expectedChain!==undefined&&input.expectedChain!==chain)throw Error('تغير نص السند؛ افتح المعاينة الجديدة قبل الاعتماد النهائي');
   const current=JSON.parse(await collectSnapshotFormatting(sanadId,issuer,chain,'matnDocument' in resolved?resolved.matnDocument:undefined));
   const [{records:profiles},{records:extras}]=await Promise.all([zite.shaykhPrintProfiles.findAll({filters:{ownerId:cert.additionalShaykh?'guest:'+cert.additionalShaykh:issuer},limit:50}),zite.additionalShaykhs.findAll({limit:2000})]);
@@ -57,15 +55,22 @@ export default createEndpoint({
   const users=await zite.auth.findAllUsers({appIds:['qkvfmeznbu'],limit:2000});
   const u=users.records.find(u=>u.id===issuer);
   const issuerDisplayName=guest?.name||u?.name||[u?.firstName,u?.lastName].filter(Boolean).join(' ')||u?.email||'';
-  const registrationNumber=await ensureCertificateRegistration(cert.id);
+  const registrationNumber=bulk?cert.registrationNumber:await ensureCertificateRegistration(cert.id);
+  if(!registrationNumber)throw Error('يجب تخصيص رقم للشهادة قبل الاعتماد');
   const verificationToken=cert.verificationToken||crypto.randomUUID();
   const {records:sources}=await zite.assetSources.findAll({filters:{key:'default'},limit:1});
   const source=sources[0];
   const artworkSnapshot={base:source?cdnBase(source.gitHubRepository||'',source.revision||source.branch||'main'):'',artwork:artworkListSchema.catch([]).parse(source?.artwork||[]),issuerNumber:registrationNumber.slice(2,4)};
   const formatting=JSON.stringify({sanadEmphasisVersion:1,headerPosition:'fixed',footerWidthLinked:true,matnDocument:current.matnDocument,matnHeadingArtwork:!!current.matnDocument,transmission:current.transmission,orderedSanads:current.orderedSanads,routeEmphasis:current.routeEmphasis,artworkSnapshot,phrases:current.phrases||[],settings:input.settings,footerProfile,issuerDisplayName,registrationNumber,verificationToken,printMode:'number'});
   const heading=chain.match(/^【بيان القراءة:([^】]+)】/)?.[1]||'';
-  const {error}=await client.rpc('finalize_certificate',{certificate_id:cert.id,snapshot:{chain,heading,formatting}});
-  if(error)throw new Error(error.message);
-  return readSnapshot();
+  return {alreadyFinal:false as const,certificateId:cert.id,registrationNumber,snapshot:{chain,heading,formatting}};
+}
+export default createEndpoint({
+ description:'Publish a drafted shahada and permanently snapshot its text and selected print settings',
+ authenticated:true,inputSchema:finalizationInputSchema,outputSchema:finalizationOutputSchema,
+ execute:async({input,context})=>{
+  const prepared=await prepareFinalization(input,context);
+  if(!prepared.alreadyFinal){const {error}=await requestContext().client.rpc('finalize_certificate',{certificate_id:prepared.certificateId,snapshot:prepared.snapshot});if(error)throw new Error(error.message);}
+  return readSnapshot(prepared.certificateId);
  }
 });
