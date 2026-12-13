@@ -1,0 +1,25 @@
+name: Bulk certificate regression
+on:
+  pull_request:
+    paths:
+      - 'legacy/**'
+      - 'lib/**'
+      - 'supabase/migrations/**'
+      - 'tests/bulk-certificate*'
+      - '.github/workflows/bulk-certificate.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-batch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/build-studio.cjs
+      - run: npm run typecheck
+      - run: node tests/bulk-certificate-database.test.cjs
+      - run: node tests/bulk-certificate-files.test.cjs
