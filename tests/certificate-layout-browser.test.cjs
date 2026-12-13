@@ -496,7 +496,7 @@ async function checkIPadSharePdf(page){
    await batchPage.route('**/api/workspace/**',async route=>{
     const endpoint=route.request().url().split('/').at(-1);const input=route.request().postDataJSON();
     if(endpoint==='getDashboard'){listed++;const page=input.listPage.page;return route.fulfill({json:{certificates:page===0?records.slice(0,2):records.slice(2),certificatePage:{page,pages:2,totalCertificates:3,years:[],students:[]},asaneed:[],isAdmin:false,shaykhs:[],issuers:[]}});}
-    if(endpoint==='certificateDraftPreview')return route.fulfill({json:makePreview(input.certificateId)});
+    if(endpoint==='certificateDraftPreview')return route.fulfill({json:ids.includes(input.certificateId)?makePreview(input.certificateId):qMock});
     if(endpoint==='certificatePrintAuthorization')return route.fulfill({json:{allowed:true,message:''}});
     if(endpoint==='certificateBatch'){
      if(input.action==='revision')return route.fulfill({json:{revision}});
