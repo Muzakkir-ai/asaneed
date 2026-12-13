@@ -390,7 +390,9 @@ async function checkIPadSharePdf(page){
   const prophetPage=await browser.newPage({viewport:{width:1440,height:900}});
   try{
    const passage="وَهَؤُلَاءِ الثَّلَاثَةُ: عُمَرُ بْنُ الْخَطَّابِ، وَأُبَيُّ بْنُ كَعْبٍ، وَزَيْدُ بْنُ ثَابِتٍ j قَرَأُوا عَلَى رَسُولِ الله مُحَمَّدِ بْنِ عَبْدِ الله ﷺ، الآخِذِ عَنْ جِبْرِيلَ n، عَنْ رَبِّ الْعَالَمِينَ b.";
-   const before='عَنِ الشَّيْخِ الاختباريِّ. ';
+   const readingHeading="برواية قُنبل عن الإمام ابن كثير المكي مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ";
+   const readingClause="بِرِوَايَةِ قُنْبُلٍ عَنِ الإِمَامِ ابْنِ كَثِيرٍ المَكِّيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ";
+   const before='القرآن الكريم كاملاً من حفظه '+readingClause+'، ولما استكمل. عَنِ الشَّيْخِ الاختباريِّ. ';
    const after=' هذا، وأوصيه بتقوى الله.';
    let rich=false,primary='#926e35';
    const secondary='#075f69';
@@ -399,7 +401,8 @@ async function checkIPadSharePdf(page){
     formatting.palette={primaryColor:primary,secondaryColor:secondary};
     formatting.appearanceDefaults=false;
     formatting.phrases=rich?[{text:passage,scope:passage,start:0,end:passage.length,font:'KSA Regular',size:9,color:'charcoal',rich:[{text:'عُمَرُ',start:passage.indexOf('عُمَرُ'),end:passage.indexOf('عُمَرُ')+'عُمَرُ'.length,bold:false,color:'default',center:false,indent:0}]}]:[];
-    const chain=qMock.chain.split('\n')[0]+'\n'+before+passage+after;
+    if(rich)formatting.phrases.push({text:before,scope:before,start:0,end:before.length,font:'KSA Regular',size:9,color:'charcoal',rich:[{text:readingClause,start:before.indexOf(readingClause),end:before.indexOf(readingClause)+readingClause.length,bold:false,color:'primary',center:false,indent:0}]});
+    const chain='【بيان القراءة:'+readingHeading+'】\n'+before+passage+after;
     request.fulfill({json:{...qMock,chain,formatting:JSON.stringify(formatting)}});
    });
    const rgb=hex=>'rgb('+[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16)).join(', ')+')';
@@ -437,6 +440,9 @@ async function checkIPadSharePdf(page){
      assert.ok(!result.text.includes('الاختباري')&&!result.text.includes('وأوصيه'),'adjacent text is outside the prophet continuation');
      assert.ok(result.ordinary.length>0&&result.ordinary.every(n=>n.color===rgb(primary)&&n.weight==='700'&&n.font.includes('Sakkal Kitab')),JSON.stringify(result));
      assert.ok(result.symbols.length>=4&&result.symbols.every(n=>n.color===rgb(secondary)),JSON.stringify(result));
+     const clause=await prophetPage.evaluate(()=>{const roots=[...document.querySelectorAll('.certificate-reading-clause')];const runs=roots.flatMap(root=>[root,...root.querySelectorAll('span')]).filter(n=>n.textContent.trim()).map(n=>{const style=getComputedStyle(n);return {color:style.color,weight:style.fontWeight,font:style.fontFamily}});return {text:roots.map(n=>n.textContent).join(''),runs}});
+     assert.equal(clause.text,readingClause);assert.ok(clause.runs.length&&clause.runs.every(n=>n.color===rgb(secondary)&&n.weight==='700'&&n.font.includes('Sakkal Kitab')),JSON.stringify(clause));
+     console.log('READING_CLAUSE_BROWSER_PASS',JSON.stringify({rich,media,secondary,runs:clause.runs.length}));
      console.log('PROPHET_COLOR_PASS',JSON.stringify({rich,media,primary,secondary,ordinaryRuns:result.ordinary.length,symbolRuns:result.symbols.length}));
     }
     await prophetPage.emulateMedia({media:'screen'});
