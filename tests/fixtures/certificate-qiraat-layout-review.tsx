@@ -1,6 +1,8 @@
 'use client';
 import {useState} from 'react';
 import CertificatePrint from '../../legacy/components/CertificatePrint';
+import BulkCertificateManager from '../../legacy/components/BulkCertificateManager';
+import {defaultCertificateFilters} from '../../legacy/lib/certificateFilters';
 import '../../app/studio/studio.css';
 
 // Synthetic (not historical/authenticated) qira'at certificate used only for
@@ -24,6 +26,7 @@ const preview={
   showTeachingRole:true,showMadrasaName:true,showMadrasaPlace:true},
 };
 export default function CertificateQiraatReview(){
+ const [batch,setBatch]=useState(false);
  const [snapshotMode,setSnapshotMode]=useState<'draft'|'legacy'|'qr'|'none'|'number'>('draft');
  const [approved,setApproved]=useState<{chain:string;heading:string;formatting:string}|null>(null);
  const certificate=snapshotMode==='draft'?(approved?{...cert,publicationStatus:'final',snapshotChain:approved.chain,snapshotHeading:approved.heading,snapshotFormatting:approved.formatting}:cert):{
@@ -33,10 +36,12 @@ export default function CertificateQiraatReview(){
    printMode:snapshotMode==='legacy'?undefined:snapshotMode,
   }),
  };
+ if(batch)return <div className="zite-app"><BulkCertificateManager filters={defaultCertificateFilters} data={{asaneed:[]} as any} readOnly={false} onClose={()=>setBatch(false)} onChanged={()=>{}}/></div>;
  return <div className="zite-app min-w-0" dir="rtl" data-testid="certificate-qiraat-layout-review">
   <script id="certificate-review-data" type="application/json"
    dangerouslySetInnerHTML={{__html:JSON.stringify(preview)}}/>
   <div className="no-print">
+   <button onClick={()=>setBatch(true)}>bulk fixture</button>
    {(['legacy','qr','none','number'] as const).map(mode=>
     <button key={mode} onClick={()=>setSnapshotMode(mode)}>{mode}</button>)}
   </div>
