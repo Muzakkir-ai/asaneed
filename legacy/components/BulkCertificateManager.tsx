@@ -1,0 +1,139 @@
+import {useEffect,useRef,useState} from 'react';
+import {Button} from '@project/components/ui/button';
+import {PDFDocument} from 'pdf-lib';
+import type {Cert,Data} from '../App';
+import type {CertificateFilters} from '../lib/certificateFilters';
+import {certificateBatch,getDashboard} from '../lib/api';
+import CertificatePrint,{type BatchPreflight,type CertificateBatchControl} from './CertificatePrint';
+import {MAX_BATCH,addA4Page,makePdfZip,safePdfName,saveBatchFile} from '../lib/bulkCertificateFiles';
+
+type Props={filters:CertificateFilters;data:Data;readOnly:boolean;onClose:()=>void;onChanged:()=>void};
+type RowResult={id:string;message:string;ok:boolean};
+const pause=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
+const label=(c:Cert)=>c.studentName+' — '+c.qiraahName+' — '+c.registrationNumber;
+const message=(e:unknown)=>e instanceof Error?e.message:String(e);
+const readingKey=(c:Cert)=>c.qariId+'|'+c.rawi;
+const studentKey=(c:Cert)=>c.studentId||c.studentName;
+const noOp=()=>{};
+
+export default function BulkCertificateManager({filters,data,readOnly,onClose,onChanged}:Props){
+ const [records,setRecords]=useState<Cert[]>([]),[loading,setLoading]=useState(true);
+ const [selected,setSelected]=useState<string[]>([]),[student,setStudent]=useState('all'),[reading,setReading]=useState('all'),[route,setRoute]=useState('all');
+ const [active,setActive]=useState<Cert|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[progress,setProgress]=useState(0),[results,setResults]=useState<RowResult[]>([]);
+ const [plan,setPlan]=useState<{revision:string;items:BatchPreflight[]}|null>(null),[confirmed,setConfirmed]=useState(false),[attempt,setAttempt]=useState(0);
+ const control=useRef<CertificateBatchControl|null>(null),running=useRef(false),cancel=useRef(false),mounted=useRef(true);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;cancel.current=true;};},[]);
+ useEffect(()=>{
+  let live=true;
+  setLoading(true);setError('');setPlan(null);setSelected([]);setResults([]);setConfirmed(false);
+  (async()=>{
+   const all:Cert[]=[];let pages=1,total=-1;
+   for(let page=0;page<pages;page++){
+    const response=await getDashboard({listPage:{filters,view:'certificates',page}});
+    if(!live)return;
+    const p=response.certificatePage;
+    if(!p||p.page!==page||p.pages>100||p.totalCertificates>3000)throw Error('ضيّق نطاق التصفية أولًا');
+    if(total>=0&&(p.totalCertificates!==total||p.pages!==pages))throw Error('تغيرت القائمة؛ أعد تحميلها');
+    total=p.totalCertificates;pages=p.pages;all.push(...response.certificates);
+   }
+   if(new Set(all.map(c=>c.id)).size!==all.length||all.length!==total)throw Error('تغيرت القائمة؛ أعد تحميلها');
+   if(live)setRecords(all);
+  })().catch(e=>{if(live)setError(message(e));}).finally(()=>{if(live)setLoading(false);});
+  return()=>{live=false;};
+ },[JSON.stringify(filters),attempt]);
+ const chosen=records.filter(c=>selected.includes(c.id));
+ const students=Array.from(new Map(records.map(c=>[studentKey(c),c.studentName])).entries());
+ const readings=Array.from(new Map(records.map(c=>[readingKey(c),c.rawi||c.qiraahName])).entries());
+ const routes=Array.from(new Set(records.map(c=>c.qiraahName)));
+ const visible=records.filter(c=>(student==='all'||studentKey(c)===student)&&(reading==='all'||readingKey(c)===reading)&&(route==='all'||c.qiraahName===route));
+ const resetPlan=()=>{setPlan(null);setConfirmed(false);setResults([]);setError('');};
+ const changeSelection=(ids:string[])=>{if(ids.length>MAX_BATCH){setError('الحد الأقصى ٦٠ شهادة في الدفعة');return;}setSelected(ids);resetPlan();};
+ const allDraft=chosen.length>0&&chosen.every(c=>c.publicationStatus==='draft');
+ const allFinal=chosen.length>0&&chosen.every(c=>c.publicationStatus==='final');
+ const oneAccount=new Set(chosen.map(c=>c.shaykhId)).size===1;
+ const canApprove=allDraft&&oneAccount&&!readOnly;
+ const checkCancelled=()=>{if(cancel.current||!mounted.current)throw Error('أُلغيت العملية');};
+ const run=async(kind:string,operation:()=>Promise<void>)=>{
+  if(running.current)return;
+  running.current=true;cancel.current=false;setBusy(kind);setError('');setProgress(0);setResults([]);
+  try{await operation();}catch(e){if(mounted.current)setError(message(e));}
+  finally{running.current=false;control.current=null;if(mounted.current){setActive(null);setBusy('');}}
+ };
+ const inspectOne=async(cert:Cert,capture=false)=>{
+  checkCancelled();control.current=null;setActive(cert);
+  const deadline=Date.now()+45000;
+  while(Date.now()<deadline){
+   checkCancelled();
+   const c=control.current;
+   if(c){
+    const inspected=await Promise.race([c.inspect(),pause(Math.max(1,deadline-Date.now())).then(()=>{throw Error('انتهت مهلة فحص الشهادة');})]);
+    if(inspected!==undefined){checkCancelled();return {inspected,png:capture?await c.capture():undefined};}
+   }
+   await pause(150);
+  }
+  throw Error('انتهت مهلة تحميل الشهادة أو الرسوم');
+ };
+ const revision=async()=>{const r=await certificateBatch({action:'revision',certificateId:chosen[0].id,ids:chosen.map(c=>c.id)});if(!r.revision)throw Error('تعذر إنشاء مرجع الفحص');return r.revision;};
+ const preflight=()=>run('preflight',async()=>{
+  resetPlan();const before=canApprove?await revision():null;const items:BatchPreflight[]=[];const rows:RowResult[]=[];
+  for(const cert of chosen){
+   checkCancelled();try{const {inspected}=await inspectOne(cert);if(inspected)items.push(inspected);rows.push({id:cert.id,ok:true,message:'جاهزة للطباعة'});}
+   catch(e){rows.push({id:cert.id,ok:false,message:message(e)});}
+   setResults([...rows]);setProgress(rows.length);
+  }
+  checkCancelled();
+  if(rows.some(r=>!r.ok))throw Error('عالج الشهادات غير الجاهزة أولًا');
+  if(before){if(items.length!==chosen.length||await revision()!==before)throw Error('تغيرت المصادر أثناء الفحص؛ أعد الفحص');setPlan({revision:before,items});}
+ });
+ const approve=()=>run('approve',async()=>{
+  if(!plan||!confirmed||!canApprove||plan.items.length!==chosen.length||plan.items.some((item,i)=>item.certificateId!==chosen[i].id))throw Error('أعد الفحص والتأكيد');
+  const approvedPlan=plan;setPlan(null);setConfirmed(false);
+  try{
+   const result=await certificateBatch({action:'approve',certificateId:chosen[0].id,revision:approvedPlan.revision,items:approvedPlan.items});
+   const ids=result.finalized||[];
+   if(ids.length!==chosen.length||chosen.some(c=>!ids.includes(c.id)))throw Error('تعذر تأكيد النتيجة؛ حدّث القائمة');
+   setProgress(chosen.length);
+   onChanged();setAttempt(v=>v+1);
+  }catch(e){onChanged();throw Error('لم يتم تأكيد الاعتماد. حدّث القائمة قبل أي إعادة محاولة. '+message(e));}
+ });
+ const exportFiles=(zip:boolean)=>run('export',async()=>{
+  if(!allFinal)throw Error('اختر الشهادات النهائية فقط للتصدير');
+  const combined=zip?null:await PDFDocument.create(),files:{name:string;bytes:Uint8Array}[]=[];
+  let total=0;
+  for(const cert of chosen){
+   checkCancelled();const {png}=await inspectOne(cert,true);checkCancelled();
+   if(!png)throw Error('تعذر التقاط الشهادة');
+   // Conservative bound avoids excessive memory on mobile devices.
+   total+=png.length;if(total>250_000_000)throw Error('حجم الدفعة كبير؛ قسّم الاختيار');
+   if(combined)await addA4Page(combined,png);
+   else{const pdf=await PDFDocument.create();await addA4Page(pdf,png);files.push({name:safePdfName(cert.studentName+'-'+cert.rawi+'-'+cert.registrationNumber,cert.id,false),bytes:await pdf.save()});}
+   setProgress(p=>p+1);
+  }
+  checkCancelled();
+  if(combined)saveBatchFile(await combined.save(),'asaneed-certificates.pdf','application/pdf');
+  else saveBatchFile(makePdfZip(files),'asaneed-certificates.zip','application/zip');
+ });
+ return <section dir="rtl" className="space-y-4 rounded-xl border bg-card p-4">
+  <div className="flex flex-wrap gap-2 justify-between items-center"><h2 className="font-bold text-lg">إدارة الشهادات الجماعية</h2><Button disabled={!!busy} variant="outline" onClick={onClose}>رجوع</Button></div>
+  <p className="text-sm text-muted-foreground">اختر الشهادات من نتائج التصفية. الفحص يعيد قراءة السند الحالي دون تغيير بيانات الشهادة.</p>
+  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+  {loading?<p role="status">جارٍ تحميل جميع الصفحات…</p>:<>
+   <div className="grid gap-2 sm:grid-cols-3">
+    <label>الطالب<select disabled={!!busy} className="block w-full rounded border bg-background p-2" value={student} onChange={e=>setStudent(e.target.value)}><option value="all">الكل</option>{students.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+    <label>الرواية<select disabled={!!busy} className="block w-full rounded border bg-background p-2" value={reading} onChange={e=>setReading(e.target.value)}><option value="all">الكل</option>{readings.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+    <label>القراءة والطريق<select disabled={!!busy} className="block w-full rounded border bg-background p-2" value={route} onChange={e=>setRoute(e.target.value)}><option value="all">الكل</option>{routes.map(name=><option key={name}>{name}</option>)}</select></label>
+   </div>
+   <div className="flex flex-wrap items-center gap-2"><Button disabled={!!busy} variant="outline" onClick={()=>changeSelection([...new Set([...selected,...visible.map(c=>c.id)])])}>اختيار جميع النتائج الظاهرة</Button><Button disabled={!!busy} variant="outline" onClick={()=>changeSelection([])}>إلغاء الاختيار</Button><Button disabled={!!busy} variant="outline" onClick={()=>setAttempt(v=>v+1)}>تحديث القائمة</Button><span>{chosen.length} / {MAX_BATCH} شهادة مختارة</span></div>
+   <div className="max-h-96 overflow-auto divide-y border rounded-md">{visible.map(c=><label key={c.id} className="flex gap-2 items-start p-2 cursor-pointer"><input type="checkbox" checked={selected.includes(c.id)} disabled={!!busy} onChange={e=>changeSelection(e.target.checked?[...selected,c.id]:selected.filter(id=>id!==c.id))}/><span className="flex-1">{label(c)}<small className="block text-muted-foreground">{c.shaykhName} · {c.publicationStatus==='draft'?'مسودة':'نهائية'}</small></span><span className={results.find(r=>r.id===c.id)?.ok?'text-green-700':'text-destructive'}>{results.find(r=>r.id===c.id)?.message}</span></label>)}</div>
+   <div className="flex gap-2 flex-wrap">
+    <Button disabled={!!busy||!chosen.length} onClick={preflight}>فحص جاهزية الطباعة</Button>
+    <Button disabled={!!busy||!allFinal} variant="outline" onClick={()=>exportFiles(false)}>PDF موحد</Button>
+    <Button disabled={!!busy||!allFinal} variant="outline" onClick={()=>exportFiles(true)}>ملفات PDF منفصلة (ZIP)</Button>
+   </div>
+   {plan&&<div className="border rounded-md p-3 space-y-2"><p>جميع الشهادات اجتازت الفحص. الاعتماد نهائي ويحفظ النص والتنسيق. لن تتغير الشهادات بعد ذلك.</p><label className="flex gap-2"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>أؤكد اعتماد {chosen.length} شهادة نهائيًا</label><Button disabled={!!busy||!confirmed} onClick={approve}>اعتماد نهائي جماعي</Button></div>}
+   {busy&&<div role="status" className="space-y-2"><p>{progress} / {chosen.length}</p><progress className="w-full" value={progress} max={chosen.length||1}/>{busy!=='approve'&&<Button variant="outline" onClick={()=>{cancel.current=true;}}>إلغاء العملية</Button>}</div>}
+   <p className="text-xs text-muted-foreground">التصدير الجماعي يستخدم صورًا عالية الدقة داخل صفحات A4؛ النص غير قابل للتحديد. للطباعة المتجهة استخدم الطباعة الفردية الحالية.</p>
+  </>}
+  {active&&<div aria-hidden="true" style={{position:'fixed',left:-16000,top:0,width:1400,pointerEvents:'none'}}><CertificatePrint key={active.id} batchControl={control} readOnly cert={active} sanad={active.snapshotChain?{id:active.sanadId,title:'',qiraahName:'',shaykhId:active.shaykhId,chain:active.snapshotChain}:data.asaneed.find(s=>s.id===active.sanadId)} shaykhName={active.shaykhName} onClose={noOp} onFinalized={noOp}/></div>}
+ </section>;
+}
