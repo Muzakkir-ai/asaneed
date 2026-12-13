@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {createClient} from '@supabase/supabase-js';
 import {createEndpoint} from 'zitejs/backend';
 import {context as requestContext} from '../compat/context';
 import {finalizationInputSchema,prepareFinalization} from './finalizeCertificate';
@@ -36,7 +37,13 @@ export default createEndpoint({
    if(prepared.alreadyFinal||prepared.registrationNumber!==item.registrationNumber)throw Error('تغير رقم الشهادة أو حالتها');
    snapshots.push({certificateId:prepared.certificateId,registrationNumber:prepared.registrationNumber,snapshot:prepared.snapshot});
   }
-  const {data,error}=await req.client.rpc('finalize_certificate_batch',{items:snapshots,expected_revision:before});
+  // Never accept an actor ID from the request body, or expose the server key.
+  const actor=req.actorAuthUserId;
+  const secret=process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if(!actor||!secret||!url)throw Error('Bulk approval server is not configured');
+  const server=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+  const {data,error}=await server.rpc('finalize_certificate_batch',{items:snapshots,expected_revision:before,actor});
   if(error)throw Error(error.message);
   return {finalized:z.array(z.string()).parse(data)};
  }
