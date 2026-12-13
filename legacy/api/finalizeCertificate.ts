@@ -80,6 +80,7 @@ export default createEndpoint({
   // Number allocation precedes the revision, so it cannot invalidate its own guard.
   if(!cert.registrationNumber)await ensureCertificateRegistration(cert.id);
   const revision=await finalizationRevision([cert.id]);
+  requestContext().cache?.clear();
   const prepared=await prepareFinalization(input,context);
   if(!prepared.alreadyFinal)await commitPreparedSnapshots([prepared],revision);
   return readSnapshot(prepared.certificateId);
