@@ -108,6 +108,6 @@ begin
  perform set_config('request.jwt.claims',jsonb_build_object('sub',actor::text,'role','authenticated')::text,true);
  return private.finalize_certificate_batch(items,expected_revision);
 end $;
-revoke all on function private.certificate_batch_revision(uuid[]),public.certificate_batch_revision(uuid[]),private.finalize_certificate_batch(jsonb,text),public.finalize_certificate_batch(jsonb,text,uuid) from public,anon,authenticated;
+revoke all on function private.certificate_batch_revision(uuid[]),public.certificate_batch_revision(uuid[]),private.finalize_certificate_batch(jsonb,text),public.finalize_certificate_batch(jsonb,text,uuid) from public,anon,authenticated,service_role;
 grant execute on function private.certificate_batch_revision(uuid[]),public.certificate_batch_revision(uuid[]),private.finalize_certificate_batch(jsonb,text),public.finalize_certificate_batch(jsonb,text) to authenticated;
 commit;
