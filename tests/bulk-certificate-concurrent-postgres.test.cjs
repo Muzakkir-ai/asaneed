@@ -1,0 +1,56 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),{execFileSync,spawn}=require('node:child_process');
+const url=process.env.ASANEED_BULK_TEST_DATABASE;
+if(!url||new URL(url).hostname!=='127.0.0.1'||new URL(url).pathname!=='/asaneed_bulk_test')throw Error('Dedicated loopback test database required');
+const migration=fs.readFileSync('supabase/migrations/20261213070000_atomic_certificate_batch.sql','utf8');
+const args=[url,'-X','-q','-A','-t','-v','ON_ERROR_STOP=1'];
+const sql=s=>execFileSync('psql',args,{input:s,encoding:'utf8'}).trim();
+const concurrent=s=>new Promise((resolve,reject)=>{const child=spawn('psql',args);let out='',err='';child.stdout.on('data',d=>out+=d);child.stderr.on('data',d=>err+=d);child.on('error',reject);child.on('close',code=>resolve({code,out:out.trim(),err}));child.stdin.end(s);});
+const uid=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const actor=uid(1),one=uid(11),two=uid(12),three=uid(13);
+const json=o=>"'"+JSON.stringify(o).replace(/'/g,"''")+"'::jsonb";
+const items=ids=>ids.map((certificateId)=>({certificateId,registrationNumber:'TEST-'+certificateId.slice(-2),snapshot:{chain:'سند تجريبي',heading:'اختبار',formatting:JSON.stringify({sanadEmphasisVersion:1})}}));
+const call=(ids,revision)=>"select public.finalize_certificate_batch("+json(items(ids))+",'"+revision+"','"+actor+"');";
+const guard=ids=>sql("set role authenticated;select set_config('request.jwt.claim.sub','"+actor+"',false);select public.certificate_batch_revision(array["+ids.map(x=>"'"+x+"'").join(',')+"]::uuid[]);").split('\n').at(-1);
+(async()=>{
+ sql(`create schema private;create schema auth;create role authenticated;create role anon;create role service_role;
+ grant usage on schema private,public,auth to authenticated;grant usage on schema public to service_role;
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ create function private.issuance_allowed() returns boolean language sql stable as $$select auth.uid()='${actor}'$$;
+ create function private.can_manage_issuer(i uuid) returns boolean language sql stable as $$select auth.uid()=i$$;
+ create table public.certificates(id uuid primary key,issuer_id uuid not null,sanad_id uuid,status text not null,registration_number text);
+ create table public.certificate_snapshots(certificate_id uuid primary key,content jsonb);
+ create function private.finalize_certificate(target uuid,snapshot jsonb) returns text language plpgsql security definer set search_path='' as $$declare c public.certificates%rowtype;begin
+  select * into strict c from public.certificates where id=target;
+  if not private.issuance_allowed() or not private.can_manage_issuer(c.issuer_id) then raise exception 'Forbidden';end if;
+  perform pg_advisory_xact_lock(hashtextextended('khatam-numbers:'||c.issuer_id::text,0));
+  select * into strict c from public.certificates where id=target for update;
+  if c.status<>'draft' then raise exception 'Not a draft';end if;
+  perform pg_sleep(0.15);
+  insert into public.certificate_snapshots values(c.id,snapshot);
+  update public.certificates set status='finalized' where id=c.id;return c.registration_number;
+ end$$;`);
+ const tables=[...new Set([...migration.matchAll(/from ((?:public|private)\.[a-z_]+) t\)/g)].map(m=>m[1]))];
+ for(const table of tables.filter(t=>!['public.certificates','public.certificate_snapshots'].includes(t)))sql('create table '+table+'(id uuid primary key default gen_random_uuid(),payload text);');
+ sql(migration);
+ for(const id of [one,two,three])sql("insert into public.certificates values('"+id+"','"+actor+"','"+uid(900)+"','draft','TEST-"+id.slice(-2)+"');");
+ const revision=guard([one,two]);assert.match(revision,/^[a-f0-9]{64}$/);
+ const direct=await concurrent("set role authenticated;select set_config('request.jwt.claim.sub','"+actor+"',false);"+call([one,two],revision));
+ assert.notEqual(direct.code,0);assert.match(direct.err,/permission denied/);
+ const results=await Promise.all([1,2].map(()=>concurrent('set role service_role;'+call([one,two],revision))));
+ assert.equal(results.filter(r=>r.code===0).length,1,JSON.stringify(results));
+ assert.match(results.find(r=>r.code!==0).err,/unavailable|repeat preflight/);
+ assert.equal(sql("select count(*) from public.certificate_snapshots;"),'2');
+ assert.equal(sql("select count(*) from public.certificates where status='finalized';"),'2');
+ const pending=guard([three]);
+ const lock=concurrent("begin;lock table public.workspace_records in share row exclusive mode;select pg_sleep(1.5);insert into public.workspace_records(payload) values('changed');commit;");
+ // Wait for the other connection to acquire its source lock.
+ for(let i=0;i<50;i++){if(sql("select count(*) from pg_locks where relation='public.workspace_records'::regclass and mode='ShareRowExclusiveLock' and granted;")==='1')break;await new Promise(r=>setTimeout(r,50));}
+ const stale=await concurrent('set role service_role;'+call([three],pending));await lock;
+ assert.notEqual(stale.code,0);assert.match(stale.err,/repeat preflight/);
+ assert.equal(sql("select status from public.certificates where id='"+three+"';"),'draft');
+ assert.equal(sql("select count(*) from public.certificate_snapshots;"),'2');
+ sql(fs.readFileSync('database/rollback-atomic-certificate-batch.sql','utf8'));
+ assert.equal(sql("select count(*) from public.certificate_snapshots;"),'2');
+ assert.equal(sql("select count(*) from pg_proc where proname='finalize_certificate_batch';"),'0');
+ console.log('BULK_POSTGRES_CONCURRENCY_PASS independent PostgreSQL connections, one winner, stale-source rollback, migration rollback');
+})().catch(e=>{console.error(e);process.exitCode=1;});
