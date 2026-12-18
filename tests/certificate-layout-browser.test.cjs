@@ -490,7 +490,14 @@ async function checkIPadSharePdf(page){
    const ids=['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3'];
    const readings=['برواية حفص عن الإمام عاصم من طريق الشاطبية والتيسير','برواية قنبل عن الإمام ابن كثير المكي من طريق الشاطبية والتيسير','برواية حفص عن الإمام عاصم من طريق المصباح'];
    const records=ids.map((id,i)=>({id,studentId:'student-'+(i%2),studentName:i%2?'عمر الاختباري':'محمد الاختباري',completionDate:'2026-11-09',hijriDayOffset:0,sanadId:'synthetic-'+i,qiraahName:readings[i],notes:'',certificateNumber:i+1,registrationNumber:'2609-0'+(i+1)+'10',issuerKey:'user:synthetic',qariId:i===1?'ibnkathir':'asim',rawi:i===1?'قنبل':'حفص',publicationStatus:'draft',shaykhId:'synthetic',shaykhName:'الشيخ الاختباري',additionalShaykh:'',snapshotChain:'',snapshotHeading:'',snapshotFormatting:''}));
-   const makePreview=id=>{const i=ids.indexOf(id);assert.ok(i>=0);return {...qMock,heading:readings[i],chain:'【بيان القراءة:'+readings[i]+'】\nالحمد لله رب العالمين، فقد قرأ عليَّ '+records[i].studentName+' القرآن الكريم كاملاً '+readings[i]+'، فأجزته بالسند المتصل. وَهَذَانِ قرآ عَلَى رَسُولِ اللهِ ﷺ عَنْ جِبْرِيلَ عَنْ رَبِّ الْعَالَمِينَ b.'};};
+   let unsafeBatch=true;
+   const makePreview=id=>{const i=ids.indexOf(id);assert.ok(i>=0);const preview={...qMock,heading:readings[i],chain:'【بيان القراءة:'+readings[i]+'】\nالحمد لله رب العالمين، فقد قرأ عليَّ '+records[i].studentName+' القرآن الكريم كاملاً '+readings[i]+'، فأجزته بالسند المتصل. وَهَذَانِ قرآ عَلَى رَسُولِ اللهِ ﷺ عَنْ جِبْرِيلَ عَنْ رَبِّ الْعَالَمِينَ b.'};
+    // First prove that a genuinely oversized footer and a long sanad both
+    // remain blocked; then use the original three valid synthetic records.
+    if(unsafeBatch&&i===0)preview.footerProfile={...preview.footerProfile,scientificQualification:Array(180).fill('معلومات المجيز الاختبارية').join(' ')};
+    if(unsafeBatch&&i===1)preview.chain+='\n'+Array(120).fill('عَنِ الشَّيْخِ الاختباريِّ بِالسَّنَدِ المُتَّصِلِ.').join(' ');
+    return preview;
+   };
    let approvals=0,listed=0;
    const revision='a'.repeat(64);
    await batchPage.route('**/api/workspace/**',async route=>{
@@ -515,8 +522,18 @@ async function checkIPadSharePdf(page){
    await batchPage.addStyleTag({content:fontCss+'.certificate-ornament,.certificate-basmalah-svg,.certificate-ijazah-svg,.certificate-reading-svg-piece{mask-image:url("/svg/bulk-fixture.svg") !important;-webkit-mask-image:url("/svg/bulk-fixture.svg") !important}'});
    await batchPage.getByRole('button',{name:'bulk fixture'}).click();
    await batchPage.getByRole('button',{name:'اختيار جميع النتائج الظاهرة'}).click();
-   await batchPage.getByRole('button',{name:'فحص جاهزية الطباعة'}).click();
+   const preflight=batchPage.getByRole('button',{name:'فحص جاهزية الطباعة'});
    const approval=batchPage.getByRole('button',{name:'اعتماد نهائي جماعي',exact:true});
+   await preflight.click();
+   await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] > [role="alert"]')&&[...document.querySelectorAll('button')].some(b=>b.textContent==='فحص جاهزية الطباعة'&&!b.disabled),{},{timeout:150000});
+   assert.equal(await approval.count(),0,'an unsafe footer or sanad must prevent batch approval');
+   assert.equal(approvals,0);
+   assert.equal(await batchPage.getByText('محتوى الشهادة يتجاوز المساحة الآمنة للطباعة',{exact:true}).count(),2,
+     'oversized footer and dense sanad independently rejected');
+   assert.equal(await batchPage.getByText('جاهزة للطباعة',{exact:true}).count(),1);
+   console.log('BULK_OVERFLOW_GUARD_PASS oversized footer and dense sanad rejected');
+   unsafeBatch=false;
+   await preflight.click();
    await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] > [role="alert"]')||[...document.querySelectorAll('button')].some(b=>b.textContent==='اعتماد نهائي جماعي'),{},{timeout:150000});
    assert.equal(await approval.count(),1,'Batch preflight: '+await batchPage.locator('section[dir="rtl"]').first().innerText());
    assert.ok(await approval.isDisabled());assert.equal(approvals,0);

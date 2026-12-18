@@ -787,14 +787,19 @@ select:not([multiple]):not([size]):dir(rtl){background-position:left 12px center
   left:0;
   right:0;
   margin-inline:auto;
-  height:32mm;
+  /* Keep the established signing zone and bottom edge. The table's real
+     minimum height (font metrics, issuer lines and dates) can exceed 32mm.
+     Grow upwards instead of clipping it or pushing past the fixed footer.
+     The existing body/footer and paper-boundary checks still reject overlap. */
+  height:auto;
   min-height:32mm;
-  max-height:32mm;
+}
+.certificate-fixed-content .certificate-footer-table {
+  height:auto;
+  flex:1 0 auto;
 }
 .certificate-qr-footer .certificate-fixed-content .certificate-footer {
-  height:36mm;
   min-height:36mm;
-  max-height:36mm;
 }
 .certificate-scaled-content .certificate-numbered-artwork > img,
 .certificate-scaled-content .certificate-numbered-artwork > span,
