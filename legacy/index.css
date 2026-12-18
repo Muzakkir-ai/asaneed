@@ -787,28 +787,33 @@ select:not([multiple]):not([size]):dir(rtl){background-position:left 12px center
   left:0;
   right:0;
   margin-inline:auto;
-  /* Keep the established signing zone and bottom edge. The table's real
-     minimum height (font metrics, issuer lines and dates) can exceed 32mm.
-     Grow upwards instead of clipping it or pushing past the fixed footer.
-     The existing body/footer and paper-boundary checks still reject overlap. */
-  height:auto;
+  height:32mm;
   min-height:32mm;
+  max-height:32mm;
 }
-.certificate-fixed-content .certificate-footer-table {
+.certificate-qr-footer .certificate-fixed-content .certificate-footer {
+  height:36mm;
+  min-height:36mm;
+  max-height:36mm;
+}
+/* Drafts and new snapshots may grow upwards to accommodate the real
+   signing content. Older immutable snapshots retain their original geometry.
+   The existing overlap and page-boundary checks still reject unsafe layouts. */
+.certificate-fixed-content .certificate-footer.certificate-modern-footer {
+  height:auto;
+  max-height:none;
+}
+.certificate-fixed-content .certificate-modern-footer .certificate-footer-table {
   height:auto;
   flex:1 0 auto;
 }
-/* Arabic fonts can paint descenders below a line's CSS line box. Keep the
-   actual signing content clear of the footer edge without hiding overflow,
-   and inset the absolutely positioned registration by the same distance. */
-.certificate-fixed-content .certificate-footer-table .certificate-footer-details > td {
+/* Arabic descenders may extend below a CSS line box. Inset the text and
+   registration together without hiding overflow or relaxing safety checks. */
+.certificate-fixed-content .certificate-modern-footer .certificate-footer-table .certificate-footer-details > td {
   padding-bottom:1.25mm !important;
 }
-.certificate-fixed-content .certificate-footer-table .certificate-footer-details > td.certificate-footer-number-only > .certificate-footer-verification {
+.certificate-fixed-content .certificate-modern-footer .certificate-footer-table .certificate-footer-details > td.certificate-footer-number-only > .certificate-footer-verification {
   bottom:1.25mm !important;
-}
-.certificate-qr-footer .certificate-fixed-content .certificate-footer {
-  min-height:36mm;
 }
 .certificate-scaled-content .certificate-numbered-artwork > img,
 .certificate-scaled-content .certificate-numbered-artwork > span,

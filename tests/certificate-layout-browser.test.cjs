@@ -465,6 +465,7 @@ async function checkIPadSharePdf(page){
      return {reading:inspect('.certificate-reading-clause'),prophet:inspect('.certificate-draft-prophet-color .certificate-prophet-chain')};
     });
     const draftColors=await colors();
+    assert.equal(await prophetPage.locator('.certificate-fixed-content .certificate-modern-footer').count(),1,'draft enables safe footer layout');
     const approve=prophetPage.getByRole('button',{name:'اعتماد نهائي',exact:true});
     await approve.waitFor();
     await prophetPage.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='اعتماد نهائي'&&!b.disabled));
@@ -475,12 +476,19 @@ async function checkIPadSharePdf(page){
      const nodes=[...document.querySelectorAll('.certificate-draft-prophet-color .certificate-prophet-chain')];return nodes.length>0&&nodes.every(n=>getComputedStyle(n).color===expected);
     },rgb(primary));
     assert.deepEqual(await colors(),draftColors,'final approval retains exact reading/Prophet text and styles');
+    assert.equal(await prophetPage.locator('.certificate-fixed-content .certificate-modern-footer').count(),1,'new final snapshot retains safe footer layout');
     assert.equal(finalizationRequests,useRich?2:1);
     console.log('FINAL_EMPHASIS_PASS',JSON.stringify({rich,primary,secondary}));
     await prophetPage.getByRole('button',{name:'legacy',exact:true}).click();
     await prophetPage.locator('.print-area').waitFor();
     assert.equal(await prophetPage.locator('.certificate-reading-clause').count(),0,'older snapshots do not opt into new reading rule');
     assert.equal(await prophetPage.locator('.certificate-draft-prophet-color').count(),0,'older snapshots do not opt into new Prophet override');
+    await prophetPage.getByRole('button',{name:'legacy-fixed',exact:true}).click();
+    const historicalFooter=prophetPage.locator('.certificate-fixed-content .certificate-footer');
+    await historicalFooter.waitFor();
+    assert.equal(await historicalFooter.evaluate(el=>el.classList.contains('certificate-modern-footer')),false,'older fixed-layout snapshots retain original footer');
+    assert.ok(Math.abs(await historicalFooter.evaluate(el=>el.offsetHeight)-32*96/25.4)<1,'older fixed-layout footer stays 32mm');
+    console.log('HISTORICAL_FOOTER_PASS');
    }
   }finally{await prophetPage.close();}
 
