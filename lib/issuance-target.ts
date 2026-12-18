@@ -9,7 +9,7 @@ export async function issuanceTargetScope(client:SupabaseClient,scope:WorkspaceS
   if(error||!data||data.print_profile?.personalAccount)throw Error('Additional issuer unavailable');
   return {...scope,issuerIds:[id],system:false};
  }
- const certificateOperation=['certificateDraftPreview','finalizeCertificate','certificatePrintAuthorization'].includes(endpoint);
+ const certificateOperation=['certificateDraftPreview','finalizeCertificate','certificateBatch','certificatePrintAuthorization'].includes(endpoint);
  const supported=certificateOperation||endpoint==='ijazahHoldings'&&(input.action??'list')==='list'||['prepareIjazah','issueQiraah','saveCertificate','matnCertificates'].includes(endpoint);
  let owner=endpoint==='matnCertificates'&&typeof input.issuerKey==='string'?input.issuerKey.replace(/^user:/,''):endpoint==='saveCertificate'?input.shaykhId:input.ownerId;
  if(certificateOperation&&actorRole==='admin'&&typeof input.certificateId==='string'){

@@ -1,7 +1,7 @@
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {Button} from '@project/components/ui/button';
 import {PAPER_WIDTH,PAPER_HEIGHT,clampCertificateZoom,fitCertificate,zoomScroll} from '../lib/certificateViewport';
-export default function CertificateViewport({children}:{children:ReactNode}){
+export default function CertificateViewport({children,paperOnly=false}:{children:ReactNode;paperOnly?:boolean}){
  const viewport=useRef<HTMLDivElement>(null),scaleRef=useRef(1),pending=useRef<{left:number;top:number}|null>(null);
  const [scale,setScale]=useState(1),[fit,setFit]=useState<'width'|'page'|null>('page'),[pan,setPan]=useState(true);
  const points=useRef(new Map<number,{x:number;y:number}>()),gesture=useRef<{distance:number;scale:number}|null>(null);
@@ -10,6 +10,7 @@ export default function CertificateViewport({children}:{children:ReactNode}){
  useEffect(()=>{const box=viewport.current;if(!box||!fit)return;const update=()=>{const next=fitCertificate(box.clientWidth,box.clientHeight,fit==='page');scaleRef.current=next;setScale(next);box.scrollTo(0,0);};update();const observer=new ResizeObserver(update);observer.observe(box);return()=>observer.disconnect();},[fit]);
  useEffect(()=>{const box=viewport.current;if(!box)return;const wheel=(event:WheelEvent)=>{if(!event.ctrlKey&&!event.metaKey)return;event.preventDefault();const rect=box.getBoundingClientRect();zoom(scaleRef.current*Math.exp(-event.deltaY*.002),event.clientX-rect.left,event.clientY-rect.top);};box.addEventListener('wheel',wheel,{passive:false});return()=>box.removeEventListener('wheel',wheel);},[]);
  const resetGesture=()=>{const p=[...points.current.values()];gesture.current=p.length===2?{distance:Math.max(1,Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y)),scale:scaleRef.current}:null;};
+ if(paperOnly)return <div dir="ltr" style={{width:'297mm',height:'210mm',position:'relative'}}>{children}</div>;
  return <section className="certificate-viewer" aria-label="معاينة الشهادة">
  <div className="certificate-viewer-tools no-print flex flex-wrap items-center justify-center gap-2 rounded-lg border bg-background p-2" dir="rtl">
  <Button type="button" size="sm" aria-pressed={fit==='width'} variant={fit==='width'?'default':'outline'} onClick={()=>{pending.current=null;setFit('width');}}>ملاءمة العرض</Button><Button type="button" size="sm" aria-pressed={fit==='page'} variant={fit==='page'?'default':'outline'} onClick={()=>{pending.current=null;setFit('page');}}>كامل الشهادة</Button>
