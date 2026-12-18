@@ -597,7 +597,15 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
     if(!page.isConnected||Math.abs(page.offsetWidth-297*96/25.4)>2||Math.abs(page.offsetHeight-210*96/25.4)>2)throw Error('A4 landscape size mismatch');
     if(measureOverflow()){
-      console.warn('CERTIFICATE_BATCH_OVERFLOW',overflowDiagnostic.current);
+      const footer=footerArea.current;
+       const edge=footer?.getBoundingClientRect().bottom??0;
+       const overflowNodes=footer?Array.from(footer.querySelectorAll<HTMLElement>('*')).flatMap(node=>{
+         const box=node.getBoundingClientRect();
+         const directText=Array.from(node.childNodes).filter(child=>child.nodeType===Node.TEXT_NODE&&child.textContent?.trim());
+         const textBottom=Math.max(box.bottom,...directText.map(child=>{const range=document.createRange();range.selectNodeContents(child);return range.getBoundingClientRect().bottom;}));
+         return textBottom>edge+0.5?[{tag:node.tagName,classes:node.className,boxBottom:Math.round(box.bottom-edge),textBottom:Math.round(textBottom-edge)}]:[];
+       }).sort((a,b)=>b.textBottom-a.textBottom).slice(0,8):[];
+       console.warn('CERTIFICATE_BATCH_OVERFLOW',overflowDiagnostic.current,JSON.stringify(overflowNodes));
       throw Error('محتوى الشهادة يتجاوز المساحة الآمنة للطباعة');
     }
     if(!isDraft)return null;
