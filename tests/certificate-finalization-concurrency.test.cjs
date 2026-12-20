@@ -105,6 +105,9 @@ async function main(){
     await a.query('create table '+table+'(id uuid primary key,payload text)');
   }
   await a.query(batchMigration);
+  await a.query(read('20261220124240_certificate_finalization_capability.sql'));
+  const capability='a'.repeat(64),hash=require('node:crypto').createHash('sha256').update(capability).digest('hex');
+  await a.query('insert into private.certificate_finalization_capability(secret_sha256) values($1)',[hash]);
   await add(8,'2030-01-01');await add(9,'2030-01-02');await add(10,'2030-01-03');
   await actor(a,2);
   await reserve(a,cert(8));
@@ -116,8 +119,9 @@ async function main(){
   await assert.rejects(()=>approve(a,cert(8),'forged legacy snapshot'),/permission denied/);
   await assert.rejects(()=>a.query('select private.finalize_certificate($1,$2::jsonb)',[cert(8),JSON.stringify(snap('forged'))]),/permission denied/);
   await assert.rejects(()=>a.query('select public.finalize_certificate_batch($1,$2,$3)',[JSON.stringify(batch),rev,uid(2)]),/permission denied/);
-  await a.query('reset role;set role service_role');await b.query('reset role;set role service_role');
-  const commit=db=>row(db,'select public.finalize_certificate_batch($1::jsonb,$2,$3) result',[JSON.stringify(batch),rev,uid(2)]);
+  await assert.rejects(()=>a.query('select public.finalize_certificate_batch_guarded($1::jsonb,$2,$3)',[JSON.stringify(batch),rev,'b'.repeat(64)]),/Finalization capability required/);
+  await actor(a,2);await actor(b,2);
+  const commit=db=>row(db,'select public.finalize_certificate_batch_guarded($1::jsonb,$2,$3) result',[JSON.stringify(batch),rev,capability]);
   const winners=await Promise.allSettled([commit(a),commit(b)]);
   assert.equal(winners.filter(x=>x.status==='fulfilled').length,1,JSON.stringify(winners));
   assert.match(winners.find(x=>x.status==='rejected').reason.message,/unavailable|repeat preflight/);

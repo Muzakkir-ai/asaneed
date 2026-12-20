@@ -9,7 +9,9 @@ const uid=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const actor=uid(1),one=uid(11),two=uid(12),three=uid(13);
 const json=o=>"'"+JSON.stringify(o).replace(/'/g,"''")+"'::jsonb";
 const items=ids=>ids.map((certificateId)=>({certificateId,registrationNumber:'TEST-'+certificateId.slice(-2),snapshot:{chain:'سند تجريبي',heading:'اختبار',formatting:JSON.stringify({sanadEmphasisVersion:1})}}));
-const call=(ids,revision)=>"select public.finalize_certificate_batch("+json(items(ids))+",'"+revision+"','"+actor+"');";
+const capability='a'.repeat(64),hash=require('node:crypto').createHash('sha256').update(capability).digest('hex');
+const call=(ids,revision,key=capability)=>"select public.finalize_certificate_batch_guarded("+json(items(ids))+",'"+revision+"','"+key+"');";
+const authSql="set role authenticated;select set_config('request.jwt.claim.sub','"+actor+"',false);";
 const guard=ids=>sql("set role authenticated;select set_config('request.jwt.claim.sub','"+actor+"',false);select public.certificate_batch_revision(array["+ids.map(x=>"'"+x+"'").join(',')+"]::uuid[]);").split('\n').at(-1);
 (async()=>{
  sql(`create schema private;create schema auth;create role authenticated;create role anon;create role service_role;
@@ -33,11 +35,13 @@ const guard=ids=>sql("set role authenticated;select set_config('request.jwt.clai
  const tables=[...new Set([...migration.matchAll(/from ((?:public|private)\.[a-z_]+) t\)/g)].map(m=>m[1]))];
  for(const table of tables.filter(t=>!['public.certificates','public.certificate_snapshots'].includes(t)))sql('create table '+table+'(id uuid primary key default gen_random_uuid(),payload text);');
  sql(migration);
+ sql(fs.readFileSync('supabase/migrations/20261220124240_certificate_finalization_capability.sql','utf8'));
+ sql("insert into private.certificate_finalization_capability(secret_sha256) values('"+hash+"');");
  for(const id of [one,two,three])sql("insert into public.certificates values('"+id+"','"+actor+"','"+uid(900)+"','draft','TEST-"+id.slice(-2)+"');");
  const revision=guard([one,two]);assert.match(revision,/^[a-f0-9]{64}$/);
- const direct=await concurrent("set role authenticated;select set_config('request.jwt.claim.sub','"+actor+"',false);"+call([one,two],revision));
- assert.notEqual(direct.code,0);assert.match(direct.err,/permission denied/);
- const results=await Promise.all([1,2].map(()=>concurrent('set role service_role;'+call([one,two],revision))));
+ const direct=await concurrent(authSql+call([one,two],revision,'b'.repeat(64)));
+ assert.notEqual(direct.code,0);assert.match(direct.err,/Finalization capability required/);
+ const results=await Promise.all([1,2].map(()=>concurrent(authSql+call([one,two],revision))));
  assert.equal(results.filter(r=>r.code===0).length,1,JSON.stringify(results));
  assert.match(results.find(r=>r.code!==0).err,/unavailable|repeat preflight/);
  assert.equal(sql("select count(*) from public.certificate_snapshots;"),'2');
@@ -46,7 +50,7 @@ const guard=ids=>sql("set role authenticated;select set_config('request.jwt.clai
  const lock=concurrent("begin;lock table public.workspace_records in share row exclusive mode;select pg_sleep(1.5);insert into public.workspace_records(payload) values('changed');commit;");
  // Wait for the other connection to acquire its source lock.
  for(let i=0;i<50;i++){if(sql("select count(*) from pg_locks where relation='public.workspace_records'::regclass and mode='ShareRowExclusiveLock' and granted;")==='1')break;await new Promise(r=>setTimeout(r,50));}
- const stale=await concurrent('set role service_role;'+call([three],pending));await lock;
+ const stale=await concurrent(authSql+call([three],pending));await lock;
  assert.notEqual(stale.code,0);assert.match(stale.err,/repeat preflight/);
  assert.equal(sql("select status from public.certificates where id='"+three+"';"),'draft');
  assert.equal(sql("select count(*) from public.certificate_snapshots;"),'2');
