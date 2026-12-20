@@ -10,6 +10,8 @@ async function main(){
  assert.ok(html.includes('أجزت الطالب عن الشيخ في الجزرية'));
  assert.ok(html.includes('text-align:center')&&html.includes('padding-inline-start:16px')&&html.includes('font-weight:700'));
  assert.ok(!html.includes('p-5')&&!html.includes('{{'));
+ const compact=renderToStaticMarkup(React.createElement(mod.exports.MatnPreview,{bare:true,fitParagraphs:true,sanad:'سند محفوظ\nفقرة',formats:[f],bodyStyle:{marginBlockEnd:'6pt'}}));
+ for(const gap of ['8pt','6pt'])assert.ok(compact.includes('margin-block-end:calc('+gap+' * var(--paragraph-fit, 1))'));
  assert.equal(f.text,'سند');
  const justified=renderToStaticMarkup(React.createElement(mod.exports.MatnPreview,{bare:true,justifyParagraphs:true,sanad:'سند محفوظ',formats:[f],end:'الخاتمة',conclusionStyle:{textAlign:'justify',textAlignLast:'center'}}));
  assert.ok(justified.includes('text-align:center;text-align-last:center'));

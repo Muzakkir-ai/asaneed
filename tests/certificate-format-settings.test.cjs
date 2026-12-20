@@ -24,6 +24,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),Module=require(
   assert.equal(final.inputSchema.safeParse({certificateId:'draft',settings:fitted}).success,false);
   assert.equal(certificateDraft.inputSchema.safeParse({certificateId:'draft',action:'save',settings:fitted}).success,false);
  }
+ for(const paragraphFitStep of [0,1,10,-1,11,0.5,NaN,Infinity]){
+  const fitted={...settings,paragraphFitStep};
+  for(const endpoint of [final,certificateDraft]){
+   const result=endpoint.inputSchema.safeParse({certificateId:'draft',action:'save',settings:fitted});
+   assert.equal(result.success,[0,1,10].includes(paragraphFitStep));
+   if(result.success)assert.equal(result.data.settings.paragraphFitStep,paragraphFitStep);
+  }
+ }
  for(const contentScalePercent of [50,85,100,125,150]){
   const scaled={...settings,contentScalePercent};
   assert.equal(certificateDraft.inputSchema.parse({certificateId:'draft',action:'save',settings:scaled}).settings.contentScalePercent,contentScalePercent);
