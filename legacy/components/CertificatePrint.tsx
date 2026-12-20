@@ -16,7 +16,7 @@ import {certificateOverflows} from '../lib/printOverflow';
 import type {Artwork} from '../lib/artworkCatalog';
 import RegistrationNumber from './RegistrationNumber';
 import { useEffect, useRef, useState, useImperativeHandle } from 'react';
-import {captureBulkPage,previewDigest} from '../lib/bulkCertificateFiles';
+import {captureBulkPage,captureDraftPage,previewDigest} from '../lib/bulkCertificateFiles';
 import type {FinalizeCertificateInputType} from '../lib/api';
 import {currentArtwork,currentArtworkBase,assetBase} from '../lib/assets';
 import { exportCertificatePdf } from '../lib/exportPdf';
@@ -48,8 +48,18 @@ function FooterDateRow({label,date,suffix}:{label:string;date:string;suffix:stri
     <span className="certificate-date-suffix">{suffix}</span>
   </div>;
 }
+// Browsers pause animation frames when a tab is hidden. Batch measurements
+// still need a layout pass, including when visibility changes mid-frame.
+function scheduleLayout(callback:()=>void,batch:boolean){
+  let timer:number|undefined;
+  const cancel=()=>{cancelAnimationFrame(frame);window.clearTimeout(timer);};
+  const run=()=>{cancel();callback();};
+  const frame=requestAnimationFrame(run);
+  if(batch)timer=window.setTimeout(run,document.hidden?0:120);
+  return cancel;
+}
 export type BatchPreflight={certificateId:string;registrationNumber:string;expectedChain:string;expectedPreview:string;settings:FinalizeCertificateInputType['settings']};
-export type CertificateBatchControl={inspect:()=>Promise<BatchPreflight|null|undefined>;capture:()=>Promise<string>};
+export type CertificateBatchControl={inspect:()=>Promise<BatchPreflight|null|undefined>;preview:()=>Promise<string>;capture:()=>Promise<string>};
 type Props = { batchControl?:React.Ref<CertificateBatchControl>;previewPalette?:{primaryColor:string;secondaryColor:string};readOnly?:boolean;cert: Cert; sanad?: Data['asaneed'][0]; shaykhName: string; onClose: () => void; onFinalized:(result:{chain:string;heading:string;formatting:string})=>void };
 const quranicVerse = 'ﲃﲄﲅﲆ۞ﲈﲉﲊﲋ۞';
 const hadiths = [
@@ -535,7 +545,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     if(!centerFits)return;
     const page=printArea.current,header=headerArea.current,footer=footerArea.current,body=bodyArea.current;
     if(!page||!header||!footer||!body)return;
-    let frame=0;
+    let cancel=()=>{};
     const center=()=>{
       const p=(contentLayout.current??page).getBoundingClientRect(),a=header.getBoundingClientRect(),b=footer.getBoundingClientRect();
       const old=parseFloat(page.style.getPropertyValue('--certificate-center-shift'))||0;
@@ -555,22 +565,22 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
        measureOverflow();
       }
     };
-    const request=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(center);};
+    const request=()=>{cancel();cancel=scheduleLayout(center,!!batchControl);};
     request();
     const observer=new ResizeObserver(request);
     observer.observe(header);observer.observe(footer);observer.observe(body);
     if(sanadElement.current)observer.observe(sanadElement.current);
     document.fonts.ready.then(request).catch(()=>{});
-    return()=>{cancelAnimationFrame(frame);observer.disconnect();};
+    return()=>{cancel();observer.disconnect();};
   },[reduceGaps,frozenSectionFit,frozenParagraphFit,frozenFit,isDraft,fixedHeader,fixedContentLayout,printPermission,centerFits,textTopMm,activeSanad?.id,cert.id,sanadBody,cert.notes,footerName,typography,headingOverride,qiraatHeading,headingOffsetMm,footerOffsetMm,contentScalePercent,styledPhrases]);
   useEffect(()=>{
     if(printPermission!=='allowed'){setLayoutChecked(false);return;}
-    let frame=0;
-    const check=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(measureOverflow);};
+    let cancel=()=>{};
+    const check=()=>{cancel();cancel=scheduleLayout(measureOverflow,!!batchControl);};
     const observer=new ResizeObserver(check);
     for(const node of [printArea.current,bodyArea.current,sanadElement.current,footerArea.current,headerArea.current])if(node)observer.observe(node);
     check();document.fonts.ready.then(check).catch(()=>{});
-    return()=>{cancelAnimationFrame(frame);observer.disconnect();};
+    return()=>{cancel();observer.disconnect();};
   },[reduceGaps,frozenSectionFit,frozenParagraphFit,frozenFit,isDraft,printPermission,cert.id,sanadBody,cert.notes,typography,headingOverride,qiraatHeading,headingOffsetMm,footerOffsetMm,contentScalePercent,styledPhrases,textTopMm,centerFits,footerName]);
   const printCertificate=()=>{if(preparingIssuerArtwork){toast.error('انتظر تجهيز رسم المجيز للطباعة');return;}if(measureOverflow()){toast.error('محتوى الشهادة يتجاوز المساحة الآمنة. راجع التنسيق قبل الطباعة.');return;}window.print();};
   const captureSelection=()=>{
@@ -674,7 +684,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       if(node.matches('.certificate-ornament,.certificate-custom-border,.certificate-basmalah-svg,.certificate-ijazah-svg,.certificate-reading-svg-piece')&&(!mask||mask==='none'))throw Error('رسم الشهادة غير متاح');
     }
     await Promise.all([...masks].map(src=>{const img=new Image();img.src=src;return img.decode().catch(()=>{throw Error('تعذر تحميل رسم الشهادة');});}));
-    await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+    await new Promise<void>(resolve=>scheduleLayout(()=>scheduleLayout(resolve,true),true));
     if(!page.isConnected||Math.abs(page.offsetWidth-297*96/25.4)>2||Math.abs(page.offsetHeight-210*96/25.4)>2)throw Error('A4 landscape size mismatch');
     if(measureOverflow()){
       const footer=footerArea.current;
@@ -696,6 +706,10 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   };
   useImperativeHandle(batchControl,()=>({
     inspect:inspectBatch,
+    preview:async()=>{
+      if(!isDraft||!printArea.current||measureOverflow())throw Error('تعذرت معاينة المسودة');
+      return captureDraftPage(printArea.current);
+    },
     capture:async()=>{const result=await inspectBatch();if(result===undefined||!printArea.current)throw Error('Certificate not ready');return captureBulkPage(printArea.current);}
   }));
   const approveFinal=async()=>{

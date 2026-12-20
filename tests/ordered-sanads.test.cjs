@@ -265,6 +265,21 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
    const cert=certs.find(row=>row.id===createdCertificateId);
    const reopened=await snapshot.getDraftSanadForCertificate(cert.sanad,owner,cert.id);
    const formatting=JSON.parse(await snapshot.collectSnapshotFormatting(cert.sanad,owner,reopened.chain));
+   if(selected===previews[0].selected){
+    const sources=['مقدمة تجريبية مطولة لاختبار ترتيب التنسيق','عن الشيخ بالسند المتصل إلى نهاية السند'].map((body,i)=>({
+     id:'formatted-'+i,body,sectionType:'route',formatting:JSON.stringify({font:'Amiri',size:9,color:'primary',phrases:[]})
+    }));
+    const sample=reopened.chain+'\n'+sources.map(s=>s.body).join('\n');
+    const collect=()=>snapshot.collectSnapshotFormatting(cert.sanad,owner,sample);
+    sections.push(...sources);
+    const original=await collect();
+    assert.ok(JSON.parse(original).phrases.length>=2);
+    sections.splice(-2,2,...sources.slice().reverse());
+    assert.ok(await collect()===original,'database row order must not change the bulk preview');
+    sources[0].formatting=sources[0].formatting.replace('primary','secondary');
+    assert.notEqual(await collect(),original,'an actual style edit changes the preview');
+    sections.splice(-2);
+   }
    assert.equal(formatting.hasConclusion,false,'sanad alone keeps its own alignment');
    const endsWithConclusion=async tail=>JSON.parse(await snapshot.collectSnapshotFormatting(cert.sanad,owner,reopened.chain+'\n\n'+tail)).hasConclusion;
    assert.equal(await endsWithConclusion('هٰذا، وأوصيه بتقوى الله.\nوصلى الله وسلم على نبينا محمد.'),true);

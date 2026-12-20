@@ -472,3 +472,56 @@
 }
 
 /* Position suffixes distinguish parallel narrators without changing the stored path index. */
+
+.zite-app .bulk-progress {
+ background: hsl(var(--primary) / .045);
+ border-color: hsl(var(--primary) / .22);
+}
+.zite-app .bulk-progress-track {
+ height: .625rem;
+ background: hsl(var(--primary) / .14);
+ border-radius: 999px;
+ overflow: hidden;
+}
+.zite-app .bulk-progress-track > div {
+ height: 100%;
+ border-radius: inherit;
+ background: var(--workspace-fill-gradient);
+ box-shadow: inset 4px 0 #D4A75B;
+}
+@media (prefers-reduced-motion: no-preference) {
+ .zite-app .bulk-progress-track > div { transition: width .25s ease; }
+}
+
+.zite-app .bulk-review { overflow:hidden; border-top: 3px solid #D4A75B; }
+.zite-app .bulk-review a {
+ color:hsl(var(--primary)); border:1px solid hsl(var(--primary) / .3);
+ border-radius:var(--radius); padding:.55rem .85rem; font-weight:500;
+}
+.zite-app .bulk-review a:hover,.zite-app .bulk-confirm { background:hsl(var(--primary) / .055); }
+.zite-app .bulk-confirm label { display:inline-flex; align-items:center; gap:.625rem; cursor:pointer; font-weight:600; }
+.zite-app input.bulk-check[type=checkbox] {
+ appearance:none; display:grid; place-content:center; border:1.5px solid var(--ui-field-border);
+ border-radius:5px; background:var(--ui-field-surface); cursor:pointer; flex:0 0 18px; width:18px; min-width:18px; max-width:18px;
+ height:18px; min-height:18px; max-height:18px; margin:0; padding:0;
+}
+.zite-app input.bulk-check[type=checkbox]:checked {
+ background:var(--workspace-fill-gradient); border-color:var(--ui-teal-fill);
+}
+.zite-app input.bulk-check:checked::before {
+ content:""; width:10px; height:6px; border:solid white; border-width:0 0 2px 2px;
+ transform:translateY(-1px) rotate(-45deg);
+}
+.zite-app input.bulk-check:disabled { opacity:.72; cursor:default; }
+.zite-app input.bulk-check:focus-visible { outline:2px solid #D4A75B !important; outline-offset:3px; }
+@media (forced-colors:active) {
+ .zite-app input.bulk-check[type=checkbox] {appearance:auto;}
+ .zite-app input.bulk-check:checked::before {content:none;}
+}
+
+.zite-app .bulk-pages {background:hsl(var(--muted) / .65)}
+.zite-app .bulk-pages select {width:min(26rem,100%); min-width:0; text-overflow:ellipsis}
+@media (max-width:600px){
+ .zite-app .bulk-pages select {order:-1; flex-basis:100%}
+ .zite-app .bulk-confirm button {width:100%}
+}

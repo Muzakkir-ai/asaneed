@@ -673,15 +673,24 @@ async function checkIPadSharePdf(page){
     return preview;
    };
    let approvals=0,listed=0;
-   const revision='a'.repeat(64);
+   let revision='a'.repeat(64);
+   const reads=[0,0,0];
+   let changePreview=false;
    await batchPage.route('**/api/workspace/**',async route=>{
     const endpoint=route.request().url().split('/').at(-1);const input=route.request().postDataJSON();
     if(endpoint==='getDashboard'){listed++;const page=input.listPage.page;return route.fulfill({json:{certificates:page===0?records.slice(0,2):records.slice(2),certificatePage:{page,pages:2,totalCertificates:3,years:[],students:[]},asaneed:[],isAdmin:false,shaykhs:[],issuers:[]}});}
-    if(endpoint==='certificateDraftPreview')return route.fulfill({json:ids.includes(input.certificateId)?makePreview(input.certificateId):qMock});
+    if(endpoint==='certificateDraftPreview'){
+     const i=ids.indexOf(input.certificateId);
+     if(i<0)return route.fulfill({json:qMock});
+     const preview=makePreview(input.certificateId);
+     reads[i]++;
+     if(changePreview&&i===1&&reads[i]%2===0)preview.issuerName+=' (تعديل)';
+     return route.fulfill({json:preview});
+    }
     if(endpoint==='certificatePrintAuthorization')return route.fulfill({json:{allowed:true,message:''}});
     if(endpoint==='certificateBatch'){
      if(input.action==='revision')return route.fulfill({json:{revision}});
-     approvals++;assert.equal(input.revision,revision);assert.equal(input.items.length,3);
+     approvals++;assert.deepEqual(input.items.map(item=>item.certificateId),ids);assert.equal(input.revision,revision);assert.equal(input.items.length,3);
      for(const item of input.items){const r=records.find(c=>c.id===item.certificateId);const preview=makePreview(r.id);assert.equal(item.expectedChain,preview.chain);assert.match(item.expectedPreview,/^[0-9a-f]{64}$/);assert.equal(item.settings.paragraphFitStep,0);
       if(r.id===ids[2]){
        assert.ok(item.settings.sectionFitStep>0,'bulk draft automatically reduces section gaps');
@@ -700,10 +709,12 @@ async function checkIPadSharePdf(page){
    await batchPage.addStyleTag({content:fontCss+'.certificate-ornament,.certificate-basmalah-svg,.certificate-ijazah-svg,.certificate-reading-svg-piece{mask-image:url("/svg/bulk-fixture.svg") !important;-webkit-mask-image:url("/svg/bulk-fixture.svg") !important}'});
    await batchPage.getByRole('button',{name:'bulk fixture'}).click();
    await batchPage.getByRole('button',{name:'اختيار جميع النتائج الظاهرة'}).click();
-   const preflight=batchPage.getByRole('button',{name:'فحص جاهزية الطباعة'});
+   const checkedRow=batchPage.locator('input.bulk-check:checked').first();
+   assert.match(await checkedRow.evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient/);
+   const preflight=batchPage.getByRole('button',{name:/فحص جاهزية الطباعة|إعادة فحص الشهادات/});
    const approval=batchPage.getByRole('button',{name:'اعتماد نهائي جماعي',exact:true});
    await preflight.click();
-   await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] > [role="alert"]')&&[...document.querySelectorAll('button')].some(b=>b.textContent==='فحص جاهزية الطباعة'&&!b.disabled),{},{timeout:150000});
+   await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] > [role="alert"]')&&[...document.querySelectorAll('button')].some(b=>b.textContent.includes('إعادة فحص الشهادات')&&!b.disabled),{},{timeout:150000});
    assert.equal(await approval.count(),0,'an unsafe footer or sanad must prevent batch approval');
    assert.equal(approvals,0);
    assert.equal(await batchPage.getByText('محتوى الشهادة يتجاوز المساحة الآمنة للطباعة',{exact:true}).count(),2,
@@ -711,9 +722,51 @@ async function checkIPadSharePdf(page){
    assert.equal(await batchPage.getByText('جاهزة للطباعة',{exact:true}).count(),1);
    console.log('BULK_OVERFLOW_GUARD_PASS oversized footer and dense sanad rejected');
    unsafeBatch=false;
+   const passedReads=reads[2];
+   changePreview=true;reads[1]=0;
    await preflight.click();
-   await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] > [role="alert"]')||[...document.querySelectorAll('button')].some(b=>b.textContent==='اعتماد نهائي جماعي'),{},{timeout:150000});
+   await batchPage.getByText('تغيرت المعاينة؛ أعد الفحص',{exact:true}).waitFor();
+   assert.equal(reads[2],passedReads,'successful draft was not fetched again');
+   assert.equal(await approval.count(),0);
+   const firstReads=reads[0];
+   revision='b'.repeat(64);
+   await preflight.click();
+   await batchPage.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.includes('إعادة فحص الشهادات')&&!b.disabled));
+   assert.ok(reads[0]>firstReads&&reads[2]>passedReads,'new revision invalidates cached results');
+   assert.equal(await approval.count(),0);
+   changePreview=false;
+   // A minimized browser stops animation callbacks while timers still run.
+   await batchPage.evaluate(()=>{
+    window.savedRAF=window.requestAnimationFrame;
+    window.requestAnimationFrame=()=>0;
+    Object.defineProperty(document,'hidden',{configurable:true,value:true});
+   });
+   const previous=[...reads];
+   await preflight.evaluate(el=>el.click());
+   await batchPage.locator('.bulk-progress-track').waitFor({state:'attached'});
+   const bar=await batchPage.locator('.bulk-progress-track').evaluate(el=>[el.getAttribute('aria-valuemax'),getComputedStyle(el.firstElementChild).backgroundImage]);
+   assert.equal(bar[0],'3');assert.match(bar[1],/linear-gradient/);
+   await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] > [role="alert"]')||[...document.querySelectorAll('button')].some(b=>b.textContent==='اعتماد نهائي جماعي'),{},{polling:100,timeout:30000});
    assert.equal(await approval.count(),1,'Batch preflight: '+await batchPage.locator('section[dir="rtl"]').first().innerText());
+   await batchPage.evaluate(()=>{window.requestAnimationFrame=window.savedRAF;delete document.hidden;});
+   assert.equal(reads[0],previous[0]);assert.equal(reads[2],previous[2]);
+   assert.ok(reads[1]>=previous[1]+2,'only the failed draft is mounted and compared again');
+   console.log('BULK_RETRY_PASS preserved successful checks, blocked changed preview and invalidated stale revision');
+   const review=batchPage.locator('.bulk-pages img');
+   await review.waitFor();
+   assert.ok(await review.evaluate(async el=>{await el.decode();return el.naturalWidth>2000;}));
+   const firstPage=await review.getAttribute('src');
+   await batchPage.getByRole('button',{name:'التالي',exact:true}).click();
+   assert.ok(firstPage!==await review.getAttribute('src'));
+   await batchPage.getByLabel('صفحة المعاينة').selectOption('2');
+   assert.equal(await review.getAttribute('alt'),'معاينة المسودة 3 من 3');
+   assert.equal(await batchPage.getByRole('button',{name:'التالي',exact:true}).isDisabled(),true);
+   assert.match(await batchPage.getByText('فتح المعاينة في تبويب جديد').getAttribute('href'),/^blob:/);
+   const [draftDownload]=await Promise.all([batchPage.waitForEvent('download'),batchPage.getByText('تنزيل معاينة PDF').click()]);
+   const draftPdf=await PDFDocument.load(fs.readFileSync(await draftDownload.path()));
+   assert.equal(draftPdf.getPageCount(),3);
+   for(const page of draftPdf.getPages())assert.ok(Math.abs(page.getWidth()-841.89)<1&&Math.abs(page.getHeight()-595.28)<1);
+   assert.equal((await batchPage.locator('.bulk-confirm input').boundingBox()).width,18);
    assert.ok(await approval.isDisabled());assert.equal(approvals,0);
    await batchPage.getByText('أؤكد اعتماد 3 شهادة نهائيًا').click();
    await approval.click();
