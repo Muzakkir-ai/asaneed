@@ -10,13 +10,13 @@ export default createEndpoint({
  inputSchema:z.object({action:z.enum(['get','save']),ownerId:z.string().optional(),profile:fields.optional()}),
  outputSchema:z.object({profile:fields}),
  execute:async({input,context})=>{
-  const ownerId=input.action==='save'?context.user.id:(input.ownerId||context.user.id);
-  // Only certificate issuers' own footer information is editable by themselves.
+  const guestSave=input.action==='save'&&!!input.ownerId?.startsWith('guest:'); if(guestSave){if(!(await isAppAdmin(context.user.email)))throw new Error('Permission denied');await zite.additionalShaykhs.findOne({id:input.ownerId!.slice(6)});} const ownerId=guestSave?input.ownerId!:input.action==='save'?context.user.id:(input.ownerId||context.user.id);
+  // Users edit their own profile; administrators may edit a verified guest issuer.
   const {records}=await zite.shaykhPrintProfiles.findAll({filters:{ownerId},limit:100});
   const own=records.find(x=>x.ownerId===ownerId);
   if(input.action==='save'){
    if(!input.profile)throw new Error('Missing profile');
-   if((await isAppAdmin(context.user.email))){const ctx=requestContext();const result=await ctx.client.rpc('save_personal_issuer_profile',{profile:input.profile});if(result.error)throw new Error(result.error.message);ctx.cache?.clear();}
+   if(!guestSave&&(await isAppAdmin(context.user.email))){const ctx=requestContext();const result=await ctx.client.rpc('save_personal_issuer_profile',{profile:input.profile});if(result.error)throw new Error(result.error.message);ctx.cache?.clear();}
    else if(own)await zite.shaykhPrintProfiles.update({id:own.id,record:input.profile});
    else await zite.shaykhPrintProfiles.create({record:{name:'Print profile',ownerId,...input.profile}});
   }else if(ownerId!==context.user.id){

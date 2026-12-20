@@ -1,3 +1,4 @@
+import ShaykhPrintProfileForm from './ShaykhPrintProfileForm';
 import ReusableReadingSanad from './ReusableReadingSanad';
 import {copyPersonalSanadToReading} from '../lib/copyPersonalSanadToReading';
 import SharedShaykhSanad from './SharedShaykhSanad';
@@ -222,6 +223,7 @@ export default function AdditionalShaykhsPage({onSaved,issuers=[]}:{onSaved:(iss
   <div className="space-y-4">
   {section==='profile'&&<>
    <IssuerProfilePreview displayName={form.name} issuerNumber={issuers.find(i=>i.id===selected)?.number} profile={{footerLineStyles:'',printedName:form.name,scientificQualification:form.qualification,showScientificQualification:true,teachingRole:form.teachingRole,madrasaName:form.madrasaName,madrasaPlace:form.madrasaPlace,showTeachingRole:true,showMadrasaName:true,showMadrasaPlace:true,centerStampText:''}}/>
+   {selected&&<ShaykhPrintProfileForm key={selected} ownerId={'guest:'+selected} signatureOnly/>}
    <div className="grid sm:grid-cols-2 gap-3">
     <label className="block space-y-1 text-sm">البريد الإلكتروني (ربط لاحق بمعرفة المدير)<Input dir="ltr" type="email" value={form.email} onChange={e=>setField('email',e.target.value)} placeholder="name@example.com"/><span className="block text-xs text-muted-foreground">إضافة البريد لا تنشئ حسابًا ولا تمنح صلاحيات الدخول؛ الربط يتطلب التحقق من هوية المستخدم.</span></label>
     {editor('اسم الشيخ / المُجيز','name')}

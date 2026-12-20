@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),swc=require('next/dist/build/swc');
+const rows=[],calls=[];
+const zite={additionalShaykhs:{findOne:async({id})=>{if(id!=='valid')throw Error('Record unavailable');return {id};}},shaykhPrintProfiles:{findAll:async({filters})=>({records:rows.filter(r=>r.ownerId===filters.ownerId)}),create:async({record})=>{calls.push('create');rows.push({...record,id:'row'});},update:async({id,record})=>{calls.push('update');Object.assign(rows.find(r=>r.id===id),record);}},certificates:{findAll:async()=>({records:[]})}};
+const rpc=async(name,args)=>{calls.push(name);return {error:null};};
+const file=path.resolve('legacy/api/shaykhPrintProfile.ts'),mod=new Module(file);
+mod.filename=file;mod.paths=Module._nodeModulePaths(path.dirname(file));
+mod.require=(name)=>name==='zitejs/backend'?{createEndpoint:x=>x}:name==='zitejs/db'?{zite}:name==='../lib/admin'?{isAppAdmin:async email=>email==='admin'}:name==='../compat/context'?{context:()=>({client:{rpc},cache:new Map()})}:require(name);
+const {code}=swc.transformSync(fs.readFileSync(file,'utf8'),{filename:file,jsc:{parser:{syntax:'typescript'}},module:{type:'commonjs'}});mod._compile(code,file);
+const execute=(input,context)=>mod.exports.default.execute({input,context}),admin={user:{id:'admin-id',email:'admin'}},user={user:{id:'user-id',email:'user'}};
+const profile={footerLineStyles:'{"signature":"qari-zaka-v1"}',scientificQualification:'',showScientificQualification:true,printedName:'',teachingRole:'',madrasaName:'',madrasaPlace:'',centerStampText:'',showTeachingRole:true,showMadrasaName:true,showMadrasaPlace:true};
+(async()=>{
+    await execute({action:'save',ownerId:'guest:valid',profile},admin);assert.equal(rows[0].ownerId,'guest:valid');assert.deepEqual(calls,['create']);
+    const changed={...profile,footerLineStyles:'{}'};await execute({action:'save',ownerId:'guest:valid',profile:changed},admin);assert.equal(rows[0].footerLineStyles,'{}');assert.deepEqual(calls,['create','update']);
+    await assert.rejects(()=>execute({action:'save',ownerId:'guest:valid',profile},user),/Permission denied/);
+    await assert.rejects(()=>execute({action:'save',ownerId:'guest:missing',profile},admin),/unavailable/);
+    await execute({action:'save',profile},admin);assert.deepEqual(calls,['create','update','save_personal_issuer_profile']);assert.equal(rows.length,1);
+    await execute({action:'save',ownerId:'someone-else',profile},user);assert.equal(rows[1].ownerId,'user-id');
+    assert.equal((await execute({action:'get',ownerId:'guest:valid'},admin)).profile.footerLineStyles,'{}');
+    console.log('PASS guest profile authorization, persistence and personal save isolation');
+})().catch(e=>{console.error(e);process.exitCode=1;});

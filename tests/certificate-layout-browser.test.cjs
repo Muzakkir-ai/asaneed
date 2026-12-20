@@ -119,6 +119,15 @@ async function checkIPadSharePdf(page){
    if(input.action==='reset')settings=null;
    await request.fulfill({json:{saved:input.action==='save'}});
   });
+  await page.route('**/svg/qari-zaka.svg',r=>r.fulfill({contentType:'image/svg+xml',headers:{'access-control-allow-origin':'*'},body:fs.readFileSync('tests/fixtures/basmalah.svg')}));
+  const savedFooter=mock.footerProfile;
+  mock.footerProfile={...savedFooter,footerLineStyles:JSON.stringify({signature:'qari-zaka-v1'})};
+  await page.goto(url);
+  const signature=page.locator('.certificate-footer-name ~ div[role="img"] img[data-issuer-artwork="name"]');
+  await signature.waitFor();
+  const signatureBox=await signature.boundingBox(),nameBox=await page.locator('.certificate-footer-name').boundingBox();
+  assert.ok(signatureBox&&nameBox&&signatureBox.y>=nameBox.y+nameBox.height,'signature below issuer name');
+  mock.footerProfile=savedFooter;
   await page.goto(url);
   await installFixtureFrame(page);
   await page.locator('.print-area .certificate-footer').waitFor();

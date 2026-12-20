@@ -1,3 +1,4 @@
+import { QARI_ZAKA_SIGNATURE, QARI_ZAKA_SIGNATURE_BASE, readIssuerSignature } from '../lib/issuerSignature';
 import PrintSafeIssuerArtwork,{type ArtworkStatus} from './PrintSafeIssuerArtwork';
 import CertificateBorder from './CertificateBorder';
 import {MatnHeadingControls} from './MatnHeadingControls';
@@ -312,7 +313,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const issuerArtwork=activeArtwork.filter(a=>a.kind==='mashaykh'&&a.number===issuerNumber).sort((a,b)=>['name','line-02','line-03'].indexOf(a.line)-['name','line-02','line-03'].indexOf(b.line));
   const [issuerArtStatus,setIssuerArtStatus]=useState<ArtworkStatus>('loading'),[issuerArtRetry,setIssuerArtRetry]=useState(0);
   const hasNumberedArtwork=issuerArtwork.some(a=>a.line==='name');
-  const preparingIssuerArtwork=hasNumberedArtwork&&issuerArtStatus!=='ready';
+  const hasIssuerSignature=readIssuerSignature((isDraft||snapshotDetails?.footerProfile)?footerProfile.footerLineStyles:'')===QARI_ZAKA_SIGNATURE;const [signatureStatus,setSignatureStatus]=useState<ArtworkStatus>('loading'),[signatureRetry,setSignatureRetry]=useState(0);const preparingIssuerArtwork=(hasNumberedArtwork&&issuerArtStatus!=='ready')||(hasIssuerSignature&&signatureStatus!=='ready');
   const zakaullahArtwork=!!cert.additionalShaykh&&cert.additionalShaykh==='64dd31bc-7105-4732-8646-148f27fe7fca'&&!!assetBase();
   const footerLineStyle=(line:'name'|'qualification'|'teaching'|'place'):React.CSSProperties=>{
     let configured:Record<string,{bold?:boolean,size?:number}>={};
@@ -609,6 +610,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const inspectBatch=async():Promise<BatchPreflight|null|undefined>=>{
     if(printPermission==='blocked')throw Error(printMessage||'Certificate unavailable');
     if(hasNumberedArtwork&&issuerArtStatus==='error')throw Error('تعذر تجهيز رسم المجيز للطباعة');
+    if(hasIssuerSignature&&signatureStatus==='error')throw new Error('تعذر تحميل توقيع المجيز');
     if(printPermission!=='allowed'||!layoutChecked||preparingIssuerArtwork||!printArea.current)return undefined;
     if(!activeSanad?.chain?.trim()||!footerName||!cert.registrationNumber)throw Error('بيانات الشهادة غير مكتملة');
     if(isDraft&&(!draftData||draftData.source!=='current'))throw Error('تعذر التحقق من المصدر الحالي');
@@ -677,6 +679,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
           {isDraft&&draftData?.source==='saved'&&<span className="text-xs text-muted-foreground">سند محفوظ سابقًا</span>}
           <label className="flex items-center gap-2 text-sm font-semibold">اللون الأساسي <input type="color" disabled={!isDraft||!!previewPalette} value={borderColor} onChange={e=>setBorderColor(e.target.value)} className="h-9 w-12 rounded border disabled:cursor-default" /></label>
           <label className="flex items-center gap-2 text-sm font-semibold">اللون الثانوي <input type="color" disabled={!isDraft||!!previewPalette} value={accentColor} onChange={e=>setAccentColor(e.target.value)} className="h-9 w-12 rounded border disabled:cursor-default" /></label>
+          {hasIssuerSignature&&signatureStatus!=='ready'&&<span role="status" className="text-sm">{signatureStatus==='error'?<>تعذر تحميل توقيع المجيز <Button variant="outline" size="sm" onClick={()=>setSignatureRetry(v=>v+1)}>إعادة المحاولة</Button></>:'جارٍ تجهيز توقيع المجيز...'}</span>}
           {hasNumberedArtwork&&issuerArtStatus!=='ready'&&<span role="status" className="text-sm">{issuerArtStatus==='error'?<><span>تعذر تجهيز رسم المجيز للطباعة.</span><Button variant="outline" size="sm" onClick={()=>setIssuerArtRetry(v=>v+1)}>إعادة المحاولة</Button></>:'جارٍ تجهيز رسم المجيز للطباعة…'}</span>}
           {isDraft&&<Button variant="default" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={savePdf}>{exporting?'جارٍ التحضير…':'معاينة PDF بدون اعتماد'}</Button>}
           {isDraft?<Button disabled={readOnly||!!previewPalette||preparingIssuerArtwork||finalizing||overflow||!layoutChecked} onClick={()=>setConfirmFinal(true)}><CheckCircle2 className="h-4 w-4 me-2"/> {readOnly||previewPalette?'معاينة للقراءة فقط':'اعتماد نهائي'}</Button>:<>
@@ -857,6 +860,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
                       {(footerProfile.showTeachingRole && footerProfile.teachingRole?.trim() || footerProfile.showMadrasaName && footerProfile.madrasaName?.trim()) && <div className="certificate-footer-madrasa-line" style={footerLineStyle('teaching')}>{[footerProfile.showTeachingRole ? footerProfile.teachingRole.trim() : '',footerProfile.showMadrasaName ? footerProfile.madrasaName.trim() : ''].filter(Boolean).join(' ')}</div>}
                       {footerProfile.showMadrasaPlace && footerProfile.madrasaPlace?.trim() && <div className="certificate-footer-place" style={footerLineStyle('place')}>{footerProfile.madrasaPlace.trim()}</div>}
                       </>}
+                    {hasIssuerSignature&&<div role="img" aria-label="توقيع المجيز" style={{display:'flex',justifyContent:'center',marginTop:'2mm'}}><PrintSafeIssuerArtwork artwork={[{path:'svg/qari-zaka.svg',line:'name',width:55.28,height:21.8}]} base={QARI_ZAKA_SIGNATURE_BASE} primary={borderColor} secondary={accentColor} onStatus={setSignatureStatus} retry={signatureRetry}/></div>}
                     </td>
                     <td className="certificate-footer-left certificate-footer-signature"><div className="certificate-footer-dates"><FooterDateRow label="التــاريــخ:" date={hijriDate} suffix="هـ"/><FooterDateRow label="الــمـوافــق:" date={gregorianDate} suffix="م"/></div></td>
                   </tr>
