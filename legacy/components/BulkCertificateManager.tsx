@@ -10,7 +10,6 @@ import {MAX_BATCH,addA4Page,makePdfZip,safePdfName,saveBatchFile,shareBatchFile}
 type Props={filters:CertificateFilters;data:Data;readOnly:boolean;onClose:()=>void;onChanged:()=>void};
 type RowResult={id:string;message:string;ok:boolean};
 const pause=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
-const label=(c:Cert)=>c.studentName+' — '+c.qiraahName+' — '+c.registrationNumber;
 const message=(e:unknown)=>e instanceof Error?e.message:String(e);
 const readingKey=(c:Cert)=>c.qariId+'|'+c.rawi;
 const studentKey=(c:Cert)=>c.studentId||c.studentName;
@@ -19,7 +18,8 @@ const noOp=()=>{};
 export default function BulkCertificateManager({filters,data,readOnly,onClose,onChanged}:Props){
  const [records,setRecords]=useState<Cert[]>([]),[loading,setLoading]=useState(true);
  const [selected,setSelected]=useState<string[]>([]),[student,setStudent]=useState('all'),[reading,setReading]=useState('all'),[route,setRoute]=useState('all');
- const [active,setActive]=useState<Cert|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[progress,setProgress]=useState(0),[results,setResults]=useState<RowResult[]>([]);
+  const [issuer,setIssuer]=useState('all');
+   const [active,setActive]=useState<Cert|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[progress,setProgress]=useState(0),[results,setResults]=useState<RowResult[]>([]);
  const [readyFile,setReadyFile]=useState<{bytes:Uint8Array;name:string;type:string}|null>(null);
  const [plan,setPlan]=useState<{revision:string;items:BatchPreflight[]}|null>(null),[confirmed,setConfirmed]=useState(false),[attempt,setAttempt]=useState(0);
  const approvedSelection=useRef<string[]>([]);
@@ -48,8 +48,9 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
  const students=Array.from(new Map(records.map(c=>[studentKey(c),c.studentName])).entries());
  const readings=Array.from(new Map(records.map(c=>[readingKey(c),c.rawi||c.qiraahName])).entries());
  const routes=Array.from(new Set(records.map(c=>c.qiraahName)));
- const visible=records.filter(c=>(student==='all'||studentKey(c)===student)&&(reading==='all'||readingKey(c)===reading)&&(route==='all'||c.qiraahName===route));
- const resetPlan=()=>{setReadyFile(null);setPlan(null);setConfirmed(false);setResults([]);setError('');};
+  const issuers=Array.from(new Map(records.map(c=>[c.issuerKey,c.shaykhName])).entries());
+  const visible=records.filter(c=>(student==='all'||studentKey(c)===student)&&(reading==='all'||readingKey(c)===reading)&&(route==='all'||c.qiraahName===route)&&(issuer==='all'||c.issuerKey===issuer));
+   const resetPlan=()=>{setReadyFile(null);setPlan(null);setConfirmed(false);setResults([]);setError('');};
  const changeSelection=(ids:string[])=>{if(ids.length>MAX_BATCH){setError('الحد الأقصى ٦٠ شهادة في الدفعة');return;}setSelected(ids);resetPlan();};
  const allDraft=chosen.length>0&&chosen.every(c=>c.publicationStatus==='draft');
  const allFinal=chosen.length>0&&chosen.every(c=>c.publicationStatus==='final');
@@ -125,13 +126,14 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
   <p className="text-sm text-muted-foreground">اختر الشهادات من نتائج التصفية. الفحص يعيد قراءة السند الحالي دون تغيير بيانات الشهادة.</p>
   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
   {loading?<p role="status">جارٍ تحميل جميع الصفحات…</p>:<>
-   <div className="grid gap-2 sm:grid-cols-3">
+   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
     <label>الطالب<select disabled={!!busy} className="block w-full rounded border bg-background p-2" value={student} onChange={e=>setStudent(e.target.value)}><option value="all">الكل</option>{students.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     <label>الرواية<select disabled={!!busy} className="block w-full rounded border bg-background p-2" value={reading} onChange={e=>setReading(e.target.value)}><option value="all">الكل</option>{readings.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     <label>القراءة والطريق<select disabled={!!busy} className="block w-full rounded border bg-background p-2" value={route} onChange={e=>setRoute(e.target.value)}><option value="all">الكل</option>{routes.map(name=><option key={name}>{name}</option>)}</select></label>
-   </div>
+      <label>الشيخ<select disabled={!!busy} className="block w-full rounded border bg-background p-2" value={issuer} onChange={e=>setIssuer(e.target.value)}><option value="all">الكل</option>{issuers.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+         </div>
    <div className="flex flex-wrap items-center gap-2"><Button disabled={!!busy} variant="outline" onClick={()=>changeSelection([...new Set([...selected,...visible.map(c=>c.id)])])}>اختيار جميع النتائج الظاهرة</Button><Button disabled={!!busy} variant="outline" onClick={()=>changeSelection([])}>إلغاء الاختيار</Button><Button disabled={!!busy} variant="outline" onClick={()=>setAttempt(v=>v+1)}>تحديث القائمة</Button><span>{chosen.length} / {MAX_BATCH} شهادة مختارة</span></div>
-   <div className="max-h-96 overflow-auto divide-y border rounded-md">{visible.map(c=><label key={c.id} className="flex gap-2 items-start p-2 cursor-pointer"><input type="checkbox" checked={selected.includes(c.id)} disabled={!!busy} onChange={e=>changeSelection(e.target.checked?[...selected,c.id]:selected.filter(id=>id!==c.id))}/><span className="flex-1">{label(c)}<small className="block text-muted-foreground">{c.shaykhName} · {c.publicationStatus==='draft'?'مسودة':'نهائية'}</small></span><span className={results.find(r=>r.id===c.id)?.ok?'text-green-700':'text-destructive'}>{results.find(r=>r.id===c.id)?.message}</span></label>)}</div>
+   <div className="max-h-96 overflow-auto divide-y border rounded-md">{visible.map(c=><label key={c.id} className="flex gap-2 items-start p-2 cursor-pointer"><input type="checkbox" checked={selected.includes(c.id)} disabled={!!busy} onChange={e=>changeSelection(e.target.checked?[...selected,c.id]:selected.filter(id=>id!==c.id))}/><span className="min-w-0 flex-1 space-y-1"><span className="flex flex-wrap gap-x-4 gap-y-1"><span className="font-medium">{c.studentName}</span><span dir="ltr">{c.registrationNumber}</span></span><span className="block whitespace-normal break-words">{c.qiraahName}</span>><small className="block text-muted-foreground">{c.shaykhName} · {c.publicationStatus==='draft'?'مسودة':'نهائية'}</small></span><span className={results.find(r=>r.id===c.id)?.ok?'text-green-700':'text-destructive'}>{results.find(r=>r.id===c.id)?.message}</span></label>)}</div>
    <div className="flex gap-2 flex-wrap">
     <Button disabled={!!busy||!chosen.length} onClick={preflight}>فحص جاهزية الطباعة</Button>
     <Button disabled={!!busy||!allFinal} variant="outline" onClick={()=>exportFiles(false)}>PDF موحد</Button>
