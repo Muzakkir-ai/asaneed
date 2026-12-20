@@ -357,6 +357,7 @@ async function checkIPadSharePdf(page){
    await qPage.reload();
    await qPage.locator('.certificate-settings-panel[role="alert"]').waitFor();
    assert.equal(await qPage.getByRole('button',{name:'معاينة PDF بدون اعتماد'}).isDisabled(),true);
+   assert.equal(await qPage.locator('.certificate-body-content').evaluate(el=>Number(el.dataset.sanadAutofitStep)),0,'dense sanad is never enlarged or shrunk');
    assert.equal(await qPage.locator('.certificate-qr-code').count(),0);
    await qPage.route('**/api/workspace/certificatePrintAuthorization',request=>
     request.fulfill({json:{allowed:true,message:''}}));
@@ -465,6 +466,13 @@ async function checkIPadSharePdf(page){
      return {reading:inspect('.certificate-reading-clause'),prophet:inspect('.certificate-draft-prophet-color .certificate-prophet-chain')};
     });
     const draftColors=await colors();
+    const fitMetrics=()=>prophetPage.evaluate(()=>{const body=document.querySelector('.certificate-body-content'),sanad=document.querySelector('.certificate-composed-sanad'),footer=document.querySelector('.certificate-footer'),p=document.querySelector('.print-area');return {step:Number(body.dataset.sanadAutofitStep),font:parseFloat(getComputedStyle(sanad).fontSize),line:parseFloat(getComputedStyle(sanad).lineHeight),gap:(footer.getBoundingClientRect().top-body.getBoundingClientRect().bottom)/(p.getBoundingClientRect().width/297),text:sanad.textContent,footerY:(footer.getBoundingClientRect().bottom-p.getBoundingClientRect().top)/(p.getBoundingClientRect().width/297)};});
+    await prophetPage.waitForFunction(()=>Number(document.querySelector('.certificate-body-content')?.dataset.sanadAutofitStep)>0);
+    const draftFit=await fitMetrics();
+    const baseGap=await prophetPage.evaluate(()=>{const b=document.querySelector('.certificate-body-content'),f=document.querySelector('.certificate-footer'),p=document.querySelector('.print-area'),font=b.style.getPropertyValue('--sanad-auto-font'),line=b.style.getPropertyValue('--sanad-auto-line');b.style.setProperty('--sanad-auto-font','1');b.style.setProperty('--sanad-auto-line','1');const gap=(f.getBoundingClientRect().top-b.getBoundingClientRect().bottom)/(p.getBoundingClientRect().width/297);b.style.setProperty('--sanad-auto-font',font);b.style.setProperty('--sanad-auto-line',line);return gap;});
+    assert.ok(draftFit.gap<baseGap,'auto-fit reduces whitespace without moving the footer');
+    assert.ok(draftFit.step>0&&draftFit.step<=10&&draftFit.gap>=5,'short sanad enlarges within safety gap');
+    assert.ok(draftFit.font>9.5*96/72&&draftFit.line>16*96/72,'short sanad increases both font and line spacing');
     assert.equal(await prophetPage.locator('.certificate-fixed-content .certificate-modern-footer').count(),1,'draft enables safe footer layout');
     const approve=prophetPage.getByRole('button',{name:'اعتماد نهائي',exact:true});
     await approve.waitFor();
@@ -476,6 +484,11 @@ async function checkIPadSharePdf(page){
      const nodes=[...document.querySelectorAll('.certificate-draft-prophet-color .certificate-prophet-chain')];return nodes.length>0&&nodes.every(n=>getComputedStyle(n).color===expected);
     },rgb(primary));
     assert.deepEqual(await colors(),draftColors,'final approval retains exact reading/Prophet text and styles');
+    await prophetPage.waitForFunction(step=>Number(document.querySelector('.certificate-body-content')?.dataset.sanadAutofitStep)===step,draftFit.step);
+    const finalFit=await fitMetrics();
+    for(const key of ['step','font','line','text'])assert.equal(finalFit[key],draftFit[key],'final snapshot freezes '+key);
+    assert.ok(Math.abs(finalFit.footerY-draftFit.footerY)<1,'issuer footer remains pinned');
+    console.log('SANAD_AUTO_FIT_PASS',JSON.stringify({step:finalFit.step,font:finalFit.font,line:finalFit.line,gap:finalFit.gap}));
     assert.equal(await prophetPage.locator('.certificate-fixed-content .certificate-modern-footer').count(),1,'new final snapshot retains safe footer layout');
     assert.equal(finalizationRequests,useRich?2:1);
     console.log('FINAL_EMPHASIS_PASS',JSON.stringify({rich,primary,secondary}));
@@ -488,6 +501,7 @@ async function checkIPadSharePdf(page){
     await historicalFooter.waitFor();
     assert.equal(await historicalFooter.evaluate(el=>el.classList.contains('certificate-modern-footer')),false,'older fixed-layout snapshots retain original footer');
     assert.ok(Math.abs(await historicalFooter.evaluate(el=>el.offsetHeight)-32*96/25.4)<1,'older fixed-layout footer stays 32mm');
+    assert.equal(await prophetPage.locator('.certificate-body-content').evaluate(el=>Number(el.dataset.sanadAutofitStep||0)),0,'historical snapshot remains unscaled');
     console.log('HISTORICAL_FOOTER_PASS');
    }
   }finally{await prophetPage.close();}
@@ -516,7 +530,7 @@ async function checkIPadSharePdf(page){
     if(endpoint==='certificateBatch'){
      if(input.action==='revision')return route.fulfill({json:{revision}});
      approvals++;assert.equal(input.revision,revision);assert.equal(input.items.length,3);
-     for(const item of input.items){const r=records.find(c=>c.id===item.certificateId);const preview=makePreview(r.id);assert.equal(item.expectedChain,preview.chain);assert.match(item.expectedPreview,/^[0-9a-f]{64}$/);r.publicationStatus='final';r.snapshotChain=preview.chain;r.snapshotHeading=preview.heading;r.snapshotFormatting=JSON.stringify({sanadEmphasisVersion:1,headerPosition:'fixed',footerWidthLinked:true,settings:item.settings,footerProfile:preview.footerProfile,issuerDisplayName:preview.issuerName,printMode:'number'});}
+     for(const item of input.items){const r=records.find(c=>c.id===item.certificateId);const preview=makePreview(r.id);assert.equal(item.expectedChain,preview.chain);assert.match(item.expectedPreview,/^[0-9a-f]{64}$/);assert.ok(item.settings.sanadAutoFitStep>0&&item.settings.sanadAutoFitStep<=10,'batch freezes auto-fit');r.publicationStatus='final';r.snapshotChain=preview.chain;r.snapshotHeading=preview.heading;r.snapshotFormatting=JSON.stringify({sanadEmphasisVersion:1,headerPosition:'fixed',footerWidthLinked:true,settings:item.settings,footerProfile:preview.footerProfile,issuerDisplayName:preview.issuerName,printMode:'number'});}
      return route.fulfill({json:{finalized:ids}});
     }
     throw Error('Unexpected fixture endpoint '+endpoint);

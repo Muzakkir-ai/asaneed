@@ -14,6 +14,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),Module=require(
  assert.deepEqual(frozen.settings,settings);
  assert.equal(Object.hasOwn(frozen,'printMode'),false,'legacy clients cannot choose the new snapshot presentation');
  const certificateDraft=await load('legacy/api/certificateDraftFormatting.ts');
+ for(const sanadAutoFitStep of [0,1,10]){
+  const fitted={...settings,sanadAutoFitStep};
+  assert.equal(final.inputSchema.parse({certificateId:'draft',settings:fitted}).settings.sanadAutoFitStep,sanadAutoFitStep);
+  assert.equal(certificateDraft.inputSchema.parse({certificateId:'draft',action:'save',settings:fitted}).settings.sanadAutoFitStep,sanadAutoFitStep);
+ }
+ for(const sanadAutoFitStep of [-1,11,0.5,NaN,Infinity]){
+  const fitted={...settings,sanadAutoFitStep};
+  assert.equal(final.inputSchema.safeParse({certificateId:'draft',settings:fitted}).success,false);
+  assert.equal(certificateDraft.inputSchema.safeParse({certificateId:'draft',action:'save',settings:fitted}).success,false);
+ }
  for(const contentScalePercent of [50,85,100,125,150]){
   const scaled={...settings,contentScalePercent};
   assert.equal(certificateDraft.inputSchema.parse({certificateId:'draft',action:'save',settings:scaled}).settings.contentScalePercent,contentScalePercent);
