@@ -1,3 +1,7 @@
+## Riwayah closing-line alignment — 20 December 2026
+
+Draft previews and newly approved snapshots identify the conclusion from the section text or standard closing wording. The last paragraph follows the conclusion alignment (center by default) even when the prayer occupies a separate rich-text paragraph. Existing snapshots without the marker keep their original rendering. No migration. Local synthetic Chrome tests measured the Ibn Jammaz closing prayer in preview and print, checked Qalun alignment during bulk PDF capture and exercised PDF/ZIP downloads. Ordered-sanad tests cover templates, older wording and absent conclusions. No live certificate or physical printer tested.
+
 ## Draft spacing enabled by default — 20 December 2026
 
 Local follow-up to PR #201 (e626fd5). New, existing and reset drafts use automatic gap reduction unless the issuer explicitly saves reduceGaps=false. Bulk preflight uses the same default and freezes the measured steps for PDF/ZIP export. Final certificates only replay recorded adjustments. No migration or existing record edits. Local Chrome fixtures passed for older draft settings, saved opt-out, preview, print, and a mixed three-certificate bulk PDF/ZIP with an overflowing rich sanad. No live records or physical printers tested.
