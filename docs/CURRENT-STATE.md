@@ -1,3 +1,7 @@
+## Rich certificate section gaps — 20 December 2026
+
+Local follow-up to deployed PR #200 (f383fc5). With paragraph fitting enabled, an overflowing rich sanad now reduces the blank lines after the introduction and before the conclusion first. New approvals freeze this reduction independently. Older snapshots keep their original spacing. Synthetic Chrome preview and print measured 5.64/6.70 mm before fitting and 2.26/3.32 mm after, with unchanged font size and line height. A4 PDF and draft settings tests passed. No live certificate or physical printer tested.
+
 ## Optional paragraph fitting — 20 December 2026
 
 No database changes. Under تنسيق الشهادة → متن السند, drafts can reduce paragraph gaps on vertical overflow in 10% steps down to zero. The option starts off. Drafts remeasure from the authored gaps, new finalizations freeze the selected step, and older snapshots retain their original spacing. Short-sanad enlargement and overflow guards remain active.

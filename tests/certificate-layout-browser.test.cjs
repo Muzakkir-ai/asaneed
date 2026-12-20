@@ -260,6 +260,7 @@ async function checkIPadSharePdf(page){
    await qPage.route('**/api/workspace/certificateDraftPreview',request=>{
     const formatting=JSON.parse(qMock.formatting);
     if(qSaved)formatting.settings=qSaved;
+    if(qMock.chain.startsWith('مقدمة الاختبار'))formatting.phrases=[{text:'مقدمة الاختبار',scope:'مقدمة الاختبار',start:0,end:14,font:'KSA Regular',size:9,color:'charcoal',rich:[]}];
     const chain=denseQiraat?qMock.chain+'\n'+Array(120).fill('عَنِ الشَّيْخِ الاختباريِّ بِالسَّنَدِ المُتَّصِلِ.').join(' '):qMock.chain;
     request.fulfill({json:{...qMock,chain,formatting:JSON.stringify(formatting)}});
    });
@@ -396,6 +397,41 @@ async function checkIPadSharePdf(page){
    await qPage.waitForTimeout(150);
    assert.deepEqual(await metrics(),short);
    const originalChain=qMock.chain;
+   // Rich text uses empty lines at the two section boundaries, with no explicit margins.
+   qMock.chain=['مقدمة الاختبار','',...Array(16).fill('عن الشيخ بالسند المتصل.'),'','هذا، وأوصيه بتقوى الله.'].join('\n');
+   await qPage.reload();
+   await qPage.locator('.certificate-settings-panel').first().locator('summary').first().click();
+   const sectionMetrics=()=>qPage.locator('[data-section-gap]').evaluateAll(nodes=>nodes.map(node=>{
+    const prev=node.previousElementSibling,next=node.nextElementSibling;
+    const mm=node.closest('.print-area').getBoundingClientRect().width/297;
+    return {gap:(next.getBoundingClientRect().top-prev.getBoundingClientRect().bottom)/mm,
+     type:[prev,next].map(n=>[n.textContent,getComputedStyle(n).fontSize,getComputedStyle(n).lineHeight])};
+   }));
+   await qPage.locator('[data-section-gap]').first().waitFor({state:'attached'});
+   await qPage.evaluate(()=>document.fonts.ready);
+   await qPage.waitForTimeout(250);
+   console.log('SECTION_BASE',(await sectionMetrics()).map(s=>s.gap));
+   await warning.waitFor({timeout:3000});
+   const beforeSections=await sectionMetrics();
+   assert.equal(beforeSections.length,2);
+   await compact.check();
+   await warning.waitFor({state:'hidden',timeout:3000});
+   for(const media of ['screen','print']){
+    await qPage.emulateMedia({media});
+    const sections=await sectionMetrics();
+    for(const [i,section] of sections.entries()){
+     assert.ok(section.gap>=0&&section.gap<beforeSections[i].gap);
+     assert.deepEqual(section.type,beforeSections[i].type);
+    }
+    console.log('SECTION_FIT_PASS',media,sections.map(s=>s.gap));
+   }
+   await checkPrintPdf(qPage,'section-gaps');
+   await Promise.all([qPage.waitForResponse(r=>r.url().includes('certificateDraftFormatting')),qPage.getByRole('button',{name:'حفظ التنسيق'}).click()]);
+   assert.ok(qSaved.sectionFitStep>0&&qSaved.sectionFitStep<=10);
+   assert.equal(qSaved.sanadAutoFitStep,0);
+   assert.equal(qSaved.paragraphFitStep,0);
+   qSaved=null;
+   await checkDownloadPdf(qPage);
    qMock.chain=Array(15).fill('قرأ الطالب على الشيخ بالسند المتصل.').join('\n\n');
    await qPage.reload();
    await qPage.locator('.certificate-settings-panel').first().locator('summary').first().click();

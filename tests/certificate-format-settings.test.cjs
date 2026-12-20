@@ -24,12 +24,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),Module=require(
   assert.equal(final.inputSchema.safeParse({certificateId:'draft',settings:fitted}).success,false);
   assert.equal(certificateDraft.inputSchema.safeParse({certificateId:'draft',action:'save',settings:fitted}).success,false);
  }
- for(const paragraphFitStep of [0,1,10,-1,11,0.5,NaN,Infinity]){
-  const fitted={...settings,paragraphFitStep};
+ for(const key of ["paragraphFitStep","sectionFitStep"])for(const step of [0,1,10,-1,11,0.5,NaN,Infinity]){
+  const fitted={...settings,[key]:step};
   for(const endpoint of [final,certificateDraft]){
    const result=endpoint.inputSchema.safeParse({certificateId:'draft',action:'save',settings:fitted});
-   assert.equal(result.success,[0,1,10].includes(paragraphFitStep));
-   if(result.success)assert.equal(result.data.settings.paragraphFitStep,paragraphFitStep);
+   assert.equal(result.success,[0,1,10].includes(step));
+   if(result.success)assert.equal(result.data.settings[key],step);
   }
  }
  for(const contentScalePercent of [50,85,100,125,150]){
