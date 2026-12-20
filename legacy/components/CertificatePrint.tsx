@@ -340,6 +340,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   // Negative mm = move upward; positive mm = move downward.
   const [headingOffsetMm,setHeadingOffsetMm]=useState(0);
   const [footerOffsetMm,setFooterOffsetMm]=useState(0);
+  const [signatureOffsetMm,setSignatureOffsetMm]=useState(isDraft?-1:0);
   const [contentScalePercent,setContentScalePercent]=useState(100);
   const contentLayout=useRef<HTMLDivElement>(null);
   const sharedHeading=!!matnDocument&&(isDraft||!!matnDocument.heading);
@@ -432,7 +433,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   // identical to its previously loaded value (local unsaved edits may exist).
   const loadFormatting=(raw:string|undefined)=>{
     setHeadingOverride(undefined);setQiraatHeading(undefined);setTypography(defaults);setStyledPhrases([]);setSharedPhrases([]);
-    setHeadingOffsetMm(0);setFooterOffsetMm(0);setContentScalePercent(100);
+    setHeadingOffsetMm(0);setFooterOffsetMm(0);setContentScalePercent(100);setSignatureOffsetMm(isDraft?-1:0);
     setBorderColor('#926e35');setAccentColor('#075f69');
     if(!raw)return;
     try{
@@ -444,6 +445,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
         setTypography(saved.settings.typography||defaults);
         setHeadingOffsetMm(saved.settings.headingOffsetMm??0);
         setFooterOffsetMm(saved.settings.footerOffsetMm??0);
+        const savedSignatureOffset=saved.settings.signatureOffsetMm;setSignatureOffsetMm(Number.isFinite(savedSignatureOffset)?Math.max(-2,Math.min(0,savedSignatureOffset)):(isDraft?-1:0));
         const savedScale=saved.settings.contentScalePercent;
         setContentScalePercent(Number.isFinite(savedScale)?Math.max(50,Math.min(150,savedScale)):100);
         setStyledPhrases(saved.settings.phrases||[]);
@@ -584,7 +586,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     finally{printArea.current?.classList.remove('certificate-export-original-paper');setExporting(false);}
   };
   const areaStyle=(area:Area):React.CSSProperties=>{const t=typography[area],scale=(t.scalePercent??100)/100,fit=autoFitApplicable&&(area==='sanad'||area==='conclusion');return {fontFamily:`'${t.font}', serif`,fontWeight:t.font==='Sakkal Kitab'?700:undefined,fontSynthesis:t.font==='Sakkal Kitab'?'none':undefined,fontSize:fit?`calc(${(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt * var(--sanad-auto-font, 1))`:`${(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`,lineHeight:fit?(t.lineSpacing?`calc(${t.lineSpacing} * var(--sanad-auto-line, 1))`:area==='sanad'?`calc(${16*scale}pt * var(--sanad-auto-line, 1))`:undefined):t.lineSpacing??(area==='sanad'?`${16*scale}pt`:undefined),color:resolvedColor(t.color,borderColor,accentColor),textAlign:(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),textAlignLast:t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),textIndent:t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined,'--certificate-text-scale':fit?`calc(${scale} * var(--sanad-auto-font, 1))`:scale,'--certificate-paragraph-gap':t.paragraphSpacing!==undefined?`${t.paragraphSpacing}pt`:undefined,'--certificate-alignment':(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),'--certificate-last-alignment':t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),'--certificate-line-height':t.lineSpacing?`${t.lineSpacing*(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`:undefined,'--certificate-first-indent':t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined} as React.CSSProperties;};
-  const printSettings=()=>{const next={...typography};for(const area of ['sanad','conclusion'] as const)next[area]={...next[area],alignment:'justify',lastLineAlignment:next[area].lastLineAlignment??(next[area].alignment==='center'||area==='conclusion'?'center':'right')};if(matnDocument){const {svgHeightPt,headingGapMm,scalePercent,...reading}=next.reading;next.reading=reading;}return {borderColor,accentColor,headingOffsetMm,footerOffsetMm,contentScalePercent,...(autoFitApplicable?{sanadAutoFitStep:sanadFitStep.current}:{}),typography:next,phrases:styledPhrases,...(!matnDocument?{qiraatHeading:qiraatHeading??null}:{}),...(matnDocument?{matnHeading:headingOverride===undefined?(typography.reading.svgHeightPt!==undefined||typography.reading.headingGapMm!==undefined||typography.reading.scalePercent!==undefined?resolvedHeading:null):headingOverride}:{})};};
+  const printSettings=()=>{const next={...typography};for(const area of ['sanad','conclusion'] as const)next[area]={...next[area],alignment:'justify',lastLineAlignment:next[area].lastLineAlignment??(next[area].alignment==='center'||area==='conclusion'?'center':'right')};if(matnDocument){const {svgHeightPt,headingGapMm,scalePercent,...reading}=next.reading;next.reading=reading;}return {borderColor,accentColor,headingOffsetMm,footerOffsetMm,signatureOffsetMm,contentScalePercent,...(autoFitApplicable?{sanadAutoFitStep:sanadFitStep.current}:{}),typography:next,phrases:styledPhrases,...(!matnDocument?{qiraatHeading:qiraatHeading??null}:{}),...(matnDocument?{matnHeading:headingOverride===undefined?(typography.reading.svgHeightPt!==undefined||typography.reading.headingGapMm!==undefined||typography.reading.scalePercent!==undefined?resolvedHeading:null):headingOverride}:{})};};
   const saveFormat=async()=>{
     if(!isDraft||readOnly||previewPalette||savingFormat)return;
     if(measureOverflow()){toast.error('أصلح تداخل النص أو التذييل قبل حفظ التنسيق');return;}
@@ -743,6 +745,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
                     setFooterOffsetMm(Math.max(-15,Math.min(4,e.target.valueAsNumber)));
                   }}/>
               </label>
+              {hasIssuerSignature&&<label className="flex items-center justify-between gap-2 text-sm">موضع التوقيع عموديًا (مم)<input aria-label="موضع التوقيع عموديًا" type="number" min={-2} max={0} step={0.5} className="ms-2 w-24 rounded border bg-background p-2" value={signatureOffsetMm} onChange={e=>{if(Number.isFinite(e.target.valueAsNumber))setSignatureOffsetMm(Math.max(-2,Math.min(0,e.target.valueAsNumber)));}}/></label>}
             </div>
             <p className="text-xs text-muted-foreground">− لأعلى · + لأسفل · يُمنع الحفظ عند التداخل.</p>
           </details>
@@ -862,7 +865,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
                       </>}
                     </td>
                     <td className="certificate-footer-left certificate-footer-signature">
-                    {hasIssuerSignature&&<div role="img" aria-label="توقيع المجيز" style={{display:'flex',justifyContent:'center',marginTop:'2mm'}}><PrintSafeIssuerArtwork artwork={[{path:'svg/qari-zaka.svg',line:'name',width:55.28,height:21.8}]} heightMm={7.5} base={QARI_ZAKA_SIGNATURE_BASE} onStatus={setSignatureStatus} retry={signatureRetry}/></div>}
+                    {hasIssuerSignature&&<div role="img" aria-label="توقيع المجيز" style={{display:'flex',justifyContent:'center',marginTop:`${2+signatureOffsetMm}mm`,marginBottom:`${-signatureOffsetMm}mm`}}><PrintSafeIssuerArtwork artwork={[{path:'svg/qari-zaka.svg',line:'name',width:55.28,height:21.8}]} heightMm={7.5} base={QARI_ZAKA_SIGNATURE_BASE} onStatus={setSignatureStatus} retry={signatureRetry}/></div>}
                       <div className="certificate-footer-dates"><FooterDateRow label="التــاريــخ:" date={hijriDate} suffix="هـ"/><FooterDateRow label="الــمـوافــق:" date={gregorianDate} suffix="م"/></div></td>
                   </tr>
                 </tbody>
