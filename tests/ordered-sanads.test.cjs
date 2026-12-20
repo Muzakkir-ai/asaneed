@@ -36,7 +36,7 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
    .map(([id,name])=>({id,name,display_name:'',archived:false})),prefixContinuations:[],reviewedPersonalGraphs:[]};
  const mocks={'zitejs/backend':{createEndpoint:definition=>definition},'zitejs/db':{zite:db},'../lib/admin':{isAppAdmin:async()=>admin},
   '../compat/context':{context:()=>({client})},'../../lib/sanad-library':{loadBuilderLibrary:async()=>library},
-  '../lib/certificateRegistration':{ensureCertificateRegistration:reserve??(async()=>'2601-0101')},'../lib/shahadaSequence':{nextShahadaNumber:async()=>1},
+  '../lib/certificateRegistration':{ensureCertificateRegistration:async id=>{const number=reserve?await reserve(id):'2601-0101';const row=certs.find(c=>c.id===id);if(row)row.registrationNumber=number;return number;}},'../lib/trustedFinalization':{finalizationRevision:async ids=>{assert.equal(ids.length,1);return 'a'.repeat(64);},commitPreparedSnapshots:async(items,revision)=>{assert.equal(revision,'a'.repeat(64));assert.equal(items.length,1);assert.ok(items[0].registrationNumber);await client.rpc('finalize_certificate',{certificate_id:items[0].certificateId,snapshot:items[0].snapshot});return [items[0].certificateId];}},'../lib/shahadaSequence':{nextShahadaNumber:async()=>1},
   './certificateAppearance':{personalAppearance:async()=>null}};
  const cache=new Map();
  function load(file){

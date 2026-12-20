@@ -796,6 +796,25 @@ select:not([multiple]):not([size]):dir(rtl){background-position:left 12px center
   min-height:36mm;
   max-height:36mm;
 }
+/* Drafts and new snapshots may grow upwards to accommodate the real
+   signing content. Older immutable snapshots retain their original geometry.
+   The existing overlap and page-boundary checks still reject unsafe layouts. */
+.certificate-fixed-content .certificate-footer.certificate-modern-footer {
+  height:auto;
+  max-height:none;
+}
+.certificate-fixed-content .certificate-modern-footer .certificate-footer-table {
+  height:auto;
+  flex:1 0 auto;
+}
+/* Arabic descenders may extend below a CSS line box. Inset the text and
+   registration together without hiding overflow or relaxing safety checks. */
+.certificate-fixed-content .certificate-modern-footer .certificate-footer-table .certificate-footer-details > td {
+  padding-bottom:1.25mm !important;
+}
+.certificate-fixed-content .certificate-modern-footer .certificate-footer-table .certificate-footer-details > td.certificate-footer-number-only > .certificate-footer-verification {
+  bottom:1.25mm !important;
+}
 .certificate-scaled-content .certificate-numbered-artwork > img,
 .certificate-scaled-content .certificate-numbered-artwork > span,
 .certificate-scaled-content .certificate-zakaullah-line {

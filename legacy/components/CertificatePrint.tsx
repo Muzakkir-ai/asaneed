@@ -14,7 +14,9 @@ import {certificateFooterLift} from '../lib/certificateFooterLift';
 import {certificateOverflows} from '../lib/printOverflow';
 import type {Artwork} from '../lib/artworkCatalog';
 import RegistrationNumber from './RegistrationNumber';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useImperativeHandle } from 'react';
+import {captureBulkPage,previewDigest} from '../lib/bulkCertificateFiles';
+import type {FinalizeCertificateInputType} from '../lib/api';
 import {currentArtwork,currentArtworkBase,assetBase} from '../lib/assets';
 import { exportCertificatePdf } from '../lib/exportPdf';
 import { Toaster } from '@project/components/ui/sonner';
@@ -45,7 +47,9 @@ function FooterDateRow({label,date,suffix}:{label:string;date:string;suffix:stri
     <span className="certificate-date-suffix">{suffix}</span>
   </div>;
 }
-type Props = { previewPalette?:{primaryColor:string;secondaryColor:string};readOnly?:boolean;cert: Cert; sanad?: Data['asaneed'][0]; shaykhName: string; onClose: () => void; onFinalized:(result:{chain:string;heading:string;formatting:string})=>void };
+export type BatchPreflight={certificateId:string;registrationNumber:string;expectedChain:string;expectedPreview:string;settings:FinalizeCertificateInputType['settings']};
+export type CertificateBatchControl={inspect:()=>Promise<BatchPreflight|null|undefined>;capture:()=>Promise<string>};
+type Props = { batchControl?:React.Ref<CertificateBatchControl>;previewPalette?:{primaryColor:string;secondaryColor:string};readOnly?:boolean;cert: Cert; sanad?: Data['asaneed'][0]; shaykhName: string; onClose: () => void; onFinalized:(result:{chain:string;heading:string;formatting:string})=>void };
 const quranicVerse = 'ﲃﲄﲅﲆ۞ﲈﲉﲊﲋ۞';
 const hadiths = [
   '«خَيرُكُم مَن تَعَلَّم القُرآنَ وَعَلَّمَهُ»',
@@ -238,8 +242,10 @@ const defaults:Record<Area,Typography> = {
   conclusion:{font:'KSA Regular',size:9,color:'primary'},
   shaykh:{font:'KSA Regular',size:17,color:'secondary'},
 };
-export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onFinalized,readOnly=false,previewPalette }: Props) {
+export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onFinalized,readOnly=false,previewPalette,batchControl }: Props) {
   const isDraft=cert.publicationStatus==='draft';
+  // Frozen opt-in: never reinterpret historical snapshots using a later style rule.
+  const modernSanadEmphasis=isDraft||(()=>{try{return JSON.parse(cert.snapshotFormatting||'{}').sanadEmphasisVersion===1;}catch{return false;}})();
   // Existing issued snapshots may use QR or omit the registration number.
   const printMode=(()=>{
     if(isDraft)return 'number';
@@ -284,7 +290,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const historicalQrPlaceholderUrl='https://asaneed.vercel.app/verify/demo';
   const snapshotDetails=(()=>{
     if(isDraft||!cert.snapshotFormatting)return null;
-    try{return JSON.parse(cert.snapshotFormatting) as {footerProfile?:PrintProfile;issuerDisplayName?:string;artworkSnapshot?:{base:string;artwork:Artwork[];issuerNumber:string}};}catch{return null;}
+    try{return JSON.parse(cert.snapshotFormatting) as {footerProfile?:PrintProfile;issuerDisplayName?:string;artworkSnapshot?:{base:string;artwork:Artwork[];issuerNumber:string};settings?:{sanadAutoFitStep?:number}};}catch{return null;}
   })();
   const [finalFooterProfile,setFinalFooterProfile]=useState<PrintProfile>(blankPrintProfile);
   useEffect(()=>{
@@ -321,7 +327,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const fixedContentLayout=isDraft||(()=>{try{return JSON.parse(cert.snapshotFormatting||'{}').settings?.contentScalePercent!==undefined;}catch{return false;}})();
   const modernMatnLayout=isDraft||!!(()=>{try{return JSON.parse(cert.snapshotFormatting||'{}').matnHeadingArtwork;}catch{return false;}})();
   const routeEmphasis=(()=>{try{return JSON.parse((isDraft?draftData?.formatting:cert.snapshotFormatting)||'{}').routeEmphasis||{};}catch{return {};}})();
-  const sanadBody = activeSanad?.chain ? highlightCertificateNames(activeSanad.chain.replace(/^【بيان القراءة:[^】]+】\s*/, ''),footerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,isDraft) : undefined;
+  const sanadBody = activeSanad?.chain ? highlightCertificateNames(activeSanad.chain.replace(/^【بيان القراءة:[^】]+】\s*/, ''),footerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,modernSanadEmphasis) : undefined;
   const hijriDate=certificateDate(cert.completionDate,'islamic-umalqura',cert.hijriDayOffset);
   const gregorianDate=certificateDate(cert.completionDate,'gregory');
   const [borderColor,setBorderColor]=useState('#926e35');
@@ -348,9 +354,45 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const footerArea=useRef<HTMLDivElement>(null);
   const [centerFits,setCenterFits]=useState(true);
   const [overflow,setOverflow]=useState(false),[layoutChecked,setLayoutChecked]=useState(false);
+  const overflowDiagnostic=useRef('');
+  // Only new Qiraat drafts expand; issued snapshots replay their measured step.
+  // No text, heading, footer, artwork or historical snapshot is changed.
+  const frozenFit=snapshotDetails?.settings?.sanadAutoFitStep;
+  const autoFitApplicable=!matnDocument&&!!sanadBody?.trim()&&(isDraft||(typeof frozenFit==='number'&&Number.isInteger(frozenFit)&&frozenFit>=0&&frozenFit<=10));
+  const sanadFitStep=useRef(0);
+  const fitShortSanad=()=>{
+    const page=printArea.current,body=bodyArea.current,footer=footerArea.current;
+    if(!page||!body||!footer)return;
+    const apply=(step:number)=>{
+      sanadFitStep.current=step;
+      body.style.setProperty('--sanad-auto-font',String(1+step*0.008));
+      body.style.setProperty('--sanad-auto-line',String(1+step*0.018));
+      body.dataset.sanadAutofitStep=String(step);
+    };
+    if(!autoFitApplicable){apply(0);return;}
+    if(!isDraft){apply(frozenFit!);return;}
+    // Start at the authored typography on every measurement. Never compound,
+    // shrink or chase a perfect fill; allow a clear 5mm gap above the footer.
+    apply(0);
+    const p=page.getBoundingClientRect(),mm=p.width/297;
+    if(!mm)return;
+    const gap=()=> (footer.getBoundingClientRect().top-body.getBoundingClientRect().bottom)/mm;
+    if(gap()<=10)return;
+    let best=0;
+    for(let step=1;step<=10;step++){
+      apply(step);
+      const remaining=gap(),b=body.getBoundingClientRect();
+      const layout=contentLayout.current??page;
+      if(remaining<5||b.left<p.left-mm||b.right>p.right+mm||layout.scrollWidth>layout.clientWidth+2||layout.scrollHeight>layout.clientHeight+2)break;
+      best=step;
+      if(remaining<=7)break;
+    }
+    apply(best);
+  };
   const measureOverflow=()=>{
     const page=printArea.current,body=bodyArea.current,footer=footerArea.current,header=headerArea.current;
     if(!page||!footer)return false;
+    fitShortSanad();
     const p=page.getBoundingClientRect(),f=footer.getBoundingClientRect(),b=body?.getBoundingClientRect(),h=header?.getBoundingClientRect();
     const ending=body?.querySelector<HTMLElement>('[data-matn-section="conclusion"], .certificate-conclusion');
     const before=ending?.previousElementSibling as HTMLElement|null|undefined;
@@ -376,6 +418,8 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     const layout=contentLayout.current??page;
     const footerOverflows=footer.scrollHeight>footer.clientHeight+2||footer.scrollWidth>footer.clientWidth+2;
     const unsafe=endingOverlaps||borderUnsafe||svgCollides||footerOverflows||certificateOverflows({page:p,footer:f,body:b,header:h,scrollHeight:layout.scrollHeight,clientHeight:layout.clientHeight,scrollWidth:layout.scrollWidth,clientWidth:layout.clientWidth});
+    const rect=(r?:DOMRect)=>r?{x:Math.round(r.left-p.left),y:Math.round(r.top-p.top),width:Math.round(r.width),height:Math.round(r.height),bottom:Math.round(r.bottom-p.top)}:null;
+    overflowDiagnostic.current=unsafe?JSON.stringify({endingOverlaps,borderUnsafe,svgCollides,footerOverflows,page:rect(p),header:rect(h),body:rect(b),footer:rect(f),layout:[layout.scrollWidth,layout.clientWidth,layout.scrollHeight,layout.clientHeight],footerSize:[footer.scrollWidth,footer.clientWidth,footer.scrollHeight,footer.clientHeight]}):'';
     setOverflow(unsafe);setLayoutChecked(true);return unsafe;
   };
   const [textTopMm,setTextTopMm]=useState(52.8);
@@ -525,6 +569,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       }
       await document.fonts.ready;
       await Promise.all(Array.from(printArea.current.querySelectorAll('img')).map(img=>img.decode().catch(()=>{})));
+      if(measureOverflow()){toast.error('محتوى الشهادة يتجاوز المساحة الآمنة. راجع التنسيق قبل الطباعة.');return;}
       // iOS Safari's native print sheet often does not provide a reliable PDF
       // download. Keep a dedicated high-resolution file/share fallback there.
       if(/iPhone|iPad|iPod/i.test(navigator.userAgent)||
@@ -537,8 +582,8 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     }catch(e){console.error(e);if(isDraft){setDraftData(null);setPrintPermission('blocked');setPrintMessage(e instanceof Error?e.message:'تعذرت معاينة هذه المسودة');}toast.error('تعذّر فتح نافذة الطباعة');}
     finally{printArea.current?.classList.remove('certificate-export-original-paper');setExporting(false);}
   };
-  const areaStyle=(area:Area):React.CSSProperties=>{const t=typography[area],scale=(t.scalePercent??100)/100;return {fontFamily:`'${t.font}', serif`,fontWeight:t.font==='Sakkal Kitab'?700:undefined,fontSynthesis:t.font==='Sakkal Kitab'?'none':undefined,fontSize:`${(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`,lineHeight:t.lineSpacing??(area==='sanad'?`${16*scale}pt`:undefined),color:resolvedColor(t.color,borderColor,accentColor),textAlign:(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),textAlignLast:t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),textIndent:t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined,'--certificate-text-scale':scale,'--certificate-paragraph-gap':t.paragraphSpacing!==undefined?`${t.paragraphSpacing}pt`:undefined,'--certificate-alignment':(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),'--certificate-last-alignment':t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),'--certificate-line-height':t.lineSpacing?`${t.lineSpacing*(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`:undefined,'--certificate-first-indent':t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined} as React.CSSProperties;};
-  const printSettings=()=>{const next={...typography};for(const area of ['sanad','conclusion'] as const)next[area]={...next[area],alignment:'justify',lastLineAlignment:next[area].lastLineAlignment??(next[area].alignment==='center'||area==='conclusion'?'center':'right')};if(matnDocument){const {svgHeightPt,headingGapMm,scalePercent,...reading}=next.reading;next.reading=reading;}return {borderColor,accentColor,headingOffsetMm,footerOffsetMm,contentScalePercent,typography:next,phrases:styledPhrases,...(!matnDocument?{qiraatHeading:qiraatHeading??null}:{}),...(matnDocument?{matnHeading:headingOverride===undefined?(typography.reading.svgHeightPt!==undefined||typography.reading.headingGapMm!==undefined||typography.reading.scalePercent!==undefined?resolvedHeading:null):headingOverride}:{})};};
+  const areaStyle=(area:Area):React.CSSProperties=>{const t=typography[area],scale=(t.scalePercent??100)/100,fit=autoFitApplicable&&(area==='sanad'||area==='conclusion');return {fontFamily:`'${t.font}', serif`,fontWeight:t.font==='Sakkal Kitab'?700:undefined,fontSynthesis:t.font==='Sakkal Kitab'?'none':undefined,fontSize:fit?`calc(${(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt * var(--sanad-auto-font, 1))`:`${(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`,lineHeight:fit?(t.lineSpacing?`calc(${t.lineSpacing} * var(--sanad-auto-line, 1))`:area==='sanad'?`calc(${16*scale}pt * var(--sanad-auto-line, 1))`:undefined):t.lineSpacing??(area==='sanad'?`${16*scale}pt`:undefined),color:resolvedColor(t.color,borderColor,accentColor),textAlign:(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),textAlignLast:t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),textIndent:t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined,'--certificate-text-scale':fit?`calc(${scale} * var(--sanad-auto-font, 1))`:scale,'--certificate-paragraph-gap':t.paragraphSpacing!==undefined?`${t.paragraphSpacing}pt`:undefined,'--certificate-alignment':(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),'--certificate-last-alignment':t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),'--certificate-line-height':t.lineSpacing?`${t.lineSpacing*(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`:undefined,'--certificate-first-indent':t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined} as React.CSSProperties;};
+  const printSettings=()=>{const next={...typography};for(const area of ['sanad','conclusion'] as const)next[area]={...next[area],alignment:'justify',lastLineAlignment:next[area].lastLineAlignment??(next[area].alignment==='center'||area==='conclusion'?'center':'right')};if(matnDocument){const {svgHeightPt,headingGapMm,scalePercent,...reading}=next.reading;next.reading=reading;}return {borderColor,accentColor,headingOffsetMm,footerOffsetMm,contentScalePercent,...(autoFitApplicable?{sanadAutoFitStep:sanadFitStep.current}:{}),typography:next,phrases:styledPhrases,...(!matnDocument?{qiraatHeading:qiraatHeading??null}:{}),...(matnDocument?{matnHeading:headingOverride===undefined?(typography.reading.svgHeightPt!==undefined||typography.reading.headingGapMm!==undefined||typography.reading.scalePercent!==undefined?resolvedHeading:null):headingOverride}:{})};};
   const saveFormat=async()=>{
     if(!isDraft||readOnly||previewPalette||savingFormat)return;
     if(measureOverflow()){toast.error('أصلح تداخل النص أو التذييل قبل حفظ التنسيق');return;}
@@ -561,6 +606,54 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     }catch(e){toast.error(e instanceof Error?e.message:'تعذر استعادة تنسيق النظام');}
     finally{setSavingFormat(false);}
   };
+  const inspectBatch=async():Promise<BatchPreflight|null|undefined>=>{
+    if(printPermission==='blocked')throw Error(printMessage||'Certificate unavailable');
+    if(hasNumberedArtwork&&issuerArtStatus==='error')throw Error('تعذر تجهيز رسم المجيز للطباعة');
+    if(printPermission!=='allowed'||!layoutChecked||preparingIssuerArtwork||!printArea.current)return undefined;
+    if(!activeSanad?.chain?.trim()||!footerName||!cert.registrationNumber)throw Error('بيانات الشهادة غير مكتملة');
+    if(isDraft&&(!draftData||draftData.source!=='current'))throw Error('تعذر التحقق من المصدر الحالي');
+    if(!isDraft&&(!cert.snapshotChain||!cert.snapshotFormatting))throw Error('النسخة النهائية غير متاحة');
+    const page=printArea.current;
+    await document.fonts.ready;
+    const fonts=new Set<string>();
+    for(const node of Array.from(page.querySelectorAll<HTMLElement>('*'))){
+      if(!node.textContent?.trim()||node.children.length)continue;
+      const style=getComputedStyle(node),family=style.fontFamily.split(',')[0].replace(/['"]/g,'').trim();
+      if(['KSA Regular','Sakkal Kitab','Majalla','Bahij Muna','DigitalKhattV2','QCF2','KFGQPC Symbols'].includes(family))fonts.add(style.fontWeight+' 12px "'+family+'"');
+    }
+    for(const font of fonts){const loaded=await document.fonts.load(font);if(!loaded.length||loaded.some(f=>f.status!=='loaded'))throw Error('تعذر تحميل خط الشهادة: '+font);}
+    await Promise.all(Array.from(page.querySelectorAll('img')).map(img=>img.decode()));
+    const masks=new Set<string>();
+    for(const node of Array.from(page.querySelectorAll<HTMLElement>('.certificate-ornament,.certificate-custom-border,.certificate-header-art *'))){
+      const style=getComputedStyle(node);const mask=style.maskImage||style.webkitMaskImage;
+      for(const match of mask.matchAll(/url\(["']?(.*?)["']?\)/g))masks.add(match[1]);
+      if(node.matches('.certificate-ornament,.certificate-custom-border,.certificate-basmalah-svg,.certificate-ijazah-svg,.certificate-reading-svg-piece')&&(!mask||mask==='none'))throw Error('رسم الشهادة غير متاح');
+    }
+    await Promise.all([...masks].map(src=>{const img=new Image();img.src=src;return img.decode().catch(()=>{throw Error('تعذر تحميل رسم الشهادة');});}));
+    await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+    if(!page.isConnected||Math.abs(page.offsetWidth-297*96/25.4)>2||Math.abs(page.offsetHeight-210*96/25.4)>2)throw Error('A4 landscape size mismatch');
+    if(measureOverflow()){
+      const footer=footerArea.current;
+       const edge=footer?.getBoundingClientRect().bottom??0;
+       const overflowNodes=footer?Array.from(footer.querySelectorAll<HTMLElement>('*')).flatMap(node=>{
+         const box=node.getBoundingClientRect();
+         const directText=Array.from(node.childNodes).filter(child=>child.nodeType===Node.TEXT_NODE&&child.textContent?.trim());
+         const textBottom=Math.max(box.bottom,...directText.map(child=>{const range=document.createRange();range.selectNodeContents(child);return range.getBoundingClientRect().bottom;}));
+         return textBottom>edge+0.5?[{tag:node.tagName,classes:node.className,boxBottom:Math.round(box.bottom-edge),textBottom:Math.round(textBottom-edge)}]:[];
+       }).sort((a,b)=>b.textBottom-a.textBottom).slice(0,8):[];
+       console.warn('CERTIFICATE_BATCH_OVERFLOW',overflowDiagnostic.current,JSON.stringify(overflowNodes));
+      throw Error('محتوى الشهادة يتجاوز المساحة الآمنة للطباعة');
+    }
+    if(!isDraft)return null;
+    const fresh=await certificateDraftPreview({certificateId:cert.id});
+    const expectedPreview=await previewDigest(draftData);
+    if(await previewDigest(fresh)!==expectedPreview)throw Error('تغيرت المعاينة؛ أعد الفحص');
+    return {certificateId:cert.id,registrationNumber:cert.registrationNumber,expectedChain:draftData!.chain,expectedPreview,settings:printSettings()};
+  };
+  useImperativeHandle(batchControl,()=>({
+    inspect:inspectBatch,
+    capture:async()=>{const result=await inspectBatch();if(result===undefined||!printArea.current)throw Error('Certificate not ready');return captureBulkPage(printArea.current);}
+  }));
   const approveFinal=async()=>{
     if(readOnly||previewPalette||!isDraft||printPermission!=='allowed'||preparingIssuerArtwork)return;
     if(measureOverflow()){toast.error('لا يمكن اعتماد الشهادة قبل معالجة تجاوز مساحة الطباعة.');return;}
@@ -719,15 +812,15 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
         </fieldset>
       </details>}
       {overflow&&<div role="alert" className="certificate-settings-panel no-print container mx-auto px-4 mb-4"><div className="rounded-lg border border-destructive bg-background p-4 text-destructive" dir="rtl"><strong>تنبيه: محتوى الشهادة يتجاوز المساحة الآمنة للطباعة.</strong><p>السند طويل أو يتداخل مع العنوان أو التذييل. راجع حجم الخط والمسافات قبل الاعتماد أو الطباعة؛ لن يُصغّر النص تلقائيًا.</p></div></div>}
-      <CertificateViewport>
-        <div ref={printArea} className={`print-area mx-auto bg-white shadow-xl relative ${centerFits?'certificate-auto-center-fit':''} ${printMode==='qr'?'certificate-qr-footer':''}`} style={{ width: '297mm', height: '210mm', boxSizing: 'border-box', padding: `var(--sanad-text-top, 52.8mm) 16mm 16mm`, '--sanad-text-top':`${textTopMm}mm`, '--certificate-heading-offset':`${headingOffsetMm}mm`, '--certificate-footer-offset':`${footerOffsetMm}mm`, '--certificate-route-source-font':isDraft||routeEmphasis.routeSourceFont==='Sakkal Kitab'?"'Sakkal Kitab'":"'KSA Regular'", '--certificate-primary':borderColor, '--certificate-secondary':accentColor, color:'#202020' } as React.CSSProperties}>
+      <CertificateViewport paperOnly={!!batchControl}>
+        <div ref={printArea} className={`print-area mx-auto bg-white shadow-xl relative ${centerFits?'certificate-auto-center-fit':''} ${printMode==='qr'?'certificate-qr-footer':''}`} style={{ width: '297mm', height: '210mm', boxSizing: 'border-box', padding: `var(--sanad-text-top, 52.8mm) 16mm 16mm`, '--sanad-text-top':`${textTopMm}mm`, '--certificate-heading-offset':`${headingOffsetMm}mm`, '--certificate-footer-offset':`${footerOffsetMm}mm`, '--certificate-route-source-font':modernSanadEmphasis||routeEmphasis.routeSourceFont==='Sakkal Kitab'?"'Sakkal Kitab'":"'KSA Regular'", '--certificate-primary':borderColor, '--certificate-secondary':accentColor, color:'#202020' } as React.CSSProperties}>
           <CertificateBorder number={sharedHeading?resolvedHeading.borderNumber:undefined} color={borderColor} artwork={activeArtwork} base={activeArtworkBase||undefined}/>
           <div ref={contentLayout} className={`certificate-scaled-content ${fixedContentLayout?'certificate-fixed-content':''}`} style={{'--certificate-content-scale':contentScalePercent/100,'--certificate-artwork-scale':contentScalePercent/100} as React.CSSProperties}>
           <CertificateHeading artwork={activeArtwork} artworkBase={activeArtworkBase||undefined} ref={headerArea} heading={readingLabel} primary={borderColor} secondary={accentColor} matnArtworkNumber={matnDocument?.headingArtworkNumber} matnSettings={sharedHeading?resolvedHeading:undefined} matnHeightPt={typography.reading.svgHeightPt??(isDraft&&matnDocument?15:undefined)} scalePercent={typography.reading.scalePercent} qiraatSettings={matnDocument?undefined:qiraatHeading??undefined} useMatnArtwork={modernMatnLayout} readingStyle={areaStyle('reading')} preserveHistoricalRoute={!isDraft&&!snapshotArtwork}/>
           {sakkalPrintNodes(<div className="certificate-content relative z-10 h-full flex flex-col items-center text-center certificate-text" dir="rtl">
-            <div ref={bodyArea} className="certificate-body-content w-full" style={{zoom:contentScalePercent/100,width:'100%','--certificate-content-scale':1} as React.CSSProperties}>
+            <div ref={bodyArea} className="certificate-body-content w-full" style={{zoom:contentScalePercent/100,width:'100%','--certificate-content-scale':autoFitApplicable?'var(--sanad-auto-font, 1)':1} as React.CSSProperties}>
             {sanadBody?.trim() ? (
-              <div ref={sanadElement} onMouseUp={captureSelection} onKeyUp={captureSelection} className={`certificate-composed-sanad w-full whitespace-pre-line${isDraft?' certificate-draft-prophet-color':''}`} style={{...areaStyle('sanad'),'--certificate-conclusion-offset':`${typography.conclusion.offsetMm??0}mm`} as React.CSSProperties}>{matnDocument?<div style={{'--matn-primary':borderColor,'--matn-secondary':accentColor} as React.CSSProperties}><MatnPreview {...matnDocument} headingSettings={sharedHeading?resolvedHeading:undefined} legacyAlignment={!isDraft&&!matnDocument.editorVersion} bare studentName={cert.studentName} teacherName={footerName} certificateFont={typography.sanad.font} phraseOverrides={styledPhrases} justifyParagraphs={isDraft||!!typography.sanad.lastLineAlignment} centerConclusion={modernMatnLayout} legacySpacing={!modernMatnLayout} bodyStyle={modernMatnLayout?{lineHeight:typography.sanad.lineSpacing,marginBlockEnd:typography.sanad.paragraphSpacing!==undefined?`${typography.sanad.paragraphSpacing}pt`:'6pt',textIndent:typography.sanad.firstLineIndent!==undefined?`${typography.sanad.firstLineIndent}mm`:undefined,textAlign:'justify',textAlignLast:typography.sanad.lastLineAlignment??(typography.sanad.alignment==='center'?'center':'right')}:undefined} conclusionStyle={modernMatnLayout?areaStyle('conclusion'):undefined}/></div>:renderSanadWithConclusion(sanadBody.trim(), borderColor,accentColor,areaStyle('conclusion'), [...sharedPhrases.filter(p=>!styledPhrases.some(x=>x.text===p.text)), ...styledPhrases],isDraft,isDraft?readingLabel:'')}</div>
+              <div ref={sanadElement} onMouseUp={captureSelection} onKeyUp={captureSelection} className={`certificate-composed-sanad w-full whitespace-pre-line${modernSanadEmphasis?' certificate-draft-prophet-color':''}`} style={{...areaStyle('sanad'),'--certificate-conclusion-offset':`${typography.conclusion.offsetMm??0}mm`} as React.CSSProperties}>{matnDocument?<div style={{'--matn-primary':borderColor,'--matn-secondary':accentColor} as React.CSSProperties}><MatnPreview {...matnDocument} headingSettings={sharedHeading?resolvedHeading:undefined} legacyAlignment={!isDraft&&!matnDocument.editorVersion} bare studentName={cert.studentName} teacherName={footerName} certificateFont={typography.sanad.font} phraseOverrides={styledPhrases} justifyParagraphs={isDraft||!!typography.sanad.lastLineAlignment} centerConclusion={modernMatnLayout} legacySpacing={!modernMatnLayout} bodyStyle={modernMatnLayout?{lineHeight:typography.sanad.lineSpacing,marginBlockEnd:typography.sanad.paragraphSpacing!==undefined?`${typography.sanad.paragraphSpacing}pt`:'6pt',textIndent:typography.sanad.firstLineIndent!==undefined?`${typography.sanad.firstLineIndent}mm`:undefined,textAlign:'justify',textAlignLast:typography.sanad.lastLineAlignment??(typography.sanad.alignment==='center'?'center':'right')}:undefined} conclusionStyle={modernMatnLayout?areaStyle('conclusion'):undefined}/></div>:renderSanadWithConclusion(sanadBody.trim(), borderColor,accentColor,areaStyle('conclusion'), [...sharedPhrases.filter(p=>!styledPhrases.some(x=>x.text===p.text)), ...styledPhrases],modernSanadEmphasis,modernSanadEmphasis?readingLabel:'')}</div>
             ) : (
               <>
                 <p className="mt-6">الحمد لله الذي أنزل القرآن، والصلاة والسلام على من أُرسل بالهدى والفرقان، أما بعد:</p>
@@ -736,7 +829,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
             )}
             {cert.notes && <p className="mt-2">{cert.notes}</p>}
             </div>
-            <div ref={footerArea} className={`certificate-footer mt-auto ${matnDocument&&linkedFooter?'certificate-footer-linked':''}`} dir="rtl" style={matnDocument&&linkedFooter?{width:`${resolvedHeading.bodyWidthMm??265}mm`,maxWidth:'100%',marginInline:'auto','--footer-date-inset':`${8*(resolvedHeading.bodyWidthMm??265)/265}mm`} as React.CSSProperties:undefined}>
+            <div ref={footerArea} className={`certificate-footer mt-auto ${matnDocument&&linkedFooter?'certificate-footer-linked':''}${modernSanadEmphasis?' certificate-modern-footer':''}`} dir="rtl" style={matnDocument&&linkedFooter?{width:`${resolvedHeading.bodyWidthMm??265}mm`,maxWidth:'100%',marginInline:'auto','--footer-date-inset':`${8*(resolvedHeading.bodyWidthMm??265)/265}mm`} as React.CSSProperties:undefined}>
               <table className="certificate-footer-table" role="presentation"><colgroup><col style={{width:'33.333333%'}}/><col style={{width:'33.333334%'}}/><col style={{width:'33.333333%'}}/></colgroup>
                 <tbody>
                   <tr className="certificate-footer-head">
@@ -770,7 +863,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
                 </tbody>
               </table>
             </div>
-          </div>,false,isDraft||routeEmphasis.routeSourceFont==='Sakkal Kitab'?'Sakkal Kitab':'KSA Regular')}
+          </div>,false,modernSanadEmphasis||routeEmphasis.routeSourceFont==='Sakkal Kitab'?'Sakkal Kitab':'KSA Regular')}
           </div>
         </div>
       </CertificateViewport>

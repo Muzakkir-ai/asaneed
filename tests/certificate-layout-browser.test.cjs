@@ -357,6 +357,7 @@ async function checkIPadSharePdf(page){
    await qPage.reload();
    await qPage.locator('.certificate-settings-panel[role="alert"]').waitFor();
    assert.equal(await qPage.getByRole('button',{name:'معاينة PDF بدون اعتماد'}).isDisabled(),true);
+   assert.equal(await qPage.locator('.certificate-body-content').evaluate(el=>Number(el.dataset.sanadAutofitStep)),0,'dense sanad is never enlarged or shrunk');
    assert.equal(await qPage.locator('.certificate-qr-code').count(),0);
    await qPage.route('**/api/workspace/certificatePrintAuthorization',request=>
     request.fulfill({json:{allowed:true,message:''}}));
@@ -394,7 +395,8 @@ async function checkIPadSharePdf(page){
    const readingClause="بِرِوَايَةِ قُنْبُلٍ عَنِ الإِمَامِ ابْنِ كَثِيرٍ المَكِّيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ";
    const before='القرآن الكريم كاملاً من حفظه '+readingClause+'، ولما استكمل. عَنِ الشَّيْخِ الاختباريِّ. ';
    const after=' هذا، وأوصيه بتقوى الله.';
-   let rich=false,primary='#926e35';
+   let rich=false,primary='#926e35',lastPreview=null;
+   let finalizationRequests=0;
    const secondary='#075f69';
    await prophetPage.route('**/api/workspace/certificateDraftPreview',request=>{
     const formatting=JSON.parse(qMock.formatting);
@@ -403,7 +405,16 @@ async function checkIPadSharePdf(page){
     formatting.phrases=rich?[{text:passage,scope:passage,start:0,end:passage.length,font:'KSA Regular',size:9,color:'charcoal',rich:[{text:'عُمَرُ',start:passage.indexOf('عُمَرُ'),end:passage.indexOf('عُمَرُ')+'عُمَرُ'.length,bold:false,color:'default',center:false,indent:0}]}]:[];
     if(rich)formatting.phrases.push({text:before,scope:before,start:0,end:before.length,font:'KSA Regular',size:9,color:'charcoal',rich:[{text:readingClause,start:before.indexOf(readingClause),end:before.indexOf(readingClause)+readingClause.length,bold:false,color:'primary',center:false,indent:0}]});
     const chain='【بيان القراءة:'+readingHeading+'】\n'+before+passage+after;
-    request.fulfill({json:{...qMock,chain,formatting:JSON.stringify(formatting)}});
+    lastPreview={...qMock,chain,formatting:JSON.stringify(formatting)};
+    request.fulfill({json:lastPreview});
+   });
+   await prophetPage.route('**/api/workspace/certificatePrintAuthorization',request=>request.fulfill({json:{allowed:true,message:''}}));
+   await prophetPage.route('**/api/workspace/finalizeCertificate',request=>{
+    finalizationRequests++;
+    const input=request.request().postDataJSON();
+    assert.equal(input.expectedChain,lastPreview.chain);
+    const current=JSON.parse(lastPreview.formatting);
+    request.fulfill({json:{chain:lastPreview.chain,heading:readingHeading,formatting:JSON.stringify({sanadEmphasisVersion:1,headerPosition:'fixed',footerWidthLinked:true,settings:input.settings,phrases:current.phrases,footerProfile:qMock.footerProfile,issuerDisplayName:qMock.issuerName,printMode:'number'})}});
    });
    const rgb=hex=>'rgb('+[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16)).join(', ')+')';
    for(const useRich of [false,true]){
@@ -448,8 +459,130 @@ async function checkIPadSharePdf(page){
     await prophetPage.emulateMedia({media:'screen'});
     const out=process.env.ASANEED_CERTIFICATE_REVIEW_SCREENSHOTS;
     if(out)await prophetPage.locator('.print-area').screenshot({path:out+'/certificate-prophet-'+(rich?'rich':'plain')+'.png'});
+    const colors=()=>prophetPage.evaluate(()=>{
+     const inspect=selector=>[...document.querySelectorAll(selector)].map(n=>{
+      const style=getComputedStyle(n);return {text:n.textContent,color:style.color,weight:style.fontWeight,font:style.fontFamily};
+     });
+     return {reading:inspect('.certificate-reading-clause'),prophet:inspect('.certificate-draft-prophet-color .certificate-prophet-chain')};
+    });
+    const draftColors=await colors();
+    const fitMetrics=()=>prophetPage.evaluate(()=>{const body=document.querySelector('.certificate-body-content'),sanad=document.querySelector('.certificate-composed-sanad'),footer=document.querySelector('.certificate-footer'),p=document.querySelector('.print-area');return {step:Number(body.dataset.sanadAutofitStep),font:parseFloat(getComputedStyle(sanad).fontSize),line:parseFloat(getComputedStyle(sanad).lineHeight),gap:(footer.getBoundingClientRect().top-body.getBoundingClientRect().bottom)/(p.getBoundingClientRect().width/297),text:sanad.textContent,footerY:(footer.getBoundingClientRect().bottom-p.getBoundingClientRect().top)/(p.getBoundingClientRect().width/297)};});
+    await prophetPage.waitForFunction(()=>Number(document.querySelector('.certificate-body-content')?.dataset.sanadAutofitStep)>0);
+    const draftFit=await fitMetrics();
+    const baseGap=await prophetPage.evaluate(()=>{const b=document.querySelector('.certificate-body-content'),f=document.querySelector('.certificate-footer'),p=document.querySelector('.print-area'),font=b.style.getPropertyValue('--sanad-auto-font'),line=b.style.getPropertyValue('--sanad-auto-line');b.style.setProperty('--sanad-auto-font','1');b.style.setProperty('--sanad-auto-line','1');const gap=(f.getBoundingClientRect().top-b.getBoundingClientRect().bottom)/(p.getBoundingClientRect().width/297);b.style.setProperty('--sanad-auto-font',font);b.style.setProperty('--sanad-auto-line',line);return gap;});
+    assert.ok(draftFit.gap<baseGap,'auto-fit reduces whitespace without moving the footer');
+    assert.ok(draftFit.step>0&&draftFit.step<=10&&draftFit.gap>=5,'short sanad enlarges within safety gap');
+    assert.ok(draftFit.font>9.5*96/72&&draftFit.line>16*96/72,'short sanad increases both font and line spacing');
+    assert.equal(await prophetPage.locator('.certificate-fixed-content .certificate-modern-footer').count(),1,'draft enables safe footer layout');
+    const approve=prophetPage.getByRole('button',{name:'اعتماد نهائي',exact:true});
+    await approve.waitFor();
+    await prophetPage.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='اعتماد نهائي'&&!b.disabled));
+    await approve.click();
+    await prophetPage.getByRole('alertdialog').getByRole('button',{name:'اعتماد نهائي',exact:true}).click();
+    await prophetPage.getByRole('button',{name:'طباعة',exact:true}).waitFor();
+    await prophetPage.waitForFunction(expected=>{
+     const nodes=[...document.querySelectorAll('.certificate-draft-prophet-color .certificate-prophet-chain')];return nodes.length>0&&nodes.every(n=>getComputedStyle(n).color===expected);
+    },rgb(primary));
+    assert.deepEqual(await colors(),draftColors,'final approval retains exact reading/Prophet text and styles');
+    await prophetPage.waitForFunction(step=>Number(document.querySelector('.certificate-body-content')?.dataset.sanadAutofitStep)===step,draftFit.step);
+    const finalFit=await fitMetrics();
+    for(const key of ['step','font','line','text'])assert.equal(finalFit[key],draftFit[key],'final snapshot freezes '+key);
+    assert.ok(Math.abs(finalFit.footerY-draftFit.footerY)<1,'issuer footer remains pinned');
+    console.log('SANAD_AUTO_FIT_PASS',JSON.stringify({step:finalFit.step,font:finalFit.font,line:finalFit.line,gap:finalFit.gap}));
+    assert.equal(await prophetPage.locator('.certificate-fixed-content .certificate-modern-footer').count(),1,'new final snapshot retains safe footer layout');
+    assert.equal(finalizationRequests,useRich?2:1);
+    console.log('FINAL_EMPHASIS_PASS',JSON.stringify({rich,primary,secondary}));
+    await prophetPage.getByRole('button',{name:'legacy',exact:true}).click();
+    await prophetPage.locator('.print-area').waitFor();
+    assert.equal(await prophetPage.locator('.certificate-reading-clause').count(),0,'older snapshots do not opt into new reading rule');
+    assert.equal(await prophetPage.locator('.certificate-draft-prophet-color').count(),0,'older snapshots do not opt into new Prophet override');
+    await prophetPage.getByRole('button',{name:'legacy-fixed',exact:true}).click();
+    const historicalFooter=prophetPage.locator('.certificate-fixed-content .certificate-footer');
+    await historicalFooter.waitFor();
+    assert.equal(await historicalFooter.evaluate(el=>el.classList.contains('certificate-modern-footer')),false,'older fixed-layout snapshots retain original footer');
+    assert.ok(Math.abs(await historicalFooter.evaluate(el=>el.offsetHeight)-32*96/25.4)<1,'older fixed-layout footer stays 32mm');
+    assert.equal(await prophetPage.locator('.certificate-body-content').evaluate(el=>Number(el.dataset.sanadAutofitStep||0)),0,'historical snapshot remains unscaled');
+    console.log('HISTORICAL_FOOTER_PASS');
    }
   }finally{await prophetPage.close();}
+
+  // Actual bulk UI and certificate renderer; all endpoint responses are synthetic.
+  const batchPage=await browser.newPage({viewport:{width:1024,height:768}});
+  try{
+   const ids=['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3'];
+   const readings=['برواية حفص عن الإمام عاصم من طريق الشاطبية والتيسير','برواية قنبل عن الإمام ابن كثير المكي من طريق الشاطبية والتيسير','برواية حفص عن الإمام عاصم من طريق المصباح'];
+   const records=ids.map((id,i)=>({id,studentId:'student-'+(i%2),studentName:i%2?'عمر الاختباري':'محمد الاختباري',completionDate:'2026-11-09',hijriDayOffset:0,sanadId:'synthetic-'+i,qiraahName:readings[i],notes:'',certificateNumber:i+1,registrationNumber:'2609-0'+(i+1)+'10',issuerKey:'user:synthetic',qariId:i===1?'ibnkathir':'asim',rawi:i===1?'قنبل':'حفص',publicationStatus:'draft',shaykhId:'synthetic',shaykhName:'الشيخ الاختباري',additionalShaykh:'',snapshotChain:'',snapshotHeading:'',snapshotFormatting:''}));
+   let unsafeBatch=true;
+   const makePreview=id=>{const i=ids.indexOf(id);assert.ok(i>=0);const preview={...qMock,heading:readings[i],chain:'【بيان القراءة:'+readings[i]+'】\nالحمد لله رب العالمين، فقد قرأ عليَّ '+records[i].studentName+' القرآن الكريم كاملاً '+readings[i]+'، فأجزته بالسند المتصل. وَهَذَانِ قرآ عَلَى رَسُولِ اللهِ ﷺ عَنْ جِبْرِيلَ عَنْ رَبِّ الْعَالَمِينَ b.'};
+    // First prove that a genuinely oversized footer and a long sanad both
+    // remain blocked; then use the original three valid synthetic records.
+    if(unsafeBatch&&i===0)preview.footerProfile={...preview.footerProfile,scientificQualification:Array(180).fill('معلومات المجيز الاختبارية').join(' ')};
+    if(unsafeBatch&&i===1)preview.chain+='\n'+Array(120).fill('عَنِ الشَّيْخِ الاختباريِّ بِالسَّنَدِ المُتَّصِلِ.').join(' ');
+    return preview;
+   };
+   let approvals=0,listed=0;
+   const revision='a'.repeat(64);
+   await batchPage.route('**/api/workspace/**',async route=>{
+    const endpoint=route.request().url().split('/').at(-1);const input=route.request().postDataJSON();
+    if(endpoint==='getDashboard'){listed++;const page=input.listPage.page;return route.fulfill({json:{certificates:page===0?records.slice(0,2):records.slice(2),certificatePage:{page,pages:2,totalCertificates:3,years:[],students:[]},asaneed:[],isAdmin:false,shaykhs:[],issuers:[]}});}
+    if(endpoint==='certificateDraftPreview')return route.fulfill({json:ids.includes(input.certificateId)?makePreview(input.certificateId):qMock});
+    if(endpoint==='certificatePrintAuthorization')return route.fulfill({json:{allowed:true,message:''}});
+    if(endpoint==='certificateBatch'){
+     if(input.action==='revision')return route.fulfill({json:{revision}});
+     approvals++;assert.equal(input.revision,revision);assert.equal(input.items.length,3);
+     for(const item of input.items){const r=records.find(c=>c.id===item.certificateId);const preview=makePreview(r.id);assert.equal(item.expectedChain,preview.chain);assert.match(item.expectedPreview,/^[0-9a-f]{64}$/);assert.ok(item.settings.sanadAutoFitStep>0&&item.settings.sanadAutoFitStep<=10,'batch freezes auto-fit');r.publicationStatus='final';r.snapshotChain=preview.chain;r.snapshotHeading=preview.heading;r.snapshotFormatting=JSON.stringify({sanadEmphasisVersion:1,headerPosition:'fixed',footerWidthLinked:true,settings:item.settings,footerProfile:preview.footerProfile,issuerDisplayName:preview.issuerName,printMode:'number'});}
+     return route.fulfill({json:{finalized:ids}});
+    }
+    throw Error('Unexpected fixture endpoint '+endpoint);
+   });
+   const mask='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><rect x="2" y="2" width="96" height="36" fill="none" stroke="black" stroke-width="2"/><path d="M10 20H90" stroke="black"/></svg>';
+   await batchPage.route('**/svg/**',route=>route.fulfill({contentType:'image/svg+xml',body:mask}));
+   const fontRoot=require('node:path').join(require('node:path').dirname(require.resolve('@fontsource/amiri/package.json')),'files');
+   await batchPage.route('**/bulk-test-font-*',route=>{const weight=route.request().url().endsWith('700')?700:400;return route.fulfill({contentType:'font/woff2',body:fs.readFileSync(require('node:path').join(fontRoot,'amiri-arabic-'+weight+'-normal.woff2'))});});
+   await batchPage.goto(qiraatUrl);
+   const fontCss=['KSA Regular','Sakkal Kitab','Majalla','Bahij Muna','DigitalKhattV2','QCF2','KFGQPC Symbols'].flatMap(f=>[400,700].map(w=>'@font-face{font-family:"'+f+'";font-weight:'+w+';src:url("/bulk-test-font-'+w+'") format("woff2")}')).join('');
+   await batchPage.addStyleTag({content:fontCss+'.certificate-ornament,.certificate-basmalah-svg,.certificate-ijazah-svg,.certificate-reading-svg-piece{mask-image:url("/svg/bulk-fixture.svg") !important;-webkit-mask-image:url("/svg/bulk-fixture.svg") !important}'});
+   await batchPage.getByRole('button',{name:'bulk fixture'}).click();
+   await batchPage.getByRole('button',{name:'اختيار جميع النتائج الظاهرة'}).click();
+   const preflight=batchPage.getByRole('button',{name:'فحص جاهزية الطباعة'});
+   const approval=batchPage.getByRole('button',{name:'اعتماد نهائي جماعي',exact:true});
+   await preflight.click();
+   await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] > [role="alert"]')&&[...document.querySelectorAll('button')].some(b=>b.textContent==='فحص جاهزية الطباعة'&&!b.disabled),{},{timeout:150000});
+   assert.equal(await approval.count(),0,'an unsafe footer or sanad must prevent batch approval');
+   assert.equal(approvals,0);
+   assert.equal(await batchPage.getByText('محتوى الشهادة يتجاوز المساحة الآمنة للطباعة',{exact:true}).count(),2,
+     'oversized footer and dense sanad independently rejected');
+   assert.equal(await batchPage.getByText('جاهزة للطباعة',{exact:true}).count(),1);
+   console.log('BULK_OVERFLOW_GUARD_PASS oversized footer and dense sanad rejected');
+   unsafeBatch=false;
+   await preflight.click();
+   await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] > [role="alert"]')||[...document.querySelectorAll('button')].some(b=>b.textContent==='اعتماد نهائي جماعي'),{},{timeout:150000});
+   assert.equal(await approval.count(),1,'Batch preflight: '+await batchPage.locator('section[dir="rtl"]').first().innerText());
+   assert.ok(await approval.isDisabled());assert.equal(approvals,0);
+   await batchPage.getByText('أؤكد اعتماد 3 شهادة نهائيًا').click();
+   await approval.click();
+   await batchPage.getByRole('button',{name:'PDF موحد',exact:true}).waitFor();
+   await batchPage.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent==='PDF موحد'&&!b.disabled),{},{timeout:30000});
+   assert.equal(approvals,1);assert.ok(listed>=4);
+   await batchPage.getByRole('button',{name:'PDF موحد',exact:true}).click();
+   const downloadButton=batchPage.getByRole('button',{name:'تنزيل الملف',exact:true});
+   await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] > [role="alert"]')||[...document.querySelectorAll('button')].some(b=>b.textContent==='تنزيل الملف'),{},{timeout:150000});
+   assert.equal(await downloadButton.count(),1,'Batch export: '+await batchPage.locator('section[dir="rtl"]').first().innerText());
+   const [download]=await Promise.all([batchPage.waitForEvent('download'),downloadButton.click()]);
+   const combinedBytes=fs.readFileSync(await download.path());const combined=await PDFDocument.load(combinedBytes);
+   assert.equal(combined.getPageCount(),3);for(const page of combined.getPages()){assert.ok(Math.abs(page.getWidth()-841.89)<2&&Math.abs(page.getHeight()-595.28)<2);}
+   assert.ok(combinedBytes.length>50000,'actual rendered content, not placeholder pixel packaging');
+   await batchPage.evaluate(()=>{Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15'});Object.defineProperty(navigator,'platform',{configurable:true,value:'MacIntel'});Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:5});Object.defineProperty(navigator,'canShare',{configurable:true,value:({files})=>files.length===1});Object.defineProperty(navigator,'share',{configurable:true,value:async({files})=>{window.__bulkShared={name:files[0].name,size:files[0].size};}});});
+   await batchPage.getByRole('button',{name:'حفظ أو مشاركة الملف'}).click();
+   await batchPage.waitForFunction(()=>window.__bulkShared?.name==='asaneed-certificates.pdf');
+   assert.equal(await batchPage.evaluate(()=>window.__bulkShared.size),combinedBytes.length);
+   await batchPage.getByRole('button',{name:'ملفات PDF منفصلة (ZIP)'}).click();
+   await downloadButton.waitFor({timeout:180000});
+   const [zipDownload]=await Promise.all([batchPage.waitForEvent('download'),downloadButton.click()]);
+   const zip=fs.readFileSync(await zipDownload.path());assert.equal(zip.readUInt32LE(0),0x04034b50);assert.equal(zip.readUInt16LE(zip.length-12),3);
+   const out=process.env.ASANEED_CERTIFICATE_REVIEW_SCREENSHOTS;if(out)fs.writeFileSync(out+'/certificate-bulk-actual-render.pdf',combinedBytes);
+   console.log('BULK_BROWSER_PASS actual 3 certificate render/approval UI, A4 PDF/ZIP and emulated iPad save/share');
+  }finally{await batchPage.close();}
   console.log('PASS PDF viewer matn and qiraat SVG title, mujeez footer, draft save/reset and responsive print');
  }finally{
   if(browser)await browser.close().catch(()=>{});

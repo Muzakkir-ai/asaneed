@@ -16,6 +16,7 @@ import {Plus,Printer,Pencil,Search,Eye,SlidersHorizontal,X} from 'lucide-react';
 import {toast} from 'sonner';
 import type {Cert,Data} from '../App';
 import CertificateCreation from './CertificateCreation';
+import BulkCertificateManager from './BulkCertificateManager';
 import CertificateRecordMenu from './CertificateRecordMenu';
 import RegistrationNumber from './RegistrationNumber';
 import {readingColumns} from '../lib/readingColumns';
@@ -29,6 +30,7 @@ export default function CertificatesView({data,currentUserId,scopeKey=currentUse
  const [view,setView]=useState<'certificates'|'students'>('certificates'),[filtersOpen,setFiltersOpen]=useState(false),[page,setPage]=useState(0);
  const [editing,setEditing]=useState<Cert|null|undefined>(undefined),[toDelete,setToDelete]=useState<Cert|null>(null),[studentDetails,setStudentDetails]=useState<Cert[]|null>(null),[certificateDetails,setCertificateDetails]=useState<Cert|null>(null);
  const [reconciledNotice,setReconciledNotice]=useState(false);
+ const [bulkOpen,setBulkOpen]=useState(false);
  const showIssuer=administrativeView||(data?.issuers.length??0)>1;
  const [listing,setListing]=useState<{key:string;result:GetDashboardOutputType}|null>(null),[listError,setListError]=useState<{key:string;message:string}|null>(null),[listAttempt,setListAttempt]=useState(0);
  const years=listing?.result.certificatePage?.years??[];
@@ -55,8 +57,9 @@ export default function CertificatesView({data,currentUserId,scopeKey=currentUse
  const actions=(c:Cert)=><><Button size="sm" variant="outline" onClick={()=>onPrint(c)}>{c.publicationStatus==='draft'?<Eye size={16}/>:<Printer size={16}/>}<span>{c.publicationStatus==='draft'?'معاينة':'عرض وطباعة'}</span></Button>{!readOnly&&c.publicationStatus==='draft'&&<Button size="sm" variant="outline" onClick={()=>setEditing(c)}><Pencil size={16}/><span>تعديل</span></Button>}<CertificateRecordMenu name={c.studentName} onDetails={()=>setCertificateDetails(c)} onDelete={!readOnly&&c.publicationStatus==='draft'?()=>setToDelete(c):undefined}/></>;
  if(!data&&error)return <div role="alert" className="rounded-xl border p-6 space-y-3"><p>{error}</p><Button onClick={onRetry}>إعادة المحاولة</Button></div>;
  if(!data)return <div role="status" aria-label="جارٍ تحميل الشهادات"><p className="mb-3 text-sm">جارٍ تحميل الشهادات…</p><Skeleton className="h-64"/></div>;
+ if(bulkOpen)return <BulkCertificateManager key={scopeKey} filters={effective} data={data} readOnly={readOnly} onClose={()=>setBulkOpen(false)} onChanged={onChange}/>;
  return <div className="space-y-3" dir="rtl">
-  <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex gap-2" aria-label="طريقة عرض السجلات"><Button size="sm" variant={view==='certificates'?'default':'outline'} onClick={()=>{setView('certificates');setPage(0);setStudentDetails(null);}}>الشهادات</Button><Button size="sm" variant={view==='students'?'default':'outline'} onClick={()=>{setView('students');setPage(0);setStudentDetails(null);}}>الطلاب</Button></div><Button size="sm" disabled={readOnly} onClick={()=>setEditing(null)}><Plus size={16}/>إضافة شهادة</Button></div>
+  <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex gap-2" aria-label="طريقة عرض السجلات"><Button size="sm" variant={view==='certificates'?'default':'outline'} onClick={()=>{setView('certificates');setPage(0);setStudentDetails(null);}}>الشهادات</Button><Button size="sm" variant={view==='students'?'default':'outline'} onClick={()=>{setView('students');setPage(0);setStudentDetails(null);}}>الطلاب</Button></div><Button size="sm" variant="outline" onClick={()=>setBulkOpen(true)}>إدارة جماعية</Button><Button size="sm" disabled={readOnly} onClick={()=>setEditing(null)}><Plus size={16}/>إضافة شهادة</Button></div>
   {showIssuer&&<label className="text-sm space-y-1">المجيز<select aria-label="تصفية حسب المجيز" className="block w-full rounded-md border bg-background p-2" value={effective.issuer} onChange={e=>update({issuer:e.target.value})}><option value="all">جميع المجيزين في هذه المساحة</option>{data.issuers.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></label>}
   <div className="certificate-toolbar"><div className="certificate-search relative"><Search className="absolute right-3 top-3 h-4 w-4 text-muted-foreground"/><Input className="pr-9" aria-label="بحث الشهادات" placeholder="اسم الطالب أو رقم الشهادة…" value={filters.query} maxLength={200} onChange={e=>update({query:e.target.value})}/></div><span role="status" className="certificate-count">{loading||listLoading?'جارٍ التحديث…':arabicDigits(result?.totalCertificates??0)+' شهادة'}</span><Button size="sm" variant="outline" className="filter-trigger" aria-expanded={filtersOpen} aria-controls="certificate-filters" onClick={()=>setFiltersOpen(v=>!v)}><SlidersHorizontal size={16}/>الفلاتر{chips.length>0&&<span className="filter-counter">{arabicDigits(chips.length)}</span>}</Button></div>
   {chips.length>0&&<div className="certificate-filter-chips" aria-label="الفلاتر النشطة">{chips.map(chip=><button key={chip.key} type="button" className="certificate-filter-chip" onClick={chip.clear} aria-label={'إزالة '+chip.label}>{chip.label}<X size={13}/></button>)}<Button variant="ghost" size="sm" onClick={reset}>مسح الكل</Button></div>}
