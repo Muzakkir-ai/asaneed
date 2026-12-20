@@ -1,3 +1,4 @@
+import { context as requestContext } from '../compat/context';
 import {isAppAdmin} from '../lib/admin';
 import { z } from 'zod';
 import { createEndpoint, ZiteError } from 'zitejs/backend';
@@ -6,9 +7,16 @@ import { zite } from 'zitejs/db';
 export default createEndpoint({
   description: "Deletes one of the signed-in shaykh's certificates",
   authenticated: true,
-  inputSchema: z.object({ id: z.string() }),
+  inputSchema: z.object({ id: z.string(), registrationNumber: z.string().min(1).optional() }),
   outputSchema: z.object({ success: z.boolean() }),
   execute: async ({ input, context }) => {
+    if (input.registrationNumber !== undefined) {
+      if (!(await isAppAdmin(context.user.email))) throw new Error('Admin required');
+      const { data, error } = await requestContext().client.rpc('admin_delete_final_certificate', { p_certificate_id: input.id, p_registration_number: input.registrationNumber });
+      if (error) throw new Error(error.message);
+      if (data !== true) throw new Error('Certificate was not deleted');
+      return { success: true };
+    }
     const c = await zite.certificates.findOne({ id: input.id });
     const s = c?.shaykh;
     const mine = Array.isArray(s) ? s.includes(context.user.id) : s === context.user.id;
