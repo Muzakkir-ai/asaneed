@@ -217,7 +217,7 @@ function renderSanadWithConclusion(text: string, primaryColor: string, secondary
     }
     const after=part.slice(cursor);
     if(after)pieces.push(<span key={`${i}-tail`}>{renderSanadText(after,primaryColor,secondaryColor,phrases)}</span>);
-    return <div className="certificate-sanad-paragraph" style={{marginBlockEnd:"var(--certificate-paragraph-gap)",textIndent:"var(--certificate-first-indent)",textAlign:'var(--certificate-alignment, justify)' as React.CSSProperties['textAlign'],textAlignLast:'var(--certificate-last-alignment, var(--certificate-alignment, right))' as React.CSSProperties['textAlignLast']}} key={i}>{pieces.length?pieces:renderSanadText(part,primaryColor,secondaryColor,phrases)}</div>;
+    return <div className="certificate-sanad-paragraph" style={{marginBlockEnd:"calc(var(--certificate-paragraph-gap) * var(--paragraph-fit, 1))",textIndent:"var(--certificate-first-indent)",textAlign:'var(--certificate-alignment, justify)' as React.CSSProperties['textAlign'],textAlignLast:'var(--certificate-last-alignment, var(--certificate-alignment, right))' as React.CSSProperties['textAlignLast']}} key={i}>{pieces.length?pieces:renderSanadText(part,primaryColor,secondaryColor,phrases)}</div>;
   });
   const closingIndex = text.lastIndexOf('هذا، وأوصيه');
   if (closingIndex < 0) return <>{paragraphs(text)}</>;
@@ -291,7 +291,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const historicalQrPlaceholderUrl='https://asaneed.vercel.app/verify/demo';
   const snapshotDetails=(()=>{
     if(isDraft||!cert.snapshotFormatting)return null;
-    try{return JSON.parse(cert.snapshotFormatting) as {footerProfile?:PrintProfile;issuerDisplayName?:string;artworkSnapshot?:{base:string;artwork:Artwork[];issuerNumber:string};settings?:{sanadAutoFitStep?:number}};}catch{return null;}
+    try{return JSON.parse(cert.snapshotFormatting) as {footerProfile?:PrintProfile;issuerDisplayName?:string;artworkSnapshot?:{base:string;artwork:Artwork[];issuerNumber:string};settings?:{paragraphFitStep?:number;sanadAutoFitStep?:number}};}catch{return null;}
   })();
   const [finalFooterProfile,setFinalFooterProfile]=useState<PrintProfile>(blankPrintProfile);
   useEffect(()=>{
@@ -362,7 +362,11 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const frozenFit=snapshotDetails?.settings?.sanadAutoFitStep;
   const autoFitApplicable=!matnDocument&&!!sanadBody?.trim()&&(isDraft||(typeof frozenFit==='number'&&Number.isInteger(frozenFit)&&frozenFit>=0&&frozenFit<=10));
   const sanadFitStep=useRef(0);
-  const fitShortSanad=()=>{
+  // Missing means disabled. Zero records an enabled draft that currently fits.
+  const [reduceGaps,setReduceGaps]=useState(false);
+  const paragraphFitStep=useRef(0);
+  const frozenParagraphFit=snapshotDetails?.settings?.paragraphFitStep;
+  const fitCertificate=()=>{
     const page=printArea.current,body=bodyArea.current,footer=footerArea.current;
     if(!page||!body||!footer)return;
     const apply=(step:number)=>{
@@ -371,20 +375,37 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       body.style.setProperty('--sanad-auto-line',String(1+step*0.018));
       body.dataset.sanadAutofitStep=String(step);
     };
-    if(!autoFitApplicable){apply(0);return;}
-    if(!isDraft){apply(frozenFit!);return;}
+    const applyGaps=(step:number)=>{
+      paragraphFitStep.current=step;
+      body.style.setProperty('--paragraph-fit',String((10-step)/10));
+    };
+    if(!isDraft){
+      apply(autoFitApplicable?frozenFit!:0);
+      applyGaps(frozenParagraphFit!==undefined&&Number.isInteger(frozenParagraphFit)&&frozenParagraphFit>=0&&frozenParagraphFit<=10?frozenParagraphFit:0);
+      return;
+    }
+    applyGaps(0);
     // Start at the authored typography on every measurement. Never compound,
     // shrink or chase a perfect fill; allow a clear 5mm gap above the footer.
     apply(0);
     const p=page.getBoundingClientRect(),mm=p.width/297;
     if(!mm)return;
     const gap=()=> (footer.getBoundingClientRect().top-body.getBoundingClientRect().bottom)/mm;
-    if(gap()<=10)return;
+    const layout=contentLayout.current??page;
+    const tooTall=()=>gap()<0||layout.scrollHeight>layout.clientHeight+2;
+    if(reduceGaps&&tooTall()){
+      // Keep the largest usable gaps. The full safety check still runs below.
+      for(let step=1;step<=10;step++){
+        applyGaps(step);
+        if(!tooTall())break;
+      }
+      return;
+    }
+    if(!autoFitApplicable||gap()<=10)return;
     let best=0;
     for(let step=1;step<=10;step++){
       apply(step);
       const remaining=gap(),b=body.getBoundingClientRect();
-      const layout=contentLayout.current??page;
       if(remaining<5||b.left<p.left-mm||b.right>p.right+mm||layout.scrollWidth>layout.clientWidth+2||layout.scrollHeight>layout.clientHeight+2)break;
       best=step;
       if(remaining<=7)break;
@@ -394,7 +415,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const measureOverflow=()=>{
     const page=printArea.current,body=bodyArea.current,footer=footerArea.current,header=headerArea.current;
     if(!page||!footer)return false;
-    fitShortSanad();
+    fitCertificate();
     const p=page.getBoundingClientRect(),f=footer.getBoundingClientRect(),b=body?.getBoundingClientRect(),h=header?.getBoundingClientRect();
     const ending=body?.querySelector<HTMLElement>('[data-matn-section="conclusion"], .certificate-conclusion');
     const before=ending?.previousElementSibling as HTMLElement|null|undefined;
@@ -432,6 +453,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   // Reapply formatting explicitly on Restore even when the source JSON is
   // identical to its previously loaded value (local unsaved edits may exist).
   const loadFormatting=(raw:string|undefined)=>{
+    setReduceGaps(false);
     setHeadingOverride(undefined);setQiraatHeading(undefined);setTypography(defaults);setStyledPhrases([]);setSharedPhrases([]);
     setHeadingOffsetMm(0);setFooterOffsetMm(0);setContentScalePercent(100);setSignatureOffsetMm(isDraft?-1:0);
     setBorderColor('#926e35');setAccentColor('#075f69');
@@ -440,6 +462,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       const saved=JSON.parse(raw);
       if(Array.isArray(saved.phrases))setSharedPhrases(saved.phrases);
       if(saved.settings){
+        setReduceGaps(Number.isInteger(saved.settings.paragraphFitStep));
         setHeadingOverride(saved.settings.matnHeading);
         setQiraatHeading(saved.settings.qiraatHeading);
         setTypography(saved.settings.typography||defaults);
@@ -522,7 +545,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     if(sanadElement.current)observer.observe(sanadElement.current);
     document.fonts.ready.then(request).catch(()=>{});
     return()=>{cancelAnimationFrame(frame);observer.disconnect();};
-  },[fixedHeader,fixedContentLayout,printPermission,centerFits,textTopMm,activeSanad?.id,cert.id,sanadBody,cert.notes,footerName,typography,headingOverride,qiraatHeading,headingOffsetMm,footerOffsetMm,contentScalePercent,styledPhrases]);
+  },[reduceGaps,frozenParagraphFit,frozenFit,isDraft,fixedHeader,fixedContentLayout,printPermission,centerFits,textTopMm,activeSanad?.id,cert.id,sanadBody,cert.notes,footerName,typography,headingOverride,qiraatHeading,headingOffsetMm,footerOffsetMm,contentScalePercent,styledPhrases]);
   useEffect(()=>{
     if(printPermission!=='allowed'){setLayoutChecked(false);return;}
     let frame=0;
@@ -531,7 +554,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     for(const node of [printArea.current,bodyArea.current,sanadElement.current,footerArea.current,headerArea.current])if(node)observer.observe(node);
     check();document.fonts.ready.then(check).catch(()=>{});
     return()=>{cancelAnimationFrame(frame);observer.disconnect();};
-  },[printPermission,cert.id,sanadBody,cert.notes,typography,headingOverride,qiraatHeading,headingOffsetMm,footerOffsetMm,contentScalePercent,styledPhrases,textTopMm,centerFits,footerName]);
+  },[reduceGaps,frozenParagraphFit,frozenFit,isDraft,printPermission,cert.id,sanadBody,cert.notes,typography,headingOverride,qiraatHeading,headingOffsetMm,footerOffsetMm,contentScalePercent,styledPhrases,textTopMm,centerFits,footerName]);
   const printCertificate=()=>{if(preparingIssuerArtwork){toast.error('انتظر تجهيز رسم المجيز للطباعة');return;}if(measureOverflow()){toast.error('محتوى الشهادة يتجاوز المساحة الآمنة. راجع التنسيق قبل الطباعة.');return;}window.print();};
   const captureSelection=()=>{
     const selection=window.getSelection();
@@ -586,7 +609,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     finally{printArea.current?.classList.remove('certificate-export-original-paper');setExporting(false);}
   };
   const areaStyle=(area:Area):React.CSSProperties=>{const t=typography[area],scale=(t.scalePercent??100)/100,fit=autoFitApplicable&&(area==='sanad'||area==='conclusion');return {fontFamily:`'${t.font}', serif`,fontWeight:t.font==='Sakkal Kitab'?700:undefined,fontSynthesis:t.font==='Sakkal Kitab'?'none':undefined,fontSize:fit?`calc(${(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt * var(--sanad-auto-font, 1))`:`${(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`,lineHeight:fit?(t.lineSpacing?`calc(${t.lineSpacing} * var(--sanad-auto-line, 1))`:area==='sanad'?`calc(${16*scale}pt * var(--sanad-auto-line, 1))`:undefined):t.lineSpacing??(area==='sanad'?`${16*scale}pt`:undefined),color:resolvedColor(t.color,borderColor,accentColor),textAlign:(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),textAlignLast:t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),textIndent:t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined,'--certificate-text-scale':fit?`calc(${scale} * var(--sanad-auto-font, 1))`:scale,'--certificate-paragraph-gap':t.paragraphSpacing!==undefined?`${t.paragraphSpacing}pt`:undefined,'--certificate-alignment':(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),'--certificate-last-alignment':t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),'--certificate-line-height':t.lineSpacing?`${t.lineSpacing*(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`:undefined,'--certificate-first-indent':t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined} as React.CSSProperties;};
-  const printSettings=()=>{const next={...typography};for(const area of ['sanad','conclusion'] as const)next[area]={...next[area],alignment:'justify',lastLineAlignment:next[area].lastLineAlignment??(next[area].alignment==='center'||area==='conclusion'?'center':'right')};if(matnDocument){const {svgHeightPt,headingGapMm,scalePercent,...reading}=next.reading;next.reading=reading;}return {borderColor,accentColor,headingOffsetMm,footerOffsetMm,signatureOffsetMm,contentScalePercent,...(autoFitApplicable?{sanadAutoFitStep:sanadFitStep.current}:{}),typography:next,phrases:styledPhrases,...(!matnDocument?{qiraatHeading:qiraatHeading??null}:{}),...(matnDocument?{matnHeading:headingOverride===undefined?(typography.reading.svgHeightPt!==undefined||typography.reading.headingGapMm!==undefined||typography.reading.scalePercent!==undefined?resolvedHeading:null):headingOverride}:{})};};
+  const printSettings=()=>{const next={...typography};for(const area of ['sanad','conclusion'] as const)next[area]={...next[area],alignment:'justify',lastLineAlignment:next[area].lastLineAlignment??(next[area].alignment==='center'||area==='conclusion'?'center':'right')};if(matnDocument){const {svgHeightPt,headingGapMm,scalePercent,...reading}=next.reading;next.reading=reading;}return {borderColor,accentColor,headingOffsetMm,footerOffsetMm,signatureOffsetMm,contentScalePercent,...(reduceGaps?{paragraphFitStep:paragraphFitStep.current}:{}),...(autoFitApplicable?{sanadAutoFitStep:sanadFitStep.current}:{}),typography:next,phrases:styledPhrases,...(!matnDocument?{qiraatHeading:qiraatHeading??null}:{}),...(matnDocument?{matnHeading:headingOverride===undefined?(typography.reading.svgHeightPt!==undefined||typography.reading.headingGapMm!==undefined||typography.reading.scalePercent!==undefined?resolvedHeading:null):headingOverride}:{})};};
   const saveFormat=async()=>{
     if(!isDraft||readOnly||previewPalette||savingFormat)return;
     if(measureOverflow()){toast.error('أصلح تداخل النص أو التذييل قبل حفظ التنسيق');return;}
@@ -765,6 +788,11 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
                     }}/>
                 </label>
               )}
+            {activeArea==='sanad'&&isDraft&&
+              <label className="flex items-center gap-2 rounded-lg border p-3 text-sm">
+                <input type="checkbox" checked={reduceGaps} onChange={e=>setReduceGaps(e.target.checked)}/>
+                تقليل المسافة بين الفقرات تلقائيًا عند تجاوز مساحة الطباعة
+              </label>}
             {activeArea==='reading'&&!matnDocument&&
              <details className="w-full rounded-md border p-2">
               <summary className="cursor-pointer text-sm">خيارات العنوان القديمة (للتوافق مع الشهادات المحفوظة)</summary>
@@ -826,7 +854,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
           {sakkalPrintNodes(<div className="certificate-content relative z-10 h-full flex flex-col items-center text-center certificate-text" dir="rtl">
             <div ref={bodyArea} className="certificate-body-content w-full" style={{zoom:contentScalePercent/100,width:'100%','--certificate-content-scale':autoFitApplicable?'var(--sanad-auto-font, 1)':1} as React.CSSProperties}>
             {sanadBody?.trim() ? (
-              <div ref={sanadElement} onMouseUp={captureSelection} onKeyUp={captureSelection} className={`certificate-composed-sanad w-full whitespace-pre-line${modernSanadEmphasis?' certificate-draft-prophet-color':''}`} style={{...areaStyle('sanad'),'--certificate-conclusion-offset':`${typography.conclusion.offsetMm??0}mm`} as React.CSSProperties}>{matnDocument?<div style={{'--matn-primary':borderColor,'--matn-secondary':accentColor} as React.CSSProperties}><MatnPreview {...matnDocument} headingSettings={sharedHeading?resolvedHeading:undefined} legacyAlignment={!isDraft&&!matnDocument.editorVersion} bare studentName={cert.studentName} teacherName={footerName} certificateFont={typography.sanad.font} phraseOverrides={styledPhrases} justifyParagraphs={isDraft||!!typography.sanad.lastLineAlignment} centerConclusion={modernMatnLayout} legacySpacing={!modernMatnLayout} bodyStyle={modernMatnLayout?{lineHeight:typography.sanad.lineSpacing,marginBlockEnd:typography.sanad.paragraphSpacing!==undefined?`${typography.sanad.paragraphSpacing}pt`:'6pt',textIndent:typography.sanad.firstLineIndent!==undefined?`${typography.sanad.firstLineIndent}mm`:undefined,textAlign:'justify',textAlignLast:typography.sanad.lastLineAlignment??(typography.sanad.alignment==='center'?'center':'right')}:undefined} conclusionStyle={modernMatnLayout?areaStyle('conclusion'):undefined}/></div>:renderSanadWithConclusion(sanadBody.trim(), borderColor,accentColor,areaStyle('conclusion'), [...sharedPhrases.filter(p=>!styledPhrases.some(x=>x.text===p.text)), ...styledPhrases],modernSanadEmphasis,modernSanadEmphasis?readingLabel:'')}</div>
+              <div ref={sanadElement} onMouseUp={captureSelection} onKeyUp={captureSelection} className={`certificate-composed-sanad w-full whitespace-pre-line${modernSanadEmphasis?' certificate-draft-prophet-color':''}`} style={{...areaStyle('sanad'),'--certificate-conclusion-offset':`${typography.conclusion.offsetMm??0}mm`} as React.CSSProperties}>{matnDocument?<div style={{'--matn-primary':borderColor,'--matn-secondary':accentColor} as React.CSSProperties}><MatnPreview {...matnDocument} fitParagraphs={reduceGaps} headingSettings={sharedHeading?resolvedHeading:undefined} legacyAlignment={!isDraft&&!matnDocument.editorVersion} bare studentName={cert.studentName} teacherName={footerName} certificateFont={typography.sanad.font} phraseOverrides={styledPhrases} justifyParagraphs={isDraft||!!typography.sanad.lastLineAlignment} centerConclusion={modernMatnLayout} legacySpacing={!modernMatnLayout} bodyStyle={modernMatnLayout?{lineHeight:typography.sanad.lineSpacing,marginBlockEnd:typography.sanad.paragraphSpacing!==undefined?`${typography.sanad.paragraphSpacing}pt`:'6pt',textIndent:typography.sanad.firstLineIndent!==undefined?`${typography.sanad.firstLineIndent}mm`:undefined,textAlign:'justify',textAlignLast:typography.sanad.lastLineAlignment??(typography.sanad.alignment==='center'?'center':'right')}:undefined} conclusionStyle={modernMatnLayout?areaStyle('conclusion'):undefined}/></div>:renderSanadWithConclusion(sanadBody.trim(), borderColor,accentColor,areaStyle('conclusion'), [...sharedPhrases.filter(p=>!styledPhrases.some(x=>x.text===p.text)), ...styledPhrases],modernSanadEmphasis,modernSanadEmphasis?readingLabel:'')}</div>
             ) : (
               <>
                 <p className="mt-6">الحمد لله الذي أنزل القرآن، والصلاة والسلام على من أُرسل بالهدى والفرقان، أما بعد:</p>

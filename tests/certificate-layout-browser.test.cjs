@@ -383,14 +383,72 @@ async function checkIPadSharePdf(page){
     'restore resets individual riwayah SVG height without changing shared templates');
    await checkPrintPdf(qPage,'qiraat');
    await checkDownloadPdf(qPage);
+   await qPage.getByLabel('جزء الشهادة').selectOption('sanad');
+   const compact=qPage.getByRole('checkbox',{name:/تقليل المسافة بين الفقرات/});
+   const warning=qPage.locator('.certificate-settings-panel[role="alert"]');
+   const metrics=()=>qPage.locator('.certificate-sanad-paragraph').first().evaluate(el=>{
+    const style=getComputedStyle(el);
+    return {gap:parseFloat(style.marginBlockEnd),line:style.lineHeight,font:style.fontSize,text:el.parentElement.textContent};
+   });
+   const short=await metrics();
+   assert.equal(await compact.isChecked(),false);
+   await compact.check();
+   await qPage.waitForTimeout(150);
+   assert.deepEqual(await metrics(),short);
+   const originalChain=qMock.chain;
+   qMock.chain=Array(15).fill('قرأ الطالب على الشيخ بالسند المتصل.').join('\n\n');
+   await qPage.reload();
+   await qPage.locator('.certificate-settings-panel').first().locator('summary').first().click();
+   await qPage.getByLabel('المسافة بين الفقرات (pt)').fill('12');
+   await warning.waitFor();
+   const long=await metrics();
+   assert.equal(long.gap,16);
+   await compact.check();
+   await warning.waitFor({state:'hidden'});
+   const fitted=await metrics();
+   assert.ok(fitted.gap>0&&fitted.gap<long.gap);
+   assert.deepEqual(fitted,{...long,gap:fitted.gap});
+   await qPage.emulateMedia({media:'print'});
+   assert.deepEqual(await metrics(),fitted);
+   await checkPrintPdf(qPage,'compact');
+   await checkDownloadPdf(qPage);
+   await Promise.all([qPage.waitForResponse(r=>r.url().includes('certificateDraftFormatting')),qPage.getByRole('button',{name:'حفظ التنسيق'}).click()]);
+   assert.ok(qSaved.paragraphFitStep>0&&qSaved.paragraphFitStep<=10);
+   assert.equal(qSaved.typography.sanad.paragraphSpacing,12);
+   await qPage.reload();
+   await qPage.locator('.certificate-settings-panel').first().locator('summary').first().click();
+   await qPage.waitForFunction(gap=>parseFloat(getComputedStyle(document.querySelector('.certificate-sanad-paragraph')).marginBlockEnd)===gap,fitted.gap);
+   assert.equal(await compact.isChecked(),true);
+   assert.deepEqual(await metrics(),fitted);
+   await compact.uncheck();
+   await warning.waitFor();
+   assert.deepEqual(await metrics(),long);
+   await compact.check();
+   await warning.waitFor({state:'hidden'});
+   await qPage.route('**/api/workspace/certificatePrintAuthorization',request=>
+    request.fulfill({json:{allowed:true,message:''}}));
+   await qPage.route('**/api/workspace/finalizeCertificate',request=>{
+    const {settings,expectedChain}=request.request().postDataJSON();
+    assert.equal(settings.paragraphFitStep,qSaved.paragraphFitStep);
+    request.fulfill({json:{chain:expectedChain,heading:qMock.heading,formatting:JSON.stringify({
+     headerPosition:'fixed',settings,phrases:[],footerProfile:qMock.footerProfile,issuerDisplayName:qMock.issuerName,printMode:'number'
+    })}});
+   });
+   await qPage.getByRole('button',{name:'اعتماد نهائي',exact:true}).click();
+   await qPage.getByRole('alertdialog').getByRole('button',{name:'اعتماد نهائي',exact:true}).click();
+   await qPage.getByRole('button',{name:'طباعة',exact:true}).waitFor();
+   await qPage.waitForFunction(gap=>parseFloat(getComputedStyle(document.querySelector('.certificate-sanad-paragraph')).marginBlockEnd)===gap,fitted.gap);
+   assert.deepEqual(await metrics(),fitted,'new snapshot retains the approved reduction');
+   assert.equal(await compact.count(),0);
+   console.log('PARAGRAPH_FIT_PASS',long.gap,fitted.gap);
+   qMock.chain=originalChain;
    denseQiraat=true;
    await qPage.reload();
    await qPage.locator('.certificate-settings-panel[role="alert"]').waitFor();
    assert.equal(await qPage.getByRole('button',{name:'معاينة PDF بدون اعتماد'}).isDisabled(),true);
    assert.equal(await qPage.locator('.certificate-body-content').evaluate(el=>Number(el.dataset.sanadAutofitStep)),0,'dense sanad is never enlarged or shrunk');
    assert.equal(await qPage.locator('.certificate-qr-code').count(),0);
-   await qPage.route('**/api/workspace/certificatePrintAuthorization',request=>
-    request.fulfill({json:{allowed:true,message:''}}));
+   assert.equal((await metrics()).gap,0,'unrecoverable overflow remains blocked at zero spacing');
    for(const mode of ['legacy','qr','none','number']){
     await qPage.getByRole('button',{name:mode,exact:true}).click();
     await qPage.locator('.print-area .certificate-footer').waitFor();

@@ -181,7 +181,7 @@
  line-height: var(--certificate-line-height, calc(16.5pt * var(--certificate-text-scale, 1)));
 }
 .zite-app .certificate-composed-sanad .certificate-sanad-paragraph + .certificate-conclusion {
- margin-top: var(--certificate-paragraph-gap, 3pt) !important;
+ margin-top: calc(var(--certificate-paragraph-gap, 3pt) * var(--paragraph-fit, 1)) !important;
 }
 /* Compact editing uses the existing application and certificate palette tokens. */
 .zite-app .matn-rich-editor{min-width:0;max-width:100%}
