@@ -392,8 +392,15 @@ async function checkIPadSharePdf(page){
     return {gap:parseFloat(style.marginBlockEnd),line:style.lineHeight,font:style.fontSize,text:el.parentElement.textContent};
    });
    const short=await metrics();
-   assert.equal(await compact.isChecked(),false);
-   await compact.check();
+   assert.equal(await compact.isChecked(),true,'reset enables automatic fitting');
+   await compact.uncheck();
+   await Promise.all([qPage.waitForResponse(r=>r.url().includes('certificateDraftFormatting')),qPage.getByRole('button',{name:'حفظ التنسيق'}).click()]);
+   assert.equal(qSaved.reduceGaps,false);
+   await qPage.reload();
+   await qPage.locator('.certificate-settings-panel').first().locator('summary').first().click();
+   await qPage.waitForFunction(()=>document.querySelector('.certificate-body-content')?.dataset.sanadAutofitStep>0);
+   assert.equal(await compact.isChecked(),false,'explicit draft opt-out survives reload');
+   delete qSaved.reduceGaps; // simulate an older saved draft without a preference
    await qPage.waitForTimeout(150);
    assert.deepEqual(await metrics(),short);
    const originalChain=qMock.chain;
@@ -410,10 +417,15 @@ async function checkIPadSharePdf(page){
    await qPage.locator('[data-section-gap]').first().waitFor({state:'attached'});
    await qPage.evaluate(()=>document.fonts.ready);
    await qPage.waitForTimeout(250);
+   assert.equal(await compact.isChecked(),true,'older saved drafts default to fitting');
+   const automaticSections=await sectionMetrics();
+   await compact.uncheck();
+   await warning.waitFor({timeout:3000});
    console.log('SECTION_BASE',(await sectionMetrics()).map(s=>s.gap));
    await warning.waitFor({timeout:3000});
    const beforeSections=await sectionMetrics();
    assert.equal(beforeSections.length,2);
+   assert.ok(automaticSections.every((s,i)=>s.gap<beforeSections[i].gap));
    await compact.check();
    await warning.waitFor({state:'hidden',timeout:3000});
    for(const media of ['screen','print']){
@@ -435,6 +447,8 @@ async function checkIPadSharePdf(page){
    qMock.chain=Array(15).fill('قرأ الطالب على الشيخ بالسند المتصل.').join('\n\n');
    await qPage.reload();
    await qPage.locator('.certificate-settings-panel').first().locator('summary').first().click();
+   assert.equal(await compact.isChecked(),true);
+   await compact.uncheck();
    await qPage.getByLabel('المسافة بين الفقرات (pt)').fill('12');
    await warning.waitFor();
    const long=await metrics();
@@ -642,6 +656,10 @@ async function checkIPadSharePdf(page){
     // remain blocked; then use the original three valid synthetic records.
     if(unsafeBatch&&i===0)preview.footerProfile={...preview.footerProfile,scientificQualification:Array(180).fill('معلومات المجيز الاختبارية').join(' ')};
     if(unsafeBatch&&i===1)preview.chain+='\n'+Array(120).fill('عَنِ الشَّيْخِ الاختباريِّ بِالسَّنَدِ المُتَّصِلِ.').join(' ');
+    if(i===2){
+     preview.chain=['مقدمة الاختبار','',...Array(16).fill('عن الشيخ بالسند المتصل.'),'','هذا، وأوصيه بتقوى الله.'].join('\n');
+     preview.formatting=JSON.stringify({...JSON.parse(preview.formatting),phrases:[{text:'مقدمة الاختبار',scope:'مقدمة الاختبار',start:0,end:14,font:'KSA Regular',size:9,color:'charcoal',rich:[]}]});
+    }
     return preview;
    };
    let approvals=0,listed=0;
@@ -654,7 +672,11 @@ async function checkIPadSharePdf(page){
     if(endpoint==='certificateBatch'){
      if(input.action==='revision')return route.fulfill({json:{revision}});
      approvals++;assert.equal(input.revision,revision);assert.equal(input.items.length,3);
-     for(const item of input.items){const r=records.find(c=>c.id===item.certificateId);const preview=makePreview(r.id);assert.equal(item.expectedChain,preview.chain);assert.match(item.expectedPreview,/^[0-9a-f]{64}$/);assert.ok(item.settings.sanadAutoFitStep>0&&item.settings.sanadAutoFitStep<=10,'batch freezes auto-fit');r.publicationStatus='final';r.snapshotChain=preview.chain;r.snapshotHeading=preview.heading;r.snapshotFormatting=JSON.stringify({sanadEmphasisVersion:1,headerPosition:'fixed',footerWidthLinked:true,settings:item.settings,footerProfile:preview.footerProfile,issuerDisplayName:preview.issuerName,printMode:'number'});}
+     for(const item of input.items){const r=records.find(c=>c.id===item.certificateId);const preview=makePreview(r.id);assert.equal(item.expectedChain,preview.chain);assert.match(item.expectedPreview,/^[0-9a-f]{64}$/);assert.equal(item.settings.paragraphFitStep,0);
+      if(r.id===ids[2]){
+       assert.ok(item.settings.sectionFitStep>0,'bulk draft automatically reduces section gaps');
+       assert.equal(item.settings.sanadAutoFitStep,0);
+      }else assert.ok(item.settings.sanadAutoFitStep>0&&item.settings.sanadAutoFitStep<=10,'batch freezes auto-fit');r.publicationStatus='final';r.snapshotChain=preview.chain;r.snapshotHeading=preview.heading;r.snapshotFormatting=JSON.stringify({sanadEmphasisVersion:1,headerPosition:'fixed',footerWidthLinked:true,settings:item.settings,phrases:JSON.parse(preview.formatting).phrases,footerProfile:preview.footerProfile,issuerDisplayName:preview.issuerName,printMode:'number'});}
      return route.fulfill({json:{finalized:ids}});
     }
     throw Error('Unexpected fixture endpoint '+endpoint);
