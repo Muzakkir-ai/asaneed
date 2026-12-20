@@ -24,6 +24,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),Module=require(
   assert.equal(final.inputSchema.safeParse({certificateId:'draft',settings:fitted}).success,false);
   assert.equal(certificateDraft.inputSchema.safeParse({certificateId:'draft',action:'save',settings:fitted}).success,false);
  }
+ for(const reduceGaps of [true,false]){
+  const saved=certificateDraft.inputSchema.parse({certificateId:'draft',action:'save',settings:{...settings,reduceGaps}});
+  assert.equal(saved.settings.reduceGaps,reduceGaps);
+ }
  for(const key of ["paragraphFitStep","sectionFitStep"])for(const step of [0,1,10,-1,11,0.5,NaN,Infinity]){
   const fitted={...settings,[key]:step};
   for(const endpoint of [final,certificateDraft]){

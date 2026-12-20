@@ -362,8 +362,8 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const frozenFit=snapshotDetails?.settings?.sanadAutoFitStep;
   const autoFitApplicable=!matnDocument&&!!sanadBody?.trim()&&(isDraft||(typeof frozenFit==='number'&&Number.isInteger(frozenFit)&&frozenFit>=0&&frozenFit<=10));
   const sanadFitStep=useRef(0);
-  // Missing means disabled. Zero records an enabled draft that currently fits.
-  const [reduceGaps,setReduceGaps]=useState(false);
+  // Drafts default to fitting. Final certificates only replay recorded steps.
+  const [reduceGaps,setReduceGaps]=useState(isDraft);
   const paragraphFitStep=useRef(0);
   const sectionFitStep=useRef(0);
   const frozenSectionFit=snapshotDetails?.settings?.sectionFitStep;
@@ -468,7 +468,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   // Reapply formatting explicitly on Restore even when the source JSON is
   // identical to its previously loaded value (local unsaved edits may exist).
   const loadFormatting=(raw:string|undefined)=>{
-    setReduceGaps(false);
+    setReduceGaps(isDraft);
     setHeadingOverride(undefined);setQiraatHeading(undefined);setTypography(defaults);setStyledPhrases([]);setSharedPhrases([]);
     setHeadingOffsetMm(0);setFooterOffsetMm(0);setContentScalePercent(100);setSignatureOffsetMm(isDraft?-1:0);
     setBorderColor('#926e35');setAccentColor('#075f69');
@@ -477,7 +477,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       const saved=JSON.parse(raw);
       if(Array.isArray(saved.phrases))setSharedPhrases(saved.phrases);
       if(saved.settings){
-        setReduceGaps(Number.isInteger(saved.settings.paragraphFitStep));
+        setReduceGaps(isDraft?saved.settings.reduceGaps!==false:Number.isInteger(saved.settings.paragraphFitStep));
         setHeadingOverride(saved.settings.matnHeading);
         setQiraatHeading(saved.settings.qiraatHeading);
         setTypography(saved.settings.typography||defaults);
@@ -630,7 +630,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     if(measureOverflow()){toast.error('أصلح تداخل النص أو التذييل قبل حفظ التنسيق');return;}
     setSavingFormat(true);
     try{
-      await certificateDraftFormatting({action:'save',certificateId:cert.id,settings:printSettings()});
+      await certificateDraftFormatting({action:'save',certificateId:cert.id,settings:{...printSettings(),reduceGaps}});
       toast.success('حُفظ تنسيق هذه الشهادة كمسودة — دون اعتماد نهائي');
     }catch(e){toast.error(e instanceof Error?e.message:'تعذر حفظ تنسيق المسودة');}
     finally{setSavingFormat(false);}
