@@ -265,6 +265,12 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
    const cert=certs.find(row=>row.id===createdCertificateId);
    const reopened=await snapshot.getDraftSanadForCertificate(cert.sanad,owner,cert.id);
    const formatting=JSON.parse(await snapshot.collectSnapshotFormatting(cert.sanad,owner,reopened.chain));
+   assert.equal(formatting.hasConclusion,false,'sanad alone keeps its own alignment');
+   const endsWithConclusion=async tail=>JSON.parse(await snapshot.collectSnapshotFormatting(cert.sanad,owner,reopened.chain+'\n\n'+tail)).hasConclusion;
+   assert.equal(await endsWithConclusion('هٰذا، وأوصيه بتقوى الله.\nوصلى الله وسلم على نبينا محمد.'),true);
+   sections.push({id:'closing',sectionType:'conclusion',body:'خاتمة خاصة\nوالحمد لله.'});
+   assert.equal(await endsWithConclusion('خاتمة خاصة\nوالحمد لله.'),true);
+   sections.pop();
    assert.equal(reopened.chain,result.chain);assert.deepEqual(formatting.orderedSanads.branches,result.branches.map(({narratorCount,...b})=>b));
    const body=result.chain.replace(/^【بيان القراءة:[^】]+】\s*/u,'');
    const dom=new JSDOM(renderToStaticMarkup(mod.exports.renderSanadWithConclusion(body,'#123456','#654321')));

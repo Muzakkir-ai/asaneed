@@ -183,6 +183,10 @@
 .zite-app .certificate-composed-sanad .certificate-sanad-paragraph + .certificate-conclusion {
  margin-top: calc(var(--certificate-paragraph-gap, 3pt) * var(--paragraph-fit, 1)) !important;
 }
+/* Rich text may put the final prayer in a separate sanad paragraph. */
+.zite-app .certificate-composed-sanad[data-has-conclusion] > :last-child {
+ text-align-last: var(--conclusion-last-line, center) !important;
+}
 /* Compact editing uses the existing application and certificate palette tokens. */
 .zite-app .matn-rich-editor{min-width:0;max-width:100%}
 .zite-app .matn-toolbar-main{gap:.375rem}

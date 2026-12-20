@@ -253,6 +253,8 @@ async function checkIPadSharePdf(page){
   const qData=qHtml.match(new RegExp('<script[^>]*id="certificate-review-data"[^>]*>(.*?)</script>'))?.[1];
   assert.ok(qData,'qiraat fixture provides source-bound draft preview');
   const qMock=JSON.parse(qData);
+  const prayer='وصلى الله وسلم على نبينا محمد وعلى آله وصحبه أجمعين.';
+  const splitClosing=rawi=>['مقدمة الاختبار','',...Array(15).fill('عن الشيخ بالسند المتصل برواية '+rawi+'.'),'','هذا، وأوصيه بتقوى الله.',prayer].join('\n');
   const qPage=await browser.newPage({viewport:{width:1440,height:900}});
   try{
    let qSaved=null,denseQiraat=false;
@@ -260,6 +262,7 @@ async function checkIPadSharePdf(page){
    await qPage.route('**/api/workspace/certificateDraftPreview',request=>{
     const formatting=JSON.parse(qMock.formatting);
     if(qSaved)formatting.settings=qSaved;
+    formatting.hasConclusion=qMock.chain.endsWith(prayer);
     if(qMock.chain.startsWith('مقدمة الاختبار'))formatting.phrases=[{text:'مقدمة الاختبار',scope:'مقدمة الاختبار',start:0,end:14,font:'KSA Regular',size:9,color:'charcoal',rich:[]}];
     const chain=denseQiraat?qMock.chain+'\n'+Array(120).fill('عَنِ الشَّيْخِ الاختباريِّ بِالسَّنَدِ المُتَّصِلِ.').join(' '):qMock.chain;
     request.fulfill({json:{...qMock,chain,formatting:JSON.stringify(formatting)}});
@@ -405,7 +408,7 @@ async function checkIPadSharePdf(page){
    assert.deepEqual(await metrics(),short);
    const originalChain=qMock.chain;
    // Rich text uses empty lines at the two section boundaries, with no explicit margins.
-   qMock.chain=['مقدمة الاختبار','',...Array(16).fill('عن الشيخ بالسند المتصل.'),'','هذا، وأوصيه بتقوى الله.'].join('\n');
+   qMock.chain=splitClosing('ابن جماز');
    await qPage.reload();
    await qPage.locator('.certificate-settings-panel').first().locator('summary').first().click();
    const sectionMetrics=()=>qPage.locator('[data-section-gap]').evaluateAll(nodes=>nodes.map(node=>{
@@ -430,6 +433,13 @@ async function checkIPadSharePdf(page){
    await warning.waitFor({state:'hidden',timeout:3000});
    for(const media of ['screen','print']){
     await qPage.emulateMedia({media});
+    const closing=await qPage.locator('.certificate-composed-sanad > :last-child').evaluate(el=>{
+     const range=document.createRange();range.selectNodeContents(el);
+     const text=range.getBoundingClientRect(),box=el.getBoundingClientRect();
+     return {text:el.textContent,offset:Math.abs(text.left+text.right-box.left-box.right)/2};
+    });
+    assert.equal(closing.text,prayer);
+    assert.ok(closing.offset<2,'Ibn Jammaz prayer is centered in '+media+' offset '+closing.offset);
     const sections=await sectionMetrics();
     for(const [i,section] of sections.entries()){
      assert.ok(section.gap>=0&&section.gap<beforeSections[i].gap);
@@ -657,8 +667,8 @@ async function checkIPadSharePdf(page){
     if(unsafeBatch&&i===0)preview.footerProfile={...preview.footerProfile,scientificQualification:Array(180).fill('معلومات المجيز الاختبارية').join(' ')};
     if(unsafeBatch&&i===1)preview.chain+='\n'+Array(120).fill('عَنِ الشَّيْخِ الاختباريِّ بِالسَّنَدِ المُتَّصِلِ.').join(' ');
     if(i===2){
-     preview.chain=['مقدمة الاختبار','',...Array(16).fill('عن الشيخ بالسند المتصل.'),'','هذا، وأوصيه بتقوى الله.'].join('\n');
-     preview.formatting=JSON.stringify({...JSON.parse(preview.formatting),phrases:[{text:'مقدمة الاختبار',scope:'مقدمة الاختبار',start:0,end:14,font:'KSA Regular',size:9,color:'charcoal',rich:[]}]});
+     preview.chain=splitClosing('قالون');
+     preview.formatting=JSON.stringify({...JSON.parse(preview.formatting),hasConclusion:true,phrases:[{text:'مقدمة الاختبار',scope:'مقدمة الاختبار',start:0,end:14,font:'KSA Regular',size:9,color:'charcoal',rich:[]}]});
     }
     return preview;
    };
@@ -676,7 +686,7 @@ async function checkIPadSharePdf(page){
       if(r.id===ids[2]){
        assert.ok(item.settings.sectionFitStep>0,'bulk draft automatically reduces section gaps');
        assert.equal(item.settings.sanadAutoFitStep,0);
-      }else assert.ok(item.settings.sanadAutoFitStep>0&&item.settings.sanadAutoFitStep<=10,'batch freezes auto-fit');r.publicationStatus='final';r.snapshotChain=preview.chain;r.snapshotHeading=preview.heading;r.snapshotFormatting=JSON.stringify({sanadEmphasisVersion:1,headerPosition:'fixed',footerWidthLinked:true,settings:item.settings,phrases:JSON.parse(preview.formatting).phrases,footerProfile:preview.footerProfile,issuerDisplayName:preview.issuerName,printMode:'number'});}
+      }else assert.ok(item.settings.sanadAutoFitStep>0&&item.settings.sanadAutoFitStep<=10,'batch freezes auto-fit');r.publicationStatus='final';r.snapshotChain=preview.chain;r.snapshotHeading=preview.heading;r.snapshotFormatting=JSON.stringify({sanadEmphasisVersion:1,headerPosition:'fixed',footerWidthLinked:true,settings:item.settings,hasConclusion:JSON.parse(preview.formatting).hasConclusion,phrases:JSON.parse(preview.formatting).phrases,footerProfile:preview.footerProfile,issuerDisplayName:preview.issuerName,printMode:'number'});}
      return route.fulfill({json:{finalized:ids}});
     }
     throw Error('Unexpected fixture endpoint '+endpoint);
@@ -710,11 +720,19 @@ async function checkIPadSharePdf(page){
    await batchPage.getByRole('button',{name:'PDF موحد',exact:true}).waitFor();
    await batchPage.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent==='PDF موحد'&&!b.disabled),{},{timeout:30000});
    assert.equal(approvals,1);assert.ok(listed>=4);
+   await batchPage.evaluate(prayer=>{
+    window.closingObserver=new MutationObserver(()=>{
+     const el=document.querySelector('.certificate-composed-sanad > :last-child');
+     if(el?.textContent===prayer&&el.offsetWidth)window.bulkPrayerAlignment=getComputedStyle(el).textAlignLast;
+    });
+    window.closingObserver.observe(document.body,{subtree:true,childList:true,attributes:true});
+   },prayer);
    await batchPage.getByRole('button',{name:'PDF موحد',exact:true}).click();
    const downloadButton=batchPage.getByRole('button',{name:'تنزيل الملف',exact:true});
    await batchPage.waitForFunction(()=>document.querySelector('section[dir="rtl"] > [role="alert"]')||[...document.querySelectorAll('button')].some(b=>b.textContent==='تنزيل الملف'),{},{timeout:150000});
    assert.equal(await downloadButton.count(),1,'Batch export: '+await batchPage.locator('section[dir="rtl"]').first().innerText());
    const [download]=await Promise.all([batchPage.waitForEvent('download'),downloadButton.click()]);
+   assert.equal(await batchPage.evaluate(()=>{window.closingObserver.disconnect();return window.bulkPrayerAlignment;}),'center','Qalun closing prayer centered during bulk PDF capture');
    const combinedBytes=fs.readFileSync(await download.path());const combined=await PDFDocument.load(combinedBytes);
    assert.equal(combined.getPageCount(),3);for(const page of combined.getPages()){assert.ok(Math.abs(page.getWidth()-841.89)<2&&Math.abs(page.getHeight()-595.28)<2);}
    assert.ok(combinedBytes.length>50000,'actual rendered content, not placeholder pixel packaging');
