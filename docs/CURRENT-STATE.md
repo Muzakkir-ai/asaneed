@@ -1,3 +1,9 @@
+## Bulk review and selective retries — 20 December 2026
+
+Draft formatting now orders shared sections and holdings by stable ID within each group before extracting phrases. Reversing the same inputs reproduced a spurious preview change, but the two payloads from the original incident were unavailable. Real preview differences and stale batch revisions still block approval. Retrying a failed check reuses successful draft pages for the same selection and revision. A revision change forces fresh checks. Keep the tab open. Batch layout uses a timer fallback for hidden tabs, subject to browser throttling.
+
+After preflight the issuer can navigate the checked pages and open or download one draft PDF before explicit confirmation. The preview uses 2x JPEG pages with draft labels in the PDF. Final exports retain their 4x PNG path. Local synthetic tests included a 43-page review download, a hidden Chrome tab completing six checks, mobile and desktop review layouts and a simulated changed issuer. No live approvals or data edits.
+
 ## Riwayah closing-line alignment — 20 December 2026
 
 Draft previews and newly approved snapshots identify the conclusion from the section text or standard closing wording. The last paragraph follows the conclusion alignment (center by default) even when the prayer occupies a separate rich-text paragraph. Existing snapshots without the marker keep their original rendering. No migration. Local synthetic Chrome tests measured the Ibn Jammaz closing prayer in preview and print, checked Qalun alignment during bulk PDF capture and exercised PDF/ZIP downloads. Ordered-sanad tests cover templates, older wording and absent conclusions. No live certificate or physical printer tested.

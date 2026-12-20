@@ -1,5 +1,5 @@
 import {PDFDocument} from 'pdf-lib';
-import {toPng} from 'html-to-image';
+import {toPng,toSvg} from 'html-to-image';
 export const MAX_BATCH=60;
 export async function previewDigest(value:unknown){
  const canonical=JSON.stringify(value,(_key,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v);
@@ -9,6 +9,36 @@ export async function captureBulkPage(node:HTMLElement){
  node.classList.add('certificate-export-original-paper');
  try{const width=node.offsetWidth,height=node.offsetHeight;const png=await toPng(node,{pixelRatio:4,width,height,cacheBust:false,style:{transform:'none',margin:'0',boxShadow:'none'}});const img=new Image();img.src=png;await img.decode();if(img.naturalWidth!==width*4||img.naturalHeight!==height*4)throw Error('Print image was reduced below the expected resolution');return png;}
  finally{node.classList.remove('certificate-export-original-paper');}
+}
+// Capture the already checked page before the hidden renderer moves on.
+// html-to-image's toCanvas waits for a paint frame, which hidden tabs suspend.
+export async function captureDraftPage(node:HTMLElement){
+ node.classList.add('certificate-export-original-paper');
+ const canvas=document.createElement('canvas');
+ try{
+  const width=node.offsetWidth,height=node.offsetHeight;
+  const image=new Image();
+  image.src=await toSvg(node,{width,height,style:{transform:'none',margin:'0',boxShadow:'none'}});
+  await image.decode();
+  canvas.width=width*2;canvas.height=height*2;
+  const ctx=canvas.getContext('2d');
+  if(!ctx)throw Error('تعذر إنشاء معاينة الشهادة');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  const jpeg=canvas.toDataURL('image/jpeg',.92);
+  if(!jpeg.startsWith('data:image/jpeg;'))throw Error('تعذر تجهيز صورة المعاينة');
+  return jpeg;
+ }finally{canvas.width=canvas.height=0;node.classList.remove('certificate-export-original-paper');}
+}
+export async function draftReviewPdf(images:string[]){
+ const pdf=await PDFDocument.create();
+ pdf.setTitle('معاينة المسودات قبل الاعتماد');
+ for(const [i,image] of images.entries()){
+  const page=pdf.addPage([841.89,595.28]);
+  page.drawImage(await pdf.embedJpg(image),{x:0,y:0,width:841.89,height:595.28});
+  page.drawText('DRAFT   '+(i+1)+' / '+images.length,{x:395,y:3,size:7});
+ }
+ return new Blob([new Uint8Array(await pdf.save())],{type:'application/pdf'});
 }
 export async function addA4Page(pdf:PDFDocument,png:string){
  const page=pdf.addPage([841.89,595.28]);const img=await pdf.embedPng(png);

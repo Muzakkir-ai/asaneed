@@ -158,7 +158,11 @@ export async function collectSnapshotFormatting(sanadId:string,uid:string,chain:
  const hasConclusion=sections.some(s=>s.sectionType==='conclusion'&&s.body?.trim()&&ending.endsWith(arabicSearchKey(s.body)))||
   /هذا[،,]?\s+واوصي[هك]/u.test(ending)||/وصلي الله (?:وسلم )?علي نبينا محمد/u.test(ending);
  const phrases:{text:string;font:string;size:number;color:string}[]=[];
- for(const item of [...sections.filter(s=>!s.ownerId),...holdings]){
+ // Database reads have no implicit ordering. Keep section/holding precedence
+ // and each author's span order, but make the source order stable before the cap.
+ const byId=(a:{id:string},b:{id:string})=>a.id<b.id?-1:a.id>b.id?1:0;
+ const shared=sections.filter(s=>!s.ownerId).sort(byId);
+ for(const item of [...shared,...holdings.slice().sort(byId)]){
   const formatting=item.formatting;
   if(!formatting)continue;
   const parsed=parseFormatting(formatting);
