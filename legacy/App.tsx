@@ -182,7 +182,7 @@ function PrivateApp() {
         {isStaff&&<MatnDecisionNotice/>}
         <Tabs value={active} onValueChange={setActive} dir={language==='ar'?'rtl':'ltr'} key={target+':'+editInspection}>
           <TabsContent value="certs">
-            <CertificatesView scopeKey={directory.actorId+':'+target} administrativeView={inspecting} readOnly={inspecting&&!editInspection} loading={refreshing} error={loadError} onRetry={load} data={data} currentUserId={user.id} onChange={load} onPrint={setPrinting} />
+            <CertificatesView scopeKey={directory.actorId+':'+target} administrativeView={inspecting} canDeleteFinal={isAdmin&&(!inspecting||editInspection)} readOnly={inspecting&&!editInspection} loading={refreshing} error={loadError} onRetry={load} data={data} currentUserId={user.id} onChange={load} onPrint={setPrinting} />
           </TabsContent>
           {isStaff&&<TabsContent value="available-mutoon"><MatnCatalogPage/></TabsContent>}
           {isStaff&&<TabsContent value="appearance"><CertificateAppearance onMatn={()=>setActive('available-mutoon')}/></TabsContent>}
