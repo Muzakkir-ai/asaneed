@@ -860,9 +860,10 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
                       {(footerProfile.showTeachingRole && footerProfile.teachingRole?.trim() || footerProfile.showMadrasaName && footerProfile.madrasaName?.trim()) && <div className="certificate-footer-madrasa-line" style={footerLineStyle('teaching')}>{[footerProfile.showTeachingRole ? footerProfile.teachingRole.trim() : '',footerProfile.showMadrasaName ? footerProfile.madrasaName.trim() : ''].filter(Boolean).join(' ')}</div>}
                       {footerProfile.showMadrasaPlace && footerProfile.madrasaPlace?.trim() && <div className="certificate-footer-place" style={footerLineStyle('place')}>{footerProfile.madrasaPlace.trim()}</div>}
                       </>}
-                    {hasIssuerSignature&&<div role="img" aria-label="توقيع المجيز" style={{display:'flex',justifyContent:'center',marginTop:'2mm'}}><PrintSafeIssuerArtwork artwork={[{path:'svg/qari-zaka.svg',line:'name',width:55.28,height:21.8}]} base={QARI_ZAKA_SIGNATURE_BASE} primary={borderColor} secondary={accentColor} onStatus={setSignatureStatus} retry={signatureRetry}/></div>}
                     </td>
-                    <td className="certificate-footer-left certificate-footer-signature"><div className="certificate-footer-dates"><FooterDateRow label="التــاريــخ:" date={hijriDate} suffix="هـ"/><FooterDateRow label="الــمـوافــق:" date={gregorianDate} suffix="م"/></div></td>
+                    <td className="certificate-footer-left certificate-footer-signature">
+                    {hasIssuerSignature&&<div role="img" aria-label="توقيع المجيز" style={{display:'flex',justifyContent:'center',marginTop:'2mm'}}><PrintSafeIssuerArtwork artwork={[{path:'svg/qari-zaka.svg',line:'name',width:55.28,height:21.8}]} heightMm={7.5} base={QARI_ZAKA_SIGNATURE_BASE} onStatus={setSignatureStatus} retry={signatureRetry}/></div>}
+                      <div className="certificate-footer-dates"><FooterDateRow label="التــاريــخ:" date={hijriDate} suffix="هـ"/><FooterDateRow label="الــمـوافــق:" date={gregorianDate} suffix="م"/></div></td>
                   </tr>
                 </tbody>
               </table>

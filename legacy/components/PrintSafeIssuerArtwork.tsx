@@ -2,8 +2,8 @@ import {useEffect,useRef,useState} from 'react';
 import type {Artwork} from '../lib/artworkCatalog';
 import {printSvg} from '../lib/printSvg';
 export type ArtworkStatus='loading'|'ready'|'error';
-export default function PrintSafeIssuerArtwork({artwork,base,primary,secondary,onStatus,retry=0}:{artwork:Pick<Artwork,'path'|'line'|'width'|'height'>[];base:string;primary:string;secondary:string;onStatus:(status:ArtworkStatus)=>void;retry?:number}){
- const items=artwork.map(a=>({path:a.path,line:a.line,width:a.width/artwork[0].height*10.5,height:a.height/artwork[0].height*10.5,color:a.line==='line-03'?secondary:primary}));
+export default function PrintSafeIssuerArtwork({artwork,base,primary,secondary,onStatus,retry=0,heightMm=10.5}:{artwork:Pick<Artwork,'path'|'line'|'width'|'height'>[];base:string;primary?:string;secondary?:string;onStatus:(status:ArtworkStatus)=>void;retry?:number;heightMm?:number}){
+ const items=artwork.map(a=>({path:a.path,line:a.line,width:a.width/artwork[0].height*heightMm,height:a.height/artwork[0].height*heightMm,color:a.line==='line-03'?secondary:primary}));
  const signature=JSON.stringify([base,items,retry]);
  const [prepared,P]=useState<{key:string;images:string[]}>({key:'',images:[]});
  const loaded=useRef(new Set<number>()),activeKey=useRef(signature);activeKey.current=signature;
