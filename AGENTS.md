@@ -112,3 +112,14 @@ The repository is public. Never commit `.env` contents, keys, OAuth/SMTP credent
 ## Handoff discipline
 
 After meaningful changes, update `docs/CURRENT-STATE.md` with the resulting behavior, deployment commit and verification limits. Mark suggestions as suggestions, not completed work. Keep `docs/NEXT-STEPS.md` honest. Do not claim all possible historical certificates, account roles or physical printers were tested when only fixtures or a single browser account were used.
+
+## Bulk manager handoff — 20 December 2026
+Status: investigation only; the requested UI and signature changes have not yet been implemented or tested.
+- Working copy: `asaneed-bulk-edit`, local branch `skydive/bulk-page-layout`, created from `audit/chat12-integration-c1ae83cba1a2` at the merge of PR #198. Recheck the remote tip and worktree before further changes.
+- The separate `asaneed` worktree has extensive pre-existing changes. Preserve them; do not reset or overwrite them.
+- Requested: add an issuer/sheikh filter to the bulk certificate manager, show full reading titles on a separate line, and improve spacing of student name, registration number and status.
+- Also add issuer signature SVG selection and make the exported `qari-zaka.svg` from the local Skydive folder available.
+- Trace `legacy/components/BulkCertificateManager.tsx` and existing signature storage, authorization and rendering. Dashboard records expose `issuerKey` and `qiraahName`.
+- Preserve authorization, certificate wording and finalized snapshot semantics. No production database changes, deployment or merge are authorized in this scope.
+- Next: implement and test locally, record exact checks and limitations, and update the GitHub handoff as work progresses. Do not claim completion before verification.
+- Base update: rebased `skydive/bulk-page-layout` onto the latest integration tip, which includes PR #199 (admin final-certificate deletion). The bulk UI and signature work remain unimplemented.
