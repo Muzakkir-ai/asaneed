@@ -64,13 +64,13 @@ export default createEndpoint({
         const personalChain=(input.personalChain??existing?.personalChain??'').trim();
         if(!personalChain||personalChain.length>30000)throw new Error('Personal sanad is required (max 30000 characters)');
         const junction=input.junction||existing?.junction||'ubaydi';
-        if((chainMode==='complete'||tariqNumber)?personalChain.length<100:!reachesJunction({personalChain,junction}))throw new Error('يجب أن يصل السند إلى نقطة الالتقاء المختارة: إبراهيم العُبيدي أو الإمام ابن الجزري');
+        if((chainMode==='complete'||tariqNumber&&!input.unifiedSanad)?personalChain.length<100:!reachesJunction({personalChain,junction}))throw new Error('يجب أن يصل السند إلى نقطة الالتقاء المختارة: إبراهيم العُبيدي أو الإمام ابن الجزري');
         const sections=await zite.sanadSections.findAll({limit:2000});
         const introductionId=input.introductionId??existing?.introductionId??'';
         const wordingId=input.wordingId??existing?.wordingId??'';
         if(introductionId&&!sections.records.some(s=>s.id===introductionId&&s.sectionType==='introduction'))throw new Error('Invalid introduction');
         if(wordingId&&!sections.records.some(s=>s.id===wordingId&&s.sectionType==='wording'))throw new Error('Invalid ijazah wording');
-        if(input.unifiedSanad){const expected=await resolveHoldingSanad({qariId,rawi,personalChain,junction,unifiedSanad:input.unifiedSanad});if(expected!==personalChain)throw Error('تغير الطريق بعد المعاينة؛ أعد اختياره قبل الحفظ');}
+        if(input.unifiedSanad){const expected=await resolveHoldingSanad({qariId,rawi,personalChain,junction,unifiedSanad:input.unifiedSanad});if((chainMode==='junction'?input.unifiedSanad.prefix:expected)!==personalChain)throw Error('تغير الطريق بعد المعاينة؛ أعد اختياره قبل الحفظ');}
         const shortName=input.shortName??existing?.shortName??'';
         const record={personalPersonIds:input.personalPersonIds??(input.personalChain!==undefined&&input.personalChain.trim()!==existing?.personalChain?[]:existing?.personalPersonIds||[]),shortName,...(input.unifiedSanad!==undefined?{unifiedSanad:input.unifiedSanad}:{}),...(input.unifiedSanad===undefined&&existing?.unifiedSanad&&((input.personalChain!==undefined&&input.personalChain.trim()!==existing.personalChain)||qariId!==existing.qariId||rawi!==existing.rawi)?{unifiedSanad:null}:{}),chainMode,bookAuthor:input.bookAuthor??existing?.bookAuthor??'',routeSource:input.routeSource??existing?.routeSource??'',tariqNumber,tariqName,personalSanadConfirmed:input.personalSanadConfirmed??existing?.personalSanadConfirmed??false,introductionId,wordingId,formatting:input.formatting?JSON.stringify(formattingForSavedText(personalChain,input.formatting)):existing?.formatting||'',name:(rawi?`رواية ${displayRawi(q.id,rawi)} عن ${q.imam}`:`قراءة ${q.reading}`)+(tariqName?' — '+tariqName:''),ownerId:uid,qariId,rawi,personalChain,junction};
         if(existing)await zite.ijazahHoldings.update({id:existing.id,record});
