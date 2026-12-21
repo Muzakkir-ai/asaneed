@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - 'legacy/components/CertificatePrint.tsx'
+      - 'legacy/components/QiraatCertificateBody.tsx'
+      - 'legacy/lib/qiraatPrintRanges.ts'
+      - 'tests/qiraat-print-ranges.test.ts'
       - 'legacy/components/MatnFormatting.tsx'
       - 'legacy/components/MatnHeadingControls.tsx'
       - 'legacy/components/QiraatHeadingControls.tsx'
@@ -39,6 +42,8 @@ jobs:
       - run: npm ci
       - name: Typecheck certificate editor and API
         run: npm run typecheck
+      - name: Check diacritic-insensitive qiraat formatting ranges
+        run: node --experimental-strip-types tests/qiraat-print-ranges.test.ts
       - name: Test spacing, footer lift and schema constraints
         run: npm run test:certificate-layout
       - run: npx playwright install --with-deps chromium

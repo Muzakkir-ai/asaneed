@@ -764,3 +764,17 @@ select:not([multiple]):not([size]){appearance:none;-webkit-appearance:none;backg
 select:not([multiple]):not([size]):dir(rtl){background-position:left 12px center;padding-left:38px!important;padding-right:12px!important;}
 .certificate-print-screen [style*="Sakkal Kitab"]{font-feature-settings:"ss16" 1;}
 .certificate-print-screen .certificate-reading-label[style*="Sakkal Kitab"]{font-feature-settings:"ss14" 1,"ss16" 1;}
+
+/* Qiraat v2: a fully justified RTL body, right final lines, justified khatima
+   with centered final lines. Historical snapshots and mutun keep their own rules. */
+.certificate-composed-sanad.certificate-qiraat-v2,
+.certificate-composed-sanad.certificate-qiraat-v2 .certificate-sanad-paragraph {
+ direction:rtl !important;
+ text-align:justify !important;
+ text-align-last:right !important;
+}
+.certificate-composed-sanad.certificate-qiraat-v2 .certificate-conclusion {
+ direction:rtl !important;
+ text-align:justify !important;
+ text-align-last:center !important;
+}

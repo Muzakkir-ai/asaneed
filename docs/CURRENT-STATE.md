@@ -1,3 +1,7 @@
+## Qiraat certificate rendering v2 — 21 December 2026
+
+Proposed change (review branch; not deployed): draft qiraat certificates and newly finalized qiraat snapshots use display-only, vowel-insensitive formatting ranges and fixed RTL justification. Normal paragraphs are justified with right-aligned final lines; the khatima is justified with centered final lines. Historical finalized snapshots without the version marker and mutun keep their existing rendering path. Fonts, palettes, artwork, dates, numbers and the stored chain are not rewritten. Local offset tests pass, including the 43 private review candidates; the full typecheck, browser workflow and hosted visual review remain release gates.
+
 ## Certificate PDF tanseeq, adaptive footer and per-certificate draft save — 9 November 2026
 
 The landscape A4 PDF viewer now lets issuers edit matn SVG/heading measurements, spacing between introduction, wording, sanad and khatima, line and paragraph spacing, and move the khatima up/down within the document flow. For non-matn ijazahs the conclusion offset is a separate certificate typography setting. A negative khatima shift triggers an overlap check before saving, printing or final approval. The body remains in its original vertical position; on short certificates only the pinned mujeez footer gently rises by at most 10 mm, always leaving at least 12 mm between body and footer. Print and preview use the same measurement logic.
