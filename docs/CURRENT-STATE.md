@@ -759,3 +759,7 @@ The shared student picker still submits names. The certificate adapter selects t
 ## Narrator registry isolation — 27 November 2026
 
 Integrate #120 on top of production baseline `1be580e9`, without replacing newer release code or scripts. The registry reads only paginated shared historical sanad sections and no longer infers pupils from private certificates. Historical identities and source text remain unchanged. Dedicated registry regression is included in the existing personal-sanads suite. No migration or stored data edits. Production integration checks required before release. See [audit](CHAT-08-BOOKS-ROUTES-REGISTRY-AUDIT.md).
+
+### Personal view and automatic received sanads
+The prepared-sanad panel defaults to the signed-in user's own rows. Administrators can select all issuers or an individual issuer. Refreshing the personal selection uses personal scope.
+Migration 20261221205023 delivers eligible finalized Quran readings on finalization and student linking, including prior certificates. Explicit recipient IDs take precedence. Unresolved, combined and matn transmissions require separate handling. The migration was tested with rollback for repeated delivery, removal of a link and re-linking. No test certificates were issued.
