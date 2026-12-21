@@ -27,3 +27,14 @@ assert.equal(sakkalInitialBa('بِن بَكْر بُرْهان بَزّار'), '
 assert.equal(sakkalInitialBa('بي بِيَد بكر برهان بزار بك بر بز بنت بأن بسم أرباب وبِرواية'), 'بي بِيَد ﺑـكر ﺑـرهان ﺑـزار بك بر بز بنت بأن بسم أرباب وبِرواية');
 assert.equal(sakkalInitialBa('ﺑـِأَنْ وَبـِرِوَايَةِ'), 'بِأَنْ وَبِرِوَايَةِ');
 assert.equal(sakkalInitialBa(sakkalInitialBa('بِن بَكْر بُرْهان بَزّار')), 'ﺑـِن ﺑـَكْر ﺑـُرْهان ﺑـَزّار');
+const names='مُحمَّد مذكِّر بن مُنَاظِر، ذَكَاءُ اللهِ بن سُلَيمَان، عُمَر مُحمَّد قُرَيشِي بن مُحمَّد سِيَادَت';
+const print=(text:string,fontFamily='Sakkal Kitab')=>renderToStaticMarkup(sakkalPrintNodes(createElement('span',{style:{fontFamily}},text)));
+const nameHtml=print(names);
+assert.equal(nameHtml.replace(/<[^>]+>/g,''),sakkalInitialBa(names));
+assert.equal(nameHtml.match(/ss06/g)?.length,2);
+assert.equal(nameHtml.match(/ss18/g)?.length,4);
+assert.ok(nameHtml.includes('>كِّ</span>ر'));
+assert.ok(nameHtml.includes('>كَ</span>اءُ'));
+assert.ok(nameHtml.includes('>عُمَر مُحمَّد</span>'));
+assert.doesNotMatch(print(names,'KSA Regular'),/ss06|ss18/);
+assert.doesNotMatch(print('محمد عمر، محمد ذكاء مذكرات سليماني مناظرات سيادته'),/ss06|ss18/);
