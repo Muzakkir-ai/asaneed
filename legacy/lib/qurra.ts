@@ -10,7 +10,7 @@ export const routeFor = (ids: string[]) => {
   const selected=QURRA.filter(q=>ids.includes(q.id));
   const seven=selected.some(q=>q.family==='seven');
   const three=selected.some(q=>q.family==='three');
-  return [seven?'مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ':'',three?'من طَرِيقَيِ الدُّرَّةِ والتَّحْبِيرِ':''].filter(Boolean).join('، و');
+  return [seven?'مِن طَرِيقِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ':'',three?'من طَرِيقِ الدُّرَّةِ والتَّحبِيرِ':''].filter(Boolean).join('، و');
 };
 export type ReadingSelection = {qariId:string; rawi?:string};
 /** Display-only distinction: both readers retain the same historical rāwī

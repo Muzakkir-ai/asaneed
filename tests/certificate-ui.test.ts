@@ -1,3 +1,4 @@
+import {routeFor} from '../legacy/lib/qurra.ts';
 import assert from 'node:assert/strict';
 import {defaultCertificateFilters,decodeCertificateFilters,encodeCertificateFilters,reconcileCertificateFilters} from '../legacy/lib/certificateFilters.ts';
 import {certificateSummary} from '../legacy/lib/certificateSummary.ts';
@@ -21,3 +22,6 @@ console.log('PASS: scoped filter persistence/expiry, stale choices, dependent ra
 
 const newestCompletion={...defaultCertificateFilters,sort:'completion-desc' as const};
 assert.equal(decodeCertificateFilters(encodeCertificateFilters(newestCompletion)).sort,'completion-desc');
+
+assert.equal(routeFor(['nafi']),'مِن طَرِيقِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ');
+assert.equal(routeFor(['abujafar']),'من طَرِيقِ الدُّرَّةِ والتَّحبِيرِ');
