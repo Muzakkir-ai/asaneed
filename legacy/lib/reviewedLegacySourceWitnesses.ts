@@ -1,3 +1,5 @@
+// 2026-12-21: rechecked all 18 against the Dec 13 archive. Only section
+// marks/tatweel changed. Keep exact fingerprints, including those marks.
 // Reviewed shared scholarly source witnesses only; no private holdings or certificate data.
 // Exact source/graph fingerprints recorded 2026-12-02. Changes require a new review.
 // 2026-12-12: eight witnesses re-reviewed against the verified pre-correction archive;
@@ -11,7 +13,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "nafi",
     "rawi": "قالون",
-    "witness": "34fad5d7d570f328b30ecb029beb5b8c33bcb06625929c29bac0311159147f77",
+    "witness": "c920c3ded7e24752fc3d3cc20efa1ce9bfb70d0d0ec0ded43820bacd364f0e9b",
     "parts": 5,
     "tails": 3
   },
@@ -22,7 +24,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "nafi",
     "rawi": "ورش",
-    "witness": "6d889f6d37f68cb31988720393616793275af9826dc9a8ec380bf7c166484d4f",
+    "witness": "d743cead11a2cd96d33fc2e0dc5fa4c7c14760fa5ea2c666de32840f52cebb37",
     "parts": 5,
     "tails": 3
   },
@@ -33,7 +35,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "ibnkathir",
     "rawi": "البزّي",
-    "witness": "7ca21147cc4a88f1e01c602691285d0b6d06f591cfe44c99d884f3537b729ac4",
+    "witness": "77b1bfed914f1440802111e3414af9af6c41eabcfd29d28d1a236d129c6edd2f",
     "parts": 5,
     "tails": 3
   },
@@ -44,7 +46,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "ibnkathir",
     "rawi": "قُنبل",
-    "witness": "5962b752c32390310ceb25cf82b727013b3667ff1fb8b4018b18b8bcaba25f9d",
+    "witness": "fa593f92dcb880df51f4f5bb473e84894f8c9ff249d788ae901a66ca18523365",
     "parts": 5,
     "tails": 3
   },
@@ -55,7 +57,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "abiamr",
     "rawi": "حفص الدوري",
-    "witness": "dbba791b603ceea963bf51fa337aaeedbee4059e8571dafb070e8e61ecd594db",
+    "witness": "a1e7350dd0e43b1933ccfcce6a135ec442063909b66005106998ac5320870fa9",
     "parts": 5,
     "tails": 3
   },
@@ -66,7 +68,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "abiamr",
     "rawi": "السوسي",
-    "witness": "ab87ac8b04d72d9a1711ca6f16d9f6f7aa345d0a1fd76472a5a9ce548bd08dc6",
+    "witness": "e417317f87763c2cb517d7bb34d98f516c2af2cc5d4094d792fbd75e4b2bcd5e",
     "parts": 5,
     "tails": 3
   },
@@ -77,7 +79,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "ibnamir",
     "rawi": "هشام",
-    "witness": "21c812ddde9ec8d39b5316b13d972cc8baa9bd82795d04ed9dea97a062c61ce6",
+    "witness": "8e8f0a5153dfe538f63c6850fc9f22eb51162f5ce5b2a22a8fe8ccf46f375ce9",
     "parts": 5,
     "tails": 3
   },
@@ -88,7 +90,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "ibnamir",
     "rawi": "ابن ذكوان",
-    "witness": "4ed06cf2ca2425cd333bbd66d88712fa8d2a559375605d42fb376e5b31883eb5",
+    "witness": "fde3baafffaac13c23cedd1e8d6c8cabce92f09150da500df593fbecb70304df",
     "parts": 5,
     "tails": 3
   },
@@ -99,7 +101,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "asim",
     "rawi": "شعبة",
-    "witness": "38d8e194fe9020e37a23aae64be5d738a25a7351397f2c640dc02aa2158df041",
+    "witness": "f3bfcae00f6d3e369f4e7bc916cc52861f3f5c60f374381b63fc99068310f786",
     "parts": 5,
     "tails": 3
   },
@@ -110,7 +112,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "asim",
     "rawi": "حفص",
-    "witness": "57458b5281b26933d96efa32cad738ca8ab90a07f998ff41df81ab972e0a3bb8",
+    "witness": "891b012fd00c1f17c95f9ae4743c2621574beaae5dc95902e1a02e38f50abd23",
     "parts": 5,
     "tails": 3
   },
@@ -121,7 +123,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "hamza",
     "rawi": "خلف",
-    "witness": "9e9dc3ba3904b4acb2355d36d339770175eb9b4cba7d71509ac65e1a2a8e3c4e",
+    "witness": "d349641e972d1e634a68c1332d0a5dfcfd7078b3b4e2a54467dae6840d64968c",
     "parts": 5,
     "tails": 3
   },
@@ -132,7 +134,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "hamza",
     "rawi": "خلّاد",
-    "witness": "b8879dd12d84daaf93d5d5dbda5df2500db49a8d87ac17ff7fcfa689889a4bd3",
+    "witness": "4a85fd75af74106e49f34a6f8a3911c3f98e635d870867af3380121a7dd24685",
     "parts": 5,
     "tails": 3
   },
@@ -143,7 +145,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "kisai",
     "rawi": "أبو الحارث",
-    "witness": "8d8b59ed0a87bbe7cbdd0f9566c5fd70e662a1c404080ff235097be88f1491ee",
+    "witness": "6e0072f5fc11b3e9c17bb46892ae64cf1f58a3b615d86dd996044db2983a3f53",
     "parts": 5,
     "tails": 3
   },
@@ -154,7 +156,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 5,
     "qari": "kisai",
     "rawi": "حفص الدوري",
-    "witness": "71d50545e54998f3bb3df366ba3222e3a57618f220644bd82af779720f017bcd",
+    "witness": "3456b2bc267931fdb84851c23b8c44068ba21dc1080010add266e8bb2b13a235",
     "parts": 5,
     "tails": 3
   },
@@ -165,7 +167,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 2,
     "qari": "abujafar",
     "rawi": "ابن جمّاز",
-    "witness": "267f3ab2eb2a336a5aef041c4a07bdcb53febf700d53ba3df91ea2bceb545a14",
+    "witness": "cffcf5e4de5af2e2ecadfc9fe74b1c8ca7b22e00d16c840ae131e6778acce613",
     "parts": 4,
     "tails": 3
   },
@@ -176,7 +178,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 2,
     "qari": "yaqub",
     "rawi": "رُويس",
-    "witness": "36bc22f0d09195019596d557baf98b3e404f84d6967641266cae51e7682dc957",
+    "witness": "92ccdd7a533b178070c9ebd66c2224d2f4d79d31faa398897bdf16ca7b780465",
     "parts": 4,
     "tails": 3
   },
@@ -187,7 +189,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 2,
     "qari": "khalaf",
     "rawi": "إسحاق",
-    "witness": "50af722d7dee5826eaa7730ffcd9ec7b667851f14ef671ee5ccf5e0683c0a7f1",
+    "witness": "6078e10d1f6eff59646fdb45f677a40df68c8a8025ca859d3c65eaaa4d157dbb",
     "parts": 4,
     "tails": 3
   },
@@ -198,7 +200,7 @@ export const REVIEWED_LEGACY_SOURCES:readonly LegacySourceWitness[]=[
     "parent_rev": 2,
     "qari": "khalaf",
     "rawi": "إدريس",
-    "witness": "08f898bcb2be207c65f4b8eab6959266fd32419baea9b5a30919c500039d8774",
+    "witness": "e3710b233ee8fa301cf69daa83470e3f997530e0abb7d0dc04ccd34732f56e7a",
     "parts": 4,
     "tails": 3
   }
