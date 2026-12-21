@@ -1,3 +1,4 @@
+import {issuerWording} from '../lib/ansariWording';
 import {sanadNarratorCount} from '../lib/sanadNarratorCount';
 import {assembleOrderedSanads} from '../lib/assembleOrderedSanads';
 import {orderedSanadIds,orderedSanadPreviewSchema,personalBranchDiagram,resolveOrderedSanads,type OrderedSanadProvenance} from '../lib/orderedSanads';
@@ -65,7 +66,7 @@ export default createEndpoint({
   if(input.action==='saveShared'){
    if(!input.id)throw Error('اختر الشيخ أولًا');
    const existing=await zite.additionalShaykhs.findOne({id:input.id});
-   const personalChain=(input.personalChain||'').trim(),junction=input.junction||'ubaydi';
+   const personalChain=issuerWording((input.personalChain||'').trim(),existing.issuerCode),junction=input.junction||'ubaydi';
    const savedRef=input.sanadScope==='kubra'?existing.kubraContinuationId:existing.continuationId;
    const continuationId=input.continuationId===undefined?savedRef:input.continuationId;
    if(continuationId){
@@ -78,7 +79,7 @@ export default createEndpoint({
 
   if(input.action==='save'){
    const existing=input.id?await zite.additionalShaykhs.findOne({id:input.id}).catch(()=>null):null;
-   const name=(input.name||'').trim(),personalChain=(input.personalChain??existing?.personalChain??'').trim();
+   const name=(input.name||'').trim(),personalChain=issuerWording((input.personalChain??existing?.personalChain??'').trim(),existing?.issuerCode);
    const readings=input.readings||[];
    if(name.length<3||name.length>220)throw new Error('Enter a valid sheikh name');
    if(existing?.continuationId!==undefined&&personalChain!==existing.personalChain)throw Error('حرر السند المرتبط بالتتمة من محرر السند الشخصي');
@@ -188,6 +189,7 @@ export default createEndpoint({
     const first=sources[0];
     const assembled=input.personalSanadIds?await assembleOrderedSanads(sources,sections,library??undefined):await assembleHoldingIjazah(first.holding,sections,library??undefined);
     if(assembled.missing.length||!assembled.chain)throw new Error('Incomplete sanad: '+assembled.missing.join('، '));
+    assembled.chain=issuerWording(assembled.chain,guest.issuerCode);
     const orderedSanads:OrderedSanadProvenance|undefined=input.personalSanadIds?{version:1,kind:'additional',qariId:imam.id,rawi,branches:sources.map(s=>s.branch)}:undefined;
     const {holding,tariqName,bookAuthor,routeSource}=first;
     return {rawi,assembled,previewBranches:input.previewOnly&&!input.readinessOnly?sources.map(s=>({...s.branch,narratorCount:sanadNarratorCount(s.holding,s.branch,sections)})):undefined,orderedSanads,unifiedHolding:!orderedSanads&&holding.unifiedSanad?holding:undefined,tariqName,bookAuthor,routeSource};

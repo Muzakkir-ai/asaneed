@@ -1,3 +1,4 @@
+import {approvedBridgePrefix} from './ansariWording';
 import {personalAppearance} from './certificateAppearance';
 import {readMatnPresentation,DEFAULT_MATN_HEADING,resolveMatnHeading} from './matnPresentation';
 import {assembleMatnCertificate,defaultMatnWording,findMatnCertificateTemplate,matnFormats} from './matnCertificate';
@@ -197,9 +198,14 @@ export async function collectSnapshotFormatting(sanadId:string,uid:string,chain:
   const current=currentRouteEmphasis({books,chains,people,nodes},{routeId:(sourceHolding as typeof sourceHolding & {builderRouteId?:string})?.builderRouteId,routeCode:sourceHolding?.tariqNumber||sanad.tariqNumber,qariId:reading.qariId,rawi:reading.rawi});
   if(current)Object.assign(routeEmphasis,current);
  }
- const personal=snapshotPrefix(sourceHolding);
+ let personal=snapshotPrefix(sourceHolding);
  let teacherChain="";
  if(!personal)try{teacherChain=extractTeacherTransmission(chain,sourceHolding?.unifiedSanad?.prefix||sourceHolding?.personalChain||'',sections.filter(s=>s.sectionType==='conclusion').map(s=>s.body||''));}catch{}
+ if(!personal&&!sanad.tariqNumber&&!sourceHolding?.tariqNumber&&!sanad.orderedSanads&&teacherChain){
+  const bridge=sections.find(s=>!s.ownerId&&s.title==='من إبراهيم العُبيدي إلى ابن الجزري — فرعا السند');
+  personal=approvedBridgePrefix(teacherChain,bridge?.body||'');
+  if(personal)teacherChain='';
+ }
  const transmission={personal,chain:teacherChain,qariId:reading?.qariId||'',rawi:reading?.rawi||'',tariqNumber:sourceHolding?.tariqNumber||sanad.tariqNumber||'',tariqName:sourceHolding?.tariqName||sanad.tariqName||''};
  const appearanceDefaults=sanad.additionalShaykh?null:await personalAppearance(context().client,uid);if(!settings&&appearanceDefaults)settings=appearanceDefaults;
  return JSON.stringify({appearanceDefaults:!!appearanceDefaults,orderedSanads:sanad.orderedSanads,hasConclusion,transmission,routeEmphasis,phrases:phrases.slice(0,180),settings,palette});

@@ -1,3 +1,4 @@
+import {issuerWording} from '../lib/ansariWording';
 import {verifiedOnwardSources} from '../lib/verifiedOnwardSources';
 import {composeReferencedPersonalSanad,personalSanadEndsAtSavedNarrator} from '../lib/sharedBridge';
 import {guestKubraRoutes,usesLibraryKubra} from '../lib/guestKubra';
@@ -36,7 +37,7 @@ export default createEndpoint({
    if((input.variantId&&!input.variantName)||(input.variantName&&(input.tariqNumber||input.unifiedSanad)))throw Error('احفظ السند الشخصي مستقلًا عن الطريق');
    const tariqNumber=input.tariqNumber||'',tariqName=input.tariqName||'';
    if(Boolean(tariqNumber)!==Boolean(tariqName))throw Error('أدخل رقم الطريق واسمه معًا');
-   const sanadText=(input.sanadText||'').trim(),junction=input.junction||'ubaydi';
+   const sanadText=issuerWording((input.sanadText||'').trim(),shaykh.issuerCode),junction=input.junction||'ubaydi';
 
    const matching=all.filter(x=>x.shaykhId===shaykh.id&&x.qariId===input.qariId&&x.rawi===input.rawi&&(x.tariqNumber||'')===tariqNumber);
    const existing=input.variantName?matching.find(x=>x.variantName&&x.id===input.variantId):matching.find(x=>!x.variantName);

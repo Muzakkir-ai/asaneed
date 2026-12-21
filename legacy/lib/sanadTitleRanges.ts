@@ -82,7 +82,7 @@ export function scholarlyNameRanges(text:string,names:readonly string[]=scholars
 export function jazariAfterWahumRanges(text:string):Array<{start:number;end:number}>{
  const name='إِمَامِ المُقرِئِينَ أَبِي الخَيرِ مُحَمَّدِ بنِ مُحَمَّدٍ الجَزَرِيِّ';
  const ranges:Array<{start:number;end:number}>=[];
- const marker='وهم على';
+ const marker=text.includes('وهم قرأوا على '+name)?'وهم قرأوا على':'وهم على';
  let at=0;
  while((at=text.indexOf(marker,at))>=0){
    let start=at+marker.length;
