@@ -1,3 +1,4 @@
+import {repositoryHeaders} from '../../lib/fonts-repository';
 import {routeBookDirectory as bookDirectory,labelRouteBookArtwork} from '../lib/routeBookArtwork';
 import { z } from 'zod';
 import { createEndpoint, ZiteError } from 'zitejs/backend';
@@ -39,10 +40,10 @@ export default createEndpoint({
     const branch = (input.branch || existing?.branch || 'main').trim();
     if(!/^[A-Za-z0-9_.\/-]+$/.test(branch)||branch.length>180)throw new Error('Invalid branch');
     let revision='';
-    if(repository){const repo=repository.match(/github\.com\/([\w.-]+\/[\w.-]+)\/?$/)?.[1];const response=await fetch('https://api.github.com/repos/'+repo+'/commits/'+encodeURIComponent(branch),{headers:{Accept:'application/vnd.github+json'},cache:'no-store',signal:AbortSignal.timeout(15000)});if(!response.ok)throw new Error('تعذر جلب آخر تحديث من GitHub. حاول مجددًا.');const commit=await response.json();if(typeof commit.sha!=='string'||! /^[a-f0-9]{40}$/.test(commit.sha))throw new Error('Invalid GitHub revision');revision=commit.sha;}
+    if(repository){const repo=repository.match(/github\.com\/([\w.-]+\/[\w.-]+)\/?$/)?.[1];const response=await fetch('https://api.github.com/repos/'+repo+'/commits/'+encodeURIComponent(branch),{headers:repositoryHeaders(repo||''),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});if(!response.ok)throw new Error('تعذر جلب آخر تحديث من GitHub. حاول مجددًا.');const commit=await response.json();if(typeof commit.sha!=='string'||! /^[a-f0-9]{40}$/.test(commit.sha))throw new Error('Invalid GitHub revision');revision=commit.sha;}
     if(input.checkForUpdates&&revision===(existing?.revision||''))return {repository,branch,revision,artwork:savedArtwork,routeBookDirectory,issuerDirectory};
     const repo=repository.match(/github\.com\/([\w.-]+\/[\w.-]+)\/?$/)?.[1];
-    const artwork=labelArtwork(repo&&revision?await discoverArtwork(repo,revision):[]);
+    const artwork=labelArtwork(repo&&revision?await discoverArtwork(repo,revision,repositoryHeaders(repo)):[]);
     await zite.assetSources.bulkCreate({ records: [{ key: KEY, gitHubRepository: repository, branch,revision,artwork }], matchOn: ['key'] });
     return { repository, branch,revision,artwork,routeBookDirectory,issuerDirectory };
   },

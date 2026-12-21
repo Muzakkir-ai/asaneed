@@ -17,8 +17,11 @@ export function svgDimensions(svg:string){
  return {width:box[2],height:box[3]};
 }
 /** Fetch only recognized artwork, pinned to the commit saved by Refresh. */
-export async function discoverArtwork(repo:string,revision:string):Promise<Artwork[]>{
- const options={headers:{Accept:'application/vnd.github+json'},cache:'no-store' as const,signal:AbortSignal.timeout(15000)};
+export async function discoverArtwork(repo:string,revision:string,headers:Record<string,string>={}):Promise<Artwork[]>{
+ const options={headers:{Accept:'application/vnd.github+json',...headers},redirect:'error' as const,cache:'no-store' as const,signal:AbortSignal.timeout(15000)};
+ const read=(path:string)=>headers.Authorization
+  ?fetch('https://api.github.com/repos/'+repo+'/contents/'+path+'?ref='+revision,{...options,headers:{...headers,Accept:'application/vnd.github.raw+json'}})
+  :fetch('https://raw.githubusercontent.com/'+repo+'/'+revision+'/'+path,options);
  const response=await fetch(`https://api.github.com/repos/${repo}/git/trees/${revision}?recursive=1`,options);
  if(!response.ok)throw Error('تعذر قراءة فهرس ملفات GitHub');
  const tree=await response.json();if(tree.truncated)throw Error('GitHub artwork tree is too large');
@@ -26,14 +29,14 @@ export async function discoverArtwork(repo:string,revision:string):Promise<Artwo
  if(files.length>500)throw Error('Maximum 500 numbered SVGs');
  const labels:Record<string,string>={};
  if(tree.tree.some((x:{path:string})=>x.path==='svg/catalog.json')){
-  const r=await fetch(`https://raw.githubusercontent.com/${repo}/${revision}/svg/catalog.json`,options);
+  const r=await read('svg/catalog.json');
   if(!r.ok)throw Error('Cannot read svg/catalog.json');
   const catalog=z.object({books:z.record(z.string().regex(/^\d{2,4}$/),z.string().max(250)).optional(),turuq:z.record(z.string().regex(/^\d{2,4}$/),z.string().max(250)).optional(),borders:z.record(z.string().regex(/^\d{2,4}$/),z.string().max(250)).optional()}).parse(await r.json());
   for(const kind of ['books','turuq','borders'] as const)for(const [number,label] of Object.entries(catalog[kind]||{}))labels[kind+'/'+number]=label;
  }
  const result:Artwork[]=[];
  for(let i=0;i<files.length;i+=5)result.push(...await Promise.all(files.slice(i,i+5).map(async file=>{
-  const r=await fetch(`https://raw.githubusercontent.com/${repo}/${revision}/${file.path}`,options);
+  const r=await read(file.path);
   if(!r.ok)throw Error('Cannot read '+file.path);
   const svg=await r.text();if(svg.length>2500000)throw Error('SVG too large: '+file.path);
   return {...numberedArtworkPath(file.path)!,path:file.path,...svgDimensions(svg),label:labels[numberedArtworkPath(file.path)!.kind+'/'+numberedArtworkPath(file.path)!.number]||''};
