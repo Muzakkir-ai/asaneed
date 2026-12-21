@@ -789,3 +789,6 @@ The print, draft approval and export guards use visiblePrintBounds with measured
 The authenticated certificate-assets route serves allowlisted paths for active accounts, including historical pins. Set FONTS_GITHUB_TOKEN as a sensitive production-only variable with read-only Contents access to Muzakkir-ai/fonts, redeploy and verify current/historical rendering and catalog refresh before changing visibility. Without the token the server still uses public assets. Mocked route checks passed. No visibility change or live token verification yet.
 ## Production font access check
 Run node scripts/check-font-access.cjs on Vercel before switching repository visibility. This optional check requires the production token and reads current and historical files from GitHub without CDN fallback. It does not change the repository or certificate records. Public reads alone cannot establish private-repo entitlement. Recheck after the switch.
+
+## Separate issuer name in sanad text
+An optional sanadIssuerName on the personal print profile supplies the mujeez placeholder in draft previews and is frozen separately for new finalizations. Guest issuers and existing snapshots retain the original fallback. Footer names and artwork are unchanged. Preview, finalization, matn heading and typecheck tests passed. No physical printing tested.

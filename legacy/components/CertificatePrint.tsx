@@ -309,7 +309,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const historicalQrPlaceholderUrl='https://asaneed.vercel.app/verify/demo';
   const snapshotDetails=(()=>{
     if(isDraft||!cert.snapshotFormatting)return null;
-    try{return JSON.parse(cert.snapshotFormatting) as {footerProfile?:PrintProfile;issuerDisplayName?:string;artworkSnapshot?:{base:string;artwork:Artwork[];issuerNumber:string};settings?:{sectionFitStep?:number;paragraphFitStep?:number;sanadAutoFitStep?:number}};}catch{return null;}
+    try{return JSON.parse(cert.snapshotFormatting) as {footerProfile?:PrintProfile;issuerDisplayName?:string;sanadIssuerName?:string;artworkSnapshot?:{base:string;artwork:Artwork[];issuerNumber:string};settings?:{sectionFitStep?:number;paragraphFitStep?:number;sanadAutoFitStep?:number}};}catch{return null;}
   })();
   const [finalFooterProfile,setFinalFooterProfile]=useState<PrintProfile>(blankPrintProfile);
   useEffect(()=>{
@@ -350,7 +350,8 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const routeEmphasis=documentFormatting?.routeEmphasis||{};
   const correctedRevision=!matnDocument&&!isDraft&&documentFormatting?.renderRevision===1;
   const modernQiraat=!matnDocument&&(isDraft||documentFormatting?.qiraatFormattingVersion===2);
-  const sanadBody = activeSanad?.chain ? highlightCertificateNames(activeSanad.chain.replace(/^【بيان القراءة:[^】]+】\s*/, ''),footerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,modernSanadEmphasis,modernQiraat) : undefined;
+  const sanadIssuerName=(isDraft?draftData?.sanadIssuerName:snapshotDetails?.sanadIssuerName)||footerName;
+  const sanadBody = activeSanad?.chain ? highlightCertificateNames(activeSanad.chain.replace(/^【بيان القراءة:[^】]+】\s*/, ''),sanadIssuerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,modernSanadEmphasis,modernQiraat) : undefined;
   const hijriDate=certificateDate(cert.completionDate,'islamic-umalqura',cert.hijriDayOffset);
   const gregorianDate=certificateDate(cert.completionDate,'gregory');
   const [borderColor,setBorderColor]=useState('#926e35');
