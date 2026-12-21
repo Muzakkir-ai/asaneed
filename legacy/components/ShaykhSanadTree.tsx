@@ -11,6 +11,7 @@ import {arabicDigits} from '../lib/arabicDigits';
 import {UBAYDI_BRIDGE_TITLE,resolveBuilderPrefix} from '../lib/builderPrefix';
 import {sanadKey} from '../lib/unifiedSanad';
 import {preparedSanadText,prepareSavedSanadPeople} from '../lib/preparedSanadPeople';
+import {bridgeIdentityText} from '../lib/ansariWording';
 import {recoverSharedBridgePrefix,savedSharedBridgeDiagram,sharedBridgePaths} from '../lib/sharedBridge';
 import {preparedSanadGraph} from '../lib/preparedSanadGraph';
 import type {BuilderLibrary} from '../lib/bookBuilder';
@@ -42,7 +43,7 @@ function numberedPaths(source:string,ids:string[],preparation:SavedChain['prepar
  const tail=suffix?.replace(/^\s*،\s*/u,'').trim()||'';
  const continuation=tail?graphPaths('كما أخذته '+tail,'jazari'):null;
  const endings=sharedBridgePaths(tail)||continuation?.paths||[linearNames(tail)];
- const parallel=/^(.*?)،\s*عن مشايخ؛\s*منهم (.+?)،\s*وهم على (.+?)\s*$/u.exec(source.trim());
+ const parallel=/^(.*?)،\s*عن مشايخ؛\s*منهم (.+?)،\s*وهم على (.+?)\s*$/u.exec(bridgeIdentityText(source.trim()));
  const parallelHead=parallel?linearNames(parallel[1]):[];
  const parallelPaths=parallel&&parallelHead.length?parallel[2].split(/،\s*و/u).map(name=>[...parallelHead,name,parallel[3]]):null;
  const full=graphPaths(source,'jazari');

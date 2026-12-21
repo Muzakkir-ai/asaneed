@@ -792,3 +792,5 @@ Run node scripts/check-font-access.cjs on Vercel before switching repository vis
 
 ## Separate issuer name in sanad text
 An optional sanadIssuerName on the personal print profile supplies the mujeez placeholder in draft previews and is frozen separately for new finalizations. Guest issuers and existing snapshots retain the original fallback. Footer names and artwork are unchanged. Preview, finalization, matn heading and typecheck tests passed. No physical printing tested.
+## Shared Ansari teacher wording
+All issuers use the approved four parallel teachers. Only the exact archived passage maps to that wording. The reviewed Ubaydi source fingerprint, legacy delivery and tree paths recognize the same transmission. Preserve archived originals and revisions. Tested typecheck, sanad suite, shared-bridge and wording tests plus a rollback-only database rehearsal. Signed-in rendering not visually tested.

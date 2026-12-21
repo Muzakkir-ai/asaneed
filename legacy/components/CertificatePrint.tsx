@@ -1,3 +1,4 @@
+import {issuerWording} from '../lib/ansariWording';
 import {studioBase} from '../lib/assetPaths';
 import { QARI_ZAKA_SIGNATURE, QARI_ZAKA_SIGNATURE_BASE, readIssuerSignature } from '../lib/issuerSignature';
 import PrintSafeIssuerArtwork,{type ArtworkStatus} from './PrintSafeIssuerArtwork';
@@ -351,7 +352,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const correctedRevision=!matnDocument&&!isDraft&&documentFormatting?.renderRevision===1;
   const modernQiraat=!matnDocument&&(isDraft||documentFormatting?.qiraatFormattingVersion===2);
   const sanadIssuerName=(isDraft?draftData?.sanadIssuerName:snapshotDetails?.sanadIssuerName)||footerName;
-  const sanadBody = activeSanad?.chain ? highlightCertificateNames(activeSanad.chain.replace(/^【بيان القراءة:[^】]+】\s*/, ''),sanadIssuerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,modernSanadEmphasis,modernQiraat) : undefined;
+  const sanadBody = activeSanad?.chain ? highlightCertificateNames(issuerWording(activeSanad.chain).replace(/^【بيان القراءة:[^】]+】\s*/, ''),sanadIssuerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,modernSanadEmphasis,modernQiraat) : undefined;
   const hijriDate=certificateDate(cert.completionDate,'islamic-umalqura',cert.hijriDayOffset);
   const gregorianDate=certificateDate(cert.completionDate,'gregory');
   const [borderColor,setBorderColor]=useState('#926e35');

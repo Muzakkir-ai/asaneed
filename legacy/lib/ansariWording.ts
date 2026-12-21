@@ -3,10 +3,12 @@
 const shared='عن شيخ الإسلام زين الدين زكريا بن محمد الأَنصَارِيِّ، عن مشايخ؛ منهم أبو العباس أحمد بن أبي بكر القَلقِيلِيُّ، وأبو الحسن طاھر بن محمد النُّوَيرِيُّ، وأبو النَّعِيم رضوان بن محمد العُقبِيُّ، وأبو العباس أحمد بن أسد الأُميُوطِيُّ، وهم على إِمَامِ المُقرِئِينَ';
 const approved='عن شيخ الإسلام زكريا بن محمد الأَنصَارِيِّ، عن أَبِي العَبَّاسِ أَحْمَدَ بْنِ أَبِي بَكْرٍ القَلْقِيلِيِّ، وَأَبِي الحَسَنِ طَاهِرِ بْنِ مُحَمَّدٍ النُّوَيْرِيِّ، وَأَبِي النَّعِيمِ رِضْوَانَ بْنِ مُحَمَّدٍ العُقْبِيِّ، وَأَبِي العَبَّاسِ أَحْمَدَ بْنِ أَسَدٍ الأُمِيُوطِيِّ، وهم قرأوا على إِمَامِ المُقرِئِينَ';
 export const bridgeIdentityText=(s:string)=>s.replaceAll(approved,shared);
-export const issuerWording=(s:string,code?:string)=>code==='01'?s.replaceAll(shared,approved):s;
+// All issuers use the same reviewed passage. Keep the old form only for
+// exact matching against archived records and graph identities.
+export const issuerWording=(s:string,_code?:string)=>s.replaceAll(shared,approved);
 
 // Legacy auto-delivery looks for the original shared bridge. Supply the
-// exact personal prefix explicitly when this issuer's alternate bridge occurs.
+// exact personal prefix explicitly when the approved bridge occurs.
 export function approvedBridgePrefix(chain:string,body:string){
  const bridge=issuerWording(body.trim().replace(/[،.]+$/u,''),'01');
  if(!bridge.includes(approved))return;
