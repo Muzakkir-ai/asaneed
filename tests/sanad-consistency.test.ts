@@ -418,6 +418,7 @@ console.log('PASS generated narrator wording, unchanged source records and prefi
 }
 import {reviewedSourceFingerprint,verifyReviewedLegacyPrepared} from '../legacy/lib/reviewedLegacyPreparedRefresh';
 import {REVIEWED_LEGACY_SOURCES,type LegacySourceWitness} from '../legacy/lib/reviewedLegacySourceWitnesses';
+import {issuerWording} from '../legacy/lib/ansariWording';
 {
  assert.equal(REVIEWED_LEGACY_SOURCES.length,18);
  assert.equal(new Set(REVIEWED_LEGACY_SOURCES.map(w=>w.route_id)).size,18);
@@ -442,6 +443,16 @@ import {REVIEWED_LEGACY_SOURCES,type LegacySourceWitness} from '../legacy/lib/re
  assert.equal(verify()?.chain,chain);
  assert.equal(verify()?.changed,false);
  assert.equal(verify(chain.replace('شيخ أول','شَيْخ أَوَّل'))?.changed,false);
+ const oldBridge='عن شيخ الإسلام زين الدين زكريا بن محمد الأَنصَارِيِّ، عن مشايخ؛ منهم أبو العباس أحمد بن أبي بكر القَلقِيلِيُّ، وأبو الحسن طاھر بن محمد النُّوَيرِيُّ، وأبو النَّعِيم رضوان بن محمد العُقبِيُّ، وأبو العباس أحمد بن أسد الأُميُوطِيُّ، وهم على إِمَامِ المُقرِئِينَ';
+ const alternate=issuerWording(oldBridge,'01');
+ const withBridge={...lib,continuationSections:[{...sections[0],body:oldBridge},...sections.slice(1)]};
+ const reviewed={...witness,witness:reviewedSourceFingerprint(witness,withBridge).fingerprint};
+ const checkBridge=(s:string)=>verifyReviewedLegacyPrepared(s,holding,prep,rawi,withBridge,[reviewed]);
+ const updated=chain.replace(sections[0].body,alternate);
+ assert.notEqual(alternate,oldBridge);
+ assert.equal(checkBridge(updated)?.chain,updated);
+ assert.throws(()=>checkBridge(updated.replace('وهم قرأوا','وهو قرأ')));
+ assert.throws(()=>checkBridge(updated+' '+chain.replace(sections[0].body,oldBridge)));
  assert.throws(()=>verify(chain.replace('(ح)','')));
  assert.throws(()=>verify(chain.replace('وهما','وهو')));
  assert.throws(()=>verify(chain+'\n'+chain));

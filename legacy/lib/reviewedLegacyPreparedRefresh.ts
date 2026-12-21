@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {bridgeIdentityText} from './ansariWording';
 import type {BuilderLibrary,BuilderChain} from './bookBuilder';
 import {correctPreparedSourceWording} from './assembleIjazah';
 import {reachesJunction,type PersonalChainHolding} from './personalSanadValidation';
@@ -51,6 +52,7 @@ export function verifyReviewedLegacyPrepared(chain:string,holding:Holding,prep:P
  if(evidence.fingerprint!==w.witness)return fail('تغير نص المصدر أو رسم السند');
  for(const s of evidence.sections)if(!signature.sectionIds.includes(s.id)&&!(s.legacyId&&signature.sectionIds.includes(s.legacyId)))return fail('مرجع المصدر غير محفوظ');
  const sequence=[holding.personalChain||'',...evidence.sections.map(s=>correctPreparedSourceWording(s.title,s.body))].join(' ');
- if(!once(norm(chain),norm(sequence)))return fail('لم يثبت نص السند كاملا بترتيبه');
+ // Compare the two approved four-teacher readings without changing saved prose.
+ if(!once(norm(bridgeIdentityText(chain)),norm(bridgeIdentityText(sequence))))return fail('لم يثبت نص السند كاملا بترتيبه');
  return {chain,changed:false as const,routeCode:w.code,routeRevision:evidence.route.revision,parentRevision:evidence.parent.revision,sectionIds:evidence.sections.map(s=>s.id)};
 }
