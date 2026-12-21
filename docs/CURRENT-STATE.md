@@ -776,3 +776,5 @@ The render revision adapter reapplies route-specific vowels and the qari title o
 
 ### Four teachers of Zakariyya al-Ansari and reader titles
 Issuer 01 uses the approved four genitive names followed by «وهم قرأوا على». The exact alternate passage maps to the original shared graph for identity checks. New standard receipts recognize this form at the Ubaydi meeting point. Reader titles are display-only and scoped to صاحب القراءة. Regression tests cover both Madinah spellings, Makkah, Khalaf, issuer isolation, the parallel routes and automatic delivery. Physical print remains unverified.
+## Sakkal name typography
+Certificate rendering applies Full Swash to the kaf of Muzakkir and Zakaullah and Extension 3 to Umar Muhammad, Siyadat, Sulaiman and Munazir. All issued views use the same renderer on reload. Frozen data and exported files remain untouched. Typecheck, font scope tests and three local Chromium samples passed. Physical printing untested.
