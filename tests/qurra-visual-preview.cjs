@@ -165,8 +165,8 @@ const library={
    assert.match(options[1][1],/أبو عبد الله البغدادي/u);
    assert.match(options[0][1],/khalaf-0-0/u);
    assert.match(options[4][1],/khalaf-same-source-code/u);
-   assert.match(options[0][1],/الصغرى/u);
-   assert.match(options[3][1],/الكبرى/u);
+   assert.match(options[0][1],/من طريق الشاطبية والدرة/u);
+   assert.match(options[3][1],/من الطيبة/u);
    await select.selectOption('khalaf-1-1');
    await page.getByRole('heading',{name:'إدريس عن خلف البزار',exact:true}).waitFor();
    await page.getByRole('list',{name:'مسار السند المختار'}).getByText('أبو عبد الله البغدادي',{exact:true}).waitFor();

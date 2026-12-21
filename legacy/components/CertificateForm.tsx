@@ -1,3 +1,4 @@
+import {overlappingWholeIds} from '../lib/holdingOverlap';
 import OrderedSanadPicker,{OrderedSanadPreviewPanel} from './OrderedSanadPicker';
 import {orderedSanadPreviewSchema} from '../lib/orderedSanads';
 import {compactRouteBook,builderCompactRouteName,type BuilderLibrary} from '../lib/bookBuilder';
@@ -141,8 +142,12 @@ export default function CertificateForm({ fixedIssuer=false,onBack,selectedIssue
   const [,baseHoldingId,encodedRawi]=form.sanadId.startsWith('holding:')?form.sanadId.split(':'):[];
   const baseHolding=routeHoldings.find(h=>h.id===baseHoldingId);
   const holdingRawi=encodedRawi?decodeURIComponent(encodedRawi):'';
-  const holdingOptions=baseHolding?eligibleHoldings.filter(h=>h.qariId===baseHolding.qariId&&(!h.rawi||h.rawi===holdingRawi)&&h.tariqNumber===baseHolding.tariqNumber&&h.tariqName===baseHolding.tariqName)
+  const originals=overlappingWholeIds(eligibleHoldings);
+  const [originalSelection,setOriginalSelection]=useState('');
+  const allOptions=baseHolding?eligibleHoldings.filter(h=>h.qariId===baseHolding.qariId&&(!h.rawi||h.rawi===holdingRawi)&&h.tariqNumber===baseHolding.tariqNumber&&h.tariqName===baseHolding.tariqName)
    .map(h=>({id:h.id,name:h.shortName||h.sourceTeacherName||h.name})):[];
+  const hasOriginal=allOptions.some(h=>originals.has(h.id))&&allOptions.some(h=>!originals.has(h.id));
+  const holdingOptions=allOptions.filter(h=>!hasOriginal||originalSelection===selectionKey||!originals.has(h.id));
   const guestOptions=guestVariants.length&&selectedGuest?[
    ...(!selectedGuestRoute||readingScope==='kubra'?[{id:selectedGuest.id,name:'السند المعتمد للشيخ'}]:[]),...guestVariants,
   ]:[];
@@ -281,8 +286,8 @@ export default function CertificateForm({ fixedIssuer=false,onBack,selectedIssue
           {routeError&&readingScope==='kubra'&&<div role="alert" className="text-sm text-destructive">{routeError}<Button type="button" variant="outline" size="sm" onClick={()=>setRouteAttempt(n=>n+1)}>إعادة المحاولة</Button></div>}
           {isGuest&&!selectedGuest&&guestLoading&&<p className="text-sm text-muted-foreground">جارٍ تحميل إجازات الشيخ المختار…</p>}
           <div className="space-y-1.5">
-            {!cert&&hasSughra&&hasKubra&&<label className="block space-y-1">نوع الإجازة<select className="w-full rounded border bg-background p-2" value={readingScope} onChange={e=>{setReadingScope(e.target.value as typeof readingScope);setSelectedBook('');setSelectedTariq('');setForm(v=>({...v,sanadId:''}));}}><option value="">اختر العشر الصغرى أو الكبرى</option><option value="sughra">العشر الصغرى — الشاطبية والدرة</option><option value="kubra">العشر الكبرى</option></select></label>}
-            {!cert&&readingScope==='kubra'&&bookOptions.length>0&&<label className="block space-y-1">الكتاب / الطريق<select className="w-full rounded border bg-background p-2" value={selectedBook} onChange={e=>{setSelectedBook(e.target.value);setSelectedTariq('');setForm(v=>({...v,sanadId:''}));}}><option value="">جميع كتب العشر الكبرى</option>{bookOptions.map(name=><option key={name} value={name}>{name}</option>)}</select></label>}
+            {!cert&&hasSughra&&hasKubra&&<label className="block space-y-1">نوع الإجازة<select className="w-full rounded border bg-background p-2" value={readingScope} onChange={e=>{setReadingScope(e.target.value as typeof readingScope);setSelectedBook('');setSelectedTariq('');setForm(v=>({...v,sanadId:''}));}}><option value="">اختر العشر من طريق الشاطبية والدرة أو من الطيبة</option><option value="sughra">العشر من طريق الشاطبية والدرة</option><option value="kubra">العشر من الطيبة</option></select></label>}
+            {!cert&&readingScope==='kubra'&&bookOptions.length>0&&<label className="block space-y-1">الكتاب / الطريق<select className="w-full rounded border bg-background p-2" value={selectedBook} onChange={e=>{setSelectedBook(e.target.value);setSelectedTariq('');setForm(v=>({...v,sanadId:''}));}}><option value="">جميع كتب العشر من الطيبة</option>{bookOptions.map(name=><option key={name} value={name}>{name}</option>)}</select></label>}
             <Label>القراءة أو الرواية</Label>
             <Select dir="rtl" disabled={saving||!!cert||!readingScope} value={form.sanadId || undefined} onValueChange={selectReading}>
               <SelectTrigger aria-label="القراءة أو الرواية"><SelectValue placeholder="اختر من إجازاتك المحفوظة" /></SelectTrigger>
@@ -316,6 +321,7 @@ export default function CertificateForm({ fixedIssuer=false,onBack,selectedIssue
             {choosingQiraah&&<p className="text-xs text-muted-foreground">شهادتان مستقلتان بنفس تاريخ الختم</p>}
             {err('sanadId')}
           </div>
+          {!cert&&!isGuest&&hasOriginal&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={originalSelection===selectionKey} disabled={saving} onChange={e=>{setOrderedSelection(undefined);setOriginalSelection(e.target.checked?selectionKey:'');}}/>إظهار السند السابق للروايتين بصيغته المحفوظة</label>}
           {!cert&&(guestOptions.length>0||holdingOptions.length>1)&&<>
             <OrderedSanadPicker key={selectionKey} loadCount={loadSanadCount} options={isGuest?guestOptions:holdingOptions} ids={orderedIds} disabled={saving} onChange={ids=>setOrderedSelection({key:selectionKey,ids})}/>
             {orderedIds.length>0&&<OrderedSanadPreviewPanel key={JSON.stringify([selectionKey,orderedIds])} load={previewOrder} disabled={saving}/>}

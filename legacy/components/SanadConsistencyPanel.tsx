@@ -7,7 +7,7 @@ const linkedLabel=(e:ConsistencyEntry)=>e.status==='error'?'خطأ في المر
 const linkedFilter=(e:ConsistencyEntry)=>e.status!=='consistent'?'review':e.revisionState==='historical'&&e.linkedContent?.status==='compatible'?'historical':e.revisionState==='current'&&e.linkedContent?.status==='compatible'?'current':'other';
 const stateLabel={error:'خطأ في المراجع',review:'يحتاج مراجعة',consistent:'لا تعارض مكتشف'};
 const severityLabel={error:'خطأ',review:'مراجعة',info:'معلومة'};
-const categoryLabel:Record<ConsistencyCategory,string>={integrity:'سلامة المراجع',names:'الأسماء وترتيبها',snapshots:'النسخ النصية المحفوظة',branches:'الفروع والتحويل',aliases:'الأسماء البديلة المحفوظة',boundaries:'اتصال المؤلف',kubra:'مصادر العشر الكبرى',completion:'اكتمال السند واعتماده',other:'ملاحظات أخرى'};
+const categoryLabel:Record<ConsistencyCategory,string>={integrity:'سلامة المراجع',names:'الأسماء وترتيبها',snapshots:'النسخ النصية المحفوظة',branches:'الفروع والتحويل',aliases:'الأسماء البديلة المحفوظة',boundaries:'اتصال المؤلف',kubra:'مصادر العشر من الطيبة',completion:'اكتمال السند واعتماده',other:'ملاحظات أخرى'};
 export default function SanadConsistencyPanel({report,onRefresh}:{report:Report;onRefresh:()=>void}){
  const [filter,setFilter]=useState<'all'|'error'|'review'|'consistent'>('all');
  const [snapshotFilter,setSnapshotFilter]=useState<'all'|'historical'|'current'|'review'|'other'>('all');

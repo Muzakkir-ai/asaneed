@@ -10,3 +10,11 @@ assert.equal(applyCertificateRenderRevision(original,{...update,version:2},'one'
 assert.equal(applyCertificateRenderRevision({...original,formatting:'{"matnDocument":{}}'},update,'one').chain,'قديم');
 assert.equal(original.chain,'قديم');
 console.log('PASS: isolated corrected render, immutable original and registration identity');
+
+const originalRoute={...original,formatting:JSON.stringify({routeEmphasis:{routeSources:['أبي الحسن علي بن أحمد الحمّامي البغدادي']}})};
+const route={...update,chain:'عن أَبِي الحَسَنِ عَلِيِّ بنِ أَحمَدَ الحَمَّامِيِّ البَغدَادِيِّ، عن أبي القاسم عبد الله بن الحسن النخاس البغدادي، عن أَبِي بَكرٍ مُحَمَّدِ بنِ هَارُونَ التَّمَّارِ الحَنَفِيِّ، عن الإمام يعقوب صاحب القراءة'};
+const visible=applyCertificateRenderRevision(originalRoute,route,'one').chain!;
+assert.ok(visible.includes('الحَمَّامِيِّ'));
+assert.ok(visible.includes('عن أبي بكر محمد بن هارون التمار الحنفي، عن الإِمَامِ'));
+assert.ok(route.chain.includes('التَّمَّارِ'));
+assert.equal(applyCertificateRenderRevision(originalRoute,{...route,chain:visible},'one').chain,visible);

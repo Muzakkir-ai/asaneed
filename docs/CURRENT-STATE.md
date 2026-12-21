@@ -763,3 +763,13 @@ Integrate #120 on top of production baseline `1be580e9`, without replacing newer
 ### Personal view and automatic received sanads
 The prepared-sanad panel defaults to the signed-in user's own rows. Administrators can select all issuers or an individual issuer. Refreshing the personal selection uses personal scope.
 Migration 20261221205023 delivers eligible finalized Quran readings on finalization and student linking, including prior certificates. Explicit recipient IDs take precedence. Unresolved, combined and matn transmissions require separate handling. The migration was tested with rollback for repeated delivery, removal of a link and re-linking. No test certificates were issued.
+
+### Local work after PR 211 — reading labels, vocalization and overlapping holdings
+
+Base 3ab241d0ff8ae9e38e6c3af1c86aaa25eb6a5323. Local only, no production data edits or deployment. The two reading families now display the named routes. Modern certificate printing uses the selected route-source names to correct four incomplete names and remove specific misplaced marks on neighboring clauses. The qari title after عن or على takes the genitive, retaining the original article or construct form. Existing snapshot data stays unchanged.
+
+Whole readings covered by two matching received transmissions are grouped in the personal list and new-issuance chooser. Use the previous-sanad checkbox to see the originals. No source IDs, wording preferences, drafts or references were rewritten. See tests/route-vowels-coverage.test.ts. Typecheck, local build, receipt, coverage, renderer revision and ordered-sanad checks passed. Checked all 20 standard section texts read-only. Physical print layout, signed-in browser flows and scholarly sign-off on the new marks remain unverified.
+
+### Existing issued copies and ten-reading artwork
+
+The render revision adapter reapplies route-specific vowels and the qari title on read. The original issued snapshot and stored revision are unchanged. This includes numbered paths where a different source is marked. Tested the relevant de-identified spans of existing render revisions for source coverage, letter preservation and idempotency. See docs/ASHR-COMPLETION.md for the separate proposed template and pinned artwork. No completion certificate issuance is enabled.

@@ -49,7 +49,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  await assert.rejects(()=>call({...issuance,tariqNumber:'1031',personalSanadId:variant.id}),/fixture-stop-before-write/);assert.equal(captured.unifiedSanad.prefix,variantText);
  await assert.rejects(()=>call({...issuance,rawi:'ورش',personalSanadId:variant.id}),/غير مضافة|اختر سندًا شخصيًا/);
  guest.kubraSanadMode='separate';
- await assert.rejects(()=>call({...issuance,tariqNumber:'1031'}),/احفظ سند الكبرى/);
+ await assert.rejects(()=>call({...issuance,tariqNumber:'1031'}),/احفظ السند المشترك للعشر من الطيبة/);
  await call({...input,sanadScope:'kubra',personalChain:variantText});
  await assert.rejects(()=>call({...issuance,tariqNumber:'1031'}),/fixture-stop-before-write/);
  assert.equal(captured.unifiedSanad.prefix,variantText);
