@@ -66,3 +66,16 @@ assert.equal(qiraatHeadingSchema.safeParse({ijazahWidthMm:170}).success,false,
 assert.equal(qiraatHeadingSchema.safeParse({riwayahOffsetMm:-11}).success,false,
  'individual SVG movement stays within a bounded adjustment');
 console.log('PASS certificate footer, section spacing and qiraat SVG controls');
+
+import {certificateOverflows} from '../legacy/lib/printOverflow';
+for(const scale of [0.65,1,1.59]){
+ const rect=(top:number,bottom:number)=>({left:0,right:297*scale,width:297*scale,top:top*scale,bottom:bottom*scale});
+ const layout={page:rect(0,210),footer:rect(154,195),body:rect(45,161),clientHeight:100,scrollHeight:100,clientWidth:100,scrollWidth:100};
+ assert.equal(certificateOverflows(layout),true);
+ const measured={...layout,bodyInkBottom:158*scale,footerLimit:159.4*scale};
+ assert.equal(certificateOverflows(measured),false);
+ assert.equal(certificateOverflows({...measured,bodyInkBottom:159.9*scale}),true);
+ assert.equal(certificateOverflows({...measured,bodyInkBottom:161*scale}),true);
+ assert.equal(certificateOverflows({...measured,scrollHeight:104}),true);
+ assert.equal(certificateOverflows({...measured,footer:rect(154,209)}),true);
+}
