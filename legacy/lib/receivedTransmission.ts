@@ -1,3 +1,5 @@
+import {assembleIjazah,type AssemblySection} from './assembleIjazah';
+import {reachesJunction} from './personalSanadValidation';
 /** Locate a transmission segment without changing its saved Arabic spelling. */
 function searchable(text:string){
  const chars:string[]=[],offsets:number[]=[];
@@ -25,4 +27,41 @@ export function extractTeacherTransmission(chain:string,personalChain='',conclus
 export function receivedPersonalChain(issuerName:string,teacherChain:string){
  if(!issuerName.trim()||teacherChain.trim().length<100)throw Error('اسم المجيز وسنده الكامل مطلوبان');
  return `كما أخذته عن الشيخ ${issuerName.trim()}، ${teacherChain.trim()}`;
+}
+
+type Prefix={prefix:string;junction:'jazari'|'ubaydi';routeId?:string};
+export function snapshotPrefix(h?:{personalChain?:string;junction?:string;chainMode?:'junction'|'complete';tariqNumber?:string;unifiedSanad?:{prefix:string;routeId:string}|null}):Prefix|undefined{
+ if(h?.unifiedSanad)return {prefix:h.unifiedSanad.prefix,routeId:h.unifiedSanad.routeId,junction:'jazari'};
+ if(!h?.personalChain||h.chainMode==='complete'||h.tariqNumber||!reachesJunction(h))return;
+ return {prefix:h.personalChain,junction:h.junction==='ubaydi'?'ubaydi':'jazari'};
+}
+
+// Require the entire saved continuation to match. A narrator may occur in several branches.
+export function legacyPrefix(chain:string,reading:{qariId:string;rawi:string},sections:AssemblySection[]):Prefix|undefined{
+ const choices:{junction:Prefix['junction'];text:string}[]=[];
+ for(const junction of ['ubaydi','jazari'] as const){
+  const result=assembleIjazah({...reading,junction,personalChain:'PREFIX'},sections.filter(s=>s.sectionType!=='conclusion'));
+  if(!result.missing.length)choices.push({junction,text:result.chain.split('PREFIX')[1]});
+ }
+ return matchContinuation(chain,choices);
+}
+export function matchContinuation(chain:string,choices:{junction:Prefix["junction"];text:string;routeId?:string}[]):Prefix|undefined{
+ const source=searchable(chain.replace(/[.،؛\s]+$/u,''));
+ for(const {junction,text,routeId} of choices){
+  const tail=searchable(text?.replace(/^[.،؛\s]+|[.،؛\s]+$/gu,'')||'').text;
+  if(!tail||!source.text.endsWith(tail))continue;
+  const start=source.text.length-tail.length;
+  if(!/[.،؛\s]/u.test(source.text[start-1]||''))continue;
+  const prefix=chain.slice(0,source.offsets[start]).replace(/[.،؛\s]+$/u,'');
+  if(reachesJunction({personalChain:'كما أخذته '+prefix,junction}))return {prefix,junction,routeId};
+ }
+}
+
+export function receivedPrefix(issuer:string,ref:Prefix){
+ const indexed=searchable(ref.prefix);
+ const lead=indexed.text.match(/^كما اخذته\s*/u);
+ const body=ref.prefix.slice(lead?(indexed.offsets[lead[0].length]??ref.prefix.length):0).replace(/^[،؛.\s]+/u,'').trim();
+ const personalChain=`كما أخذته عن الشيخ ${issuer.trim()}، ${body}`;
+ if(!issuer.trim()||!reachesJunction({personalChain:'كما أخذته عن الشيخ '+body,junction:ref.junction}))throw Error('تعذر تحديد نقطة الالتقاء في السند');
+ return personalChain;
 }

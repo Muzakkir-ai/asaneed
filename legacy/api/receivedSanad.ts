@@ -1,14 +1,17 @@
+import {assembleIjazah} from '../lib/assembleIjazah';
+import {loadBuilderLibrary} from '../../lib/sanad-library';
+import {resolveHoldingSanad} from '../lib/assembleHoldingIjazah';
 import {z} from 'zod';
 import {createHash} from 'node:crypto';
 import {createEndpoint} from 'zitejs/backend';
 import {zite} from 'zitejs/db';
-import {extractTeacherTransmission,receivedPersonalChain} from '../lib/receivedTransmission';
+import {extractTeacherTransmission,legacyPrefix,matchContinuation,receivedPrefix} from '../lib/receivedTransmission';
 import {readingIdentityFromHeading} from '../lib/riwayahSvgHeading';
 import {arabicSearchKey} from '../lib/arabicSearch';
 import {QURRA,displayRawi,routeFor} from '../lib/qurra';
 export default createEndpoint({
  description:'Review and save an editable personal sanad derived from an owned finalized received certificate',authenticated:true,
- inputSchema:z.object({action:z.enum(['preview','save']),certificateId:z.string().uuid(),personalChain:z.string().trim().min(100).max(30000).optional(),confirmed:z.boolean().optional()}),
+ inputSchema:z.object({action:z.enum(['preview','save']),certificateId:z.string().uuid(),personalChain:z.string().trim().min(25).max(30000).optional(),confirmed:z.boolean().optional()}),
  outputSchema:z.object({personalChain:z.string(),heading:z.string(),teacherName:z.string(),registrationNumber:z.string(),holdingId:z.string(),created:z.boolean()}),
  execute:async({input,context})=>{
   if(context.account.role==='student'||context.scope?.inspection||context.scope?.readOnly)throw Error('هذه العملية لصاحب حساب الشيخ في مساحته الشخصية');
@@ -32,15 +35,34 @@ export default createEndpoint({
   if(storedRoute&&storedRoute!==defaultRoute&&!formatting.transmission?.tariqNumber)throw Error('بيانات هذا الطريق غير محفوظة في الشهادة القديمة؛ أضفه يدويًا مع رقم الطريق الصحيح');
   const teacherName=String(formatting.footerProfile?.printedName||formatting.issuerDisplayName||'').trim();if(!teacherName)throw Error('اسم المجيز غير محفوظ في الشهادة');
   const {records:sections}=await zite.sanadSections.findAll({limit:2000});
-  const teacherChain=formatting.transmission?.chain||extractTeacherTransmission(content.chain||'','',sections.filter(s=>s.sectionType==='conclusion').map(s=>s.body||''));
-  const suggested=receivedPersonalChain(teacherName,teacherChain);
+  const tx=formatting.transmission;
+  const library=sections.map(s=>({id:s.id,title:s.title||'',body:s.body||'',sectionType:s.sectionType||''}));
+  let ref=tx?.personal;
+  if(!ref){
+   const chain=tx?.chain||extractTeacherTransmission(content.chain||'','',library.filter(s=>s.sectionType==='conclusion').map(s=>s.body));
+   if(!tx?.tariqNumber)ref=legacyPrefix(chain,identity,library);
+   else{
+    const builder=await loadBuilderLibrary(client);
+    const routes=builder.chains.filter(r=>r.kind==='route'&&r.confirmed&&!r.archived&&r.route_code===tx.tariqNumber&&r.qari_id===identity.qariId&&r.rawi===identity.rawi);
+    if(routes.length===1){
+     const routeId=routes[0].id,junction='jazari',prefix='كما أخذته عن الإمام ابن الجزري';
+     const rendered=await resolveHoldingSanad({...identity,junction,personalChain:prefix,unifiedSanad:{version:1,routeId,prefix}},builder);
+     if(rendered.startsWith(prefix))ref=matchContinuation(chain,[{routeId,junction,text:rendered.slice(prefix.length)}]);
+    }
+   }
+  }
+  if(!ref||(!ref.routeId&&tx?.tariqNumber))throw Error('تعذر مطابقة تتمة السند المحفوظة؛ اختر الطريق يدويًا في أسانيدي');
+  const suggested=receivedPrefix(teacherName,ref);
+  const unifiedSanad=ref.routeId?{version:1,routeId:ref.routeId,prefix:suggested}:null;
+  if(unifiedSanad)await resolveHoldingSanad({...identity,personalChain:suggested,junction:ref.junction,unifiedSanad});
+  else if(assembleIjazah({...identity,personalChain:suggested,junction:ref.junction},library).missing.length)throw Error('تتمة السند المحفوظة غير مكتملة');
   const {records:holdings}=await zite.ijazahHoldings.findAll({filters:{ownerId:context.user.id},limit:2000});
   const existing=holdings.find(h=>h.sourceCertificateId===certificate.id);
   let holdingId=existing?.id||'',created=false;
   if(input.action==='save'&&!existing){
-   if(!input.confirmed||!input.personalChain)throw Error('راجع السند وأكد حفظ النسخة القابلة للتعديل');
+   if(!input.confirmed||input.personalChain!==suggested)throw Error('راجع السند وأكد حفظ النسخة القابلة للتعديل');
    const q=QURRA.find(q=>q.id===identity.qariId)!;
-   const record=await zite.ijazahHoldings.create({record:{ownerId:context.user.id,qariId:identity.qariId,rawi:identity.rawi,name:`رواية ${displayRawi(identity.qariId,identity.rawi)} عن ${q.imam} — عن ${teacherName}`,personalChain:input.personalChain,chainMode:'complete',junction:'jazari',personalSanadConfirmed:true,tariqNumber:formatting.transmission?.tariqNumber||'',tariqName:formatting.transmission?.tariqName||'',introductionId:sections.find(s=>s.sectionType==='introduction')?.id||'',wordingId:sections.find(s=>s.title==='كلمات الإجازة'&&s.sectionType==='wording')?.id||'',formatting:'',sourceCertificateId:certificate.id,sourceTeacherName:teacherName,sourceRegistrationNumber:certificate.registration_number||'',sourceSnapshotHash:createHash('sha256').update(JSON.stringify(content)).digest('hex'),bookAuthor:formatting.routeEmphasis?.bookAuthor||'',routeSource:formatting.routeEmphasis?.routeSource||''}});
+   const record=await zite.ijazahHoldings.create({record:{ownerId:context.user.id,qariId:identity.qariId,rawi:identity.rawi,name:`رواية ${displayRawi(identity.qariId,identity.rawi)} عن ${q.imam} — عن ${teacherName}`,personalChain:suggested,chainMode:'junction',junction:ref.junction,unifiedSanad,personalSanadConfirmed:true,tariqNumber:formatting.transmission?.tariqNumber||'',tariqName:formatting.transmission?.tariqName||'',introductionId:sections.find(s=>s.sectionType==='introduction')?.id||'',wordingId:sections.find(s=>s.title==='كلمات الإجازة'&&s.sectionType==='wording')?.id||'',formatting:'',sourceCertificateId:certificate.id,sourceTeacherName:teacherName,sourceRegistrationNumber:certificate.registration_number||'',sourceSnapshotHash:createHash('sha256').update(JSON.stringify(content)).digest('hex'),bookAuthor:formatting.routeEmphasis?.bookAuthor||'',routeSource:formatting.routeEmphasis?.routeSource||''}});
    holdingId=record.id;created=true;
   }
   return {personalChain:existing?.personalChain||suggested,heading:content.heading||'',teacherName,registrationNumber:certificate.registration_number||'',holdingId,created};

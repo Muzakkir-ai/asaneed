@@ -4,7 +4,7 @@ import {assembleMatnCertificate,defaultMatnWording,findMatnCertificateTemplate,m
 import {currentRouteEmphasis} from './currentRouteEmphasis';
 import {currentPreservedRouteText} from './certificateRouteChoice';
 import {standardRouteSources} from './standardRouteSources';
-import {extractTeacherTransmission} from './receivedTransmission';
+import {snapshotPrefix,extractTeacherTransmission} from './receivedTransmission';
 import {arabicSearchKey} from './arabicSearch';
 import {zite} from 'zitejs/db';
 import {context} from '../compat/context';
@@ -183,12 +183,13 @@ export async function collectSnapshotFormatting(sanadId:string,uid:string,chain:
  let settings:unknown=null;
  try{settings=latest?.settings?JSON.parse(latest.settings):null;}catch{}
  const {records:preps}=await zite.preparedIjazahs.findAll({filters:{ownerId:sourceOwner},limit:2000});
- const sourceHolding=holdings.find(h=>h.id===preps.find(p=>p.sanadId===sanadId)?.holdingId);
+ const savedHolding=holdings.find(h=>h.id===preps.find(p=>p.sanadId===sanadId)?.holdingId);
+ const sourceHolding=sanad.unifiedHolding??savedHolding;
  const standardShatibi=arabicSearchKey(heading).endsWith('من طريقي الشاطبية والتيسير');
- const customSource=sourceHolding?.routeSource||sanad.routeSource||'';
+ const customSource=savedHolding?.routeSource||sanad.routeSource||'';
  const standardRoute=!sourceHolding?.tariqNumber&&!sanad.tariqNumber;
  const routeSources=customSource?customSource.split(/[،;؛\n]+/u).map(x=>x.trim()).filter(Boolean):standardRoute&&reading?standardRouteSources(reading.qariId,reading.rawi):[];
- const routeEmphasis={routeSourceFont:'Sakkal Kitab',bookAuthor:sourceHolding?.bookAuthor||sanad.bookAuthor||(standardShatibi?'إمام القراء أبي محمد القاسم بن فيره الشاطبي':''),routeSources,routeSource:customSource||(standardShatibi?'الحافظ أبي عمرو عثمان بن سعيد الداني':'')};
+ const routeEmphasis={routeSourceFont:'Sakkal Kitab',bookAuthor:savedHolding?.bookAuthor||sanad.bookAuthor||(standardShatibi?'إمام القراء أبي محمد القاسم بن فيره الشاطبي':''),routeSources,routeSource:customSource||(standardShatibi?'الحافظ أبي عمرو عثمان بن سعيد الداني':'')};
  if(reading){
   const client=context().client;
   async function all(table:string){const rows:any[]=[];for(let offset=0;;offset+=1000){const {data,error}=await client.from(table).select('*').range(offset,offset+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)return rows;}}
@@ -196,8 +197,10 @@ export async function collectSnapshotFormatting(sanadId:string,uid:string,chain:
   const current=currentRouteEmphasis({books,chains,people,nodes},{routeId:(sourceHolding as typeof sourceHolding & {builderRouteId?:string})?.builderRouteId,routeCode:sourceHolding?.tariqNumber||sanad.tariqNumber,qariId:reading.qariId,rawi:reading.rawi});
   if(current)Object.assign(routeEmphasis,current);
  }
- let transmission:unknown=null;
- try{transmission={chain:extractTeacherTransmission(chain,sourceHolding?.personalChain||'',sections.filter(s=>s.sectionType==='conclusion').map(s=>s.body||'')),qariId:reading?.qariId||'',rawi:reading?.rawi||'',tariqNumber:sourceHolding?.tariqNumber||sanad.tariqNumber||'',tariqName:sourceHolding?.tariqName||sanad.tariqName||''};}catch{}
+ const personal=snapshotPrefix(sourceHolding);
+ let teacherChain="";
+ if(!personal)try{teacherChain=extractTeacherTransmission(chain,sourceHolding?.unifiedSanad?.prefix||sourceHolding?.personalChain||'',sections.filter(s=>s.sectionType==='conclusion').map(s=>s.body||''));}catch{}
+ const transmission={personal,chain:teacherChain,qariId:reading?.qariId||'',rawi:reading?.rawi||'',tariqNumber:sourceHolding?.tariqNumber||sanad.tariqNumber||'',tariqName:sourceHolding?.tariqName||sanad.tariqName||''};
  const appearanceDefaults=sanad.additionalShaykh?null:await personalAppearance(context().client,uid);if(!settings&&appearanceDefaults)settings=appearanceDefaults;
  return JSON.stringify({appearanceDefaults:!!appearanceDefaults,orderedSanads:sanad.orderedSanads,hasConclusion,transmission,routeEmphasis,phrases:phrases.slice(0,180),settings,palette});
 }
