@@ -1,3 +1,4 @@
+import {bridgeIdentityText} from './ansariWording';
 import {renderSanadSequence} from './branchedSanad';
 import {contextualOnwardIds,type OnwardContext} from './verifiedOnwardSources';
 import {preparedSanadText,prepareSavedSanadPeople} from './preparedSanadPeople';
@@ -10,6 +11,7 @@ export type SharedBridgeReview={version:1;sourceBody:string;identities:{name:str
 
 /** Parse the explicit shared source grammar, preserving the source spelling of each narrator. */
 export function sharedBridgePaths(source:string){
+ source=bridgeIdentityText(source);
  const match=/^(.*?)\s*\(ح\)\.\s*وقرأ (.+?) أيضًا على (.+?)،\s*عن مشايخ؛\s*منهم (.+?)،\s*وهم على (.+?)\s*$/u.exec(source.trim());
  if(!match)return null;
  const [,first,origin,second,teachers,end]=match;
@@ -46,7 +48,8 @@ export function linkSharedBridge(source:SharedBridgeSource,people:BuilderPerson[
 
 /** Resolve only whole-source suffixes beginning at a transmission boundary. */
 export function matchesSharedBridgeSuffix(source:string,tail:string){
- const body=source.trim();
+ const body=bridgeIdentityText(source.trim());
+ tail=bridgeIdentityText(tail);
  return body===tail||[...body.matchAll(/،\s*(?=عن\s)/gu)].some(match=>body.slice(match.index+match[0].length)===tail);
 }
 
@@ -68,6 +71,7 @@ export function recoverSharedBridgePrefix(source:string,ids:string[],bridges:Sha
 /** Join only paths whose first teacher follows the saved meeting identity. */
 export function linkedBridgeTails(bridge:NonNullable<ReturnType<typeof linkSharedBridge>>,tail:string,meetingId:string){
  if(!bridge.routes||!matchesSharedBridgeSuffix(bridge.source.body,tail))return null;
+ tail=bridgeIdentityText(tail);
  const parallel=/^(.*?)،\s*عن مشايخ؛\s*منهم (.+?)،\s*وهم على (.+?)$/u.exec(tail);
  const sourcePaths=sharedBridgePaths(tail)??(parallel&&!/\(ح\)|وقرأ|وأخذ/u.test(parallel[1])
   ?parallel[2].split(/،\s*و/u).map(teacher=>[...parallel[1].split(/،\s*عن\s+/u).map(name=>name.replace(/^عن\s+/u,'')),teacher,parallel[3]])
@@ -215,7 +219,7 @@ export function composeReferencedPersonalSanad(text:string,ids:string[],bridges:
   if(paths&&new Set(paths.map(path=>JSON.stringify(path.map(node=>node.id)))).size===keys.size){
    const composed=text.trim().replace(/[.،؛]+$/u,'')+'، '+tail;
    if(embedded){
-    if(original.trim()!==composed)throw Error('راجع الرواة ونقطة الالتقاء والتتمة المشتركة المختارة');
+    if(bridgeIdentityText(original.trim())!==bridgeIdentityText(composed))throw Error('راجع الرواة ونقطة الالتقاء والتتمة المشتركة المختارة');
     return original;
    }
    return composed;

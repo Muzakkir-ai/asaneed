@@ -41,9 +41,23 @@ export function routeVowels(text:string,sources:readonly string[]){
 
 // Called only on the identification span after عن or على.
 export function vocalizeQariTitle(title:string){
- return /صاحب\s+القراءة/u.test(bare(title))
-  ?title.replace(/^(?:ا[ً-ْٰ]*ل[ً-ْٰ]*)?إ[ً-ْٰ]*م[ً-ْٰ]*ا[ً-ْٰ]*م[ً-ْٰ]*(?=\s)/u,word=>word.startsWith('ا')?'الإِمَامِ':'إِمَامِ')
-  :title;
+ if(!/صاحب\s+القراءة/u.test(bare(title)))return title;
+ const key=arabicSearchKey(title);
+ const titles=[
+  ['ابي معبد عبد الله بن كثير','إِمَامِ مَكَّةَ – زَادَهَا اللهُ مَهَابَةً –'],
+  ['ابي جعفر يزيد بن القعقاع','إِمَامِ المَدِينَةِ – زَادَهَا اللهُ شَرَفًا –'],
+  ['ابي عامر عبد الله بن عامر','إِمَامِ الشَّامِ'],
+  ['ابي عمارة حمزة بن حبيب','إِمَامِ الكُوفَةِ'],
+  ['ابي الحسن علي بن حمزة الكسائي','إِمَامِ الكُوفَةِ'],
+  ['ابي محمد يعقوب بن اسحاق','إِمَامِ البَصْرَةِ'],
+  ['ابي محمد خلف بن هشام','الإِمَامِ المُقْرِئِ'],
+ ];
+ if(key.startsWith('امام الكوفة '))return title.replace(/^\S+\s+\S+/u,'إِمَامِ الكُوفَةِ');
+ if(key.startsWith('امام البصرة '))return title.replace(/^\S+\s+\S+/u,'إِمَامِ البَصْرَةِ');
+ if(key.startsWith('امام المدينة')&&key.includes('نافع بن عبد الرحمن'))return title.replace(/^\S+\s+\S+\s+(?:[-–]\s*ز[^–-]+[-–]\s*)?/u,'إِمَامِ المَدِينَةِ – زَادَهَا اللهُ شَرَفًا – ');
+ const chosen=titles.find(([name])=>key.startsWith('الامام '+name+' '));
+ if(chosen)return title.replace(/^[^\s]+/u,chosen[1]);
+ return title.replace(/^(?:ا[ً-ْٰ]*ل[ً-ْٰ]*)?إ[ً-ْٰ]*م[ً-ْٰ]*ا[ً-ْٰ]*م[ً-ْٰ]*(?=\s)/u,word=>word.startsWith('ا')?'الإِمَامِ':'إِمَامِ');
 }
 
 /** Recompute only the visible revision, using its original route metadata. */

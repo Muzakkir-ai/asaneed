@@ -773,3 +773,6 @@ Whole readings covered by two matching received transmissions are grouped in the
 ### Existing issued copies and ten-reading artwork
 
 The render revision adapter reapplies route-specific vowels and the qari title on read. The original issued snapshot and stored revision are unchanged. This includes numbered paths where a different source is marked. Tested the relevant de-identified spans of existing render revisions for source coverage, letter preservation and idempotency. See docs/ASHR-COMPLETION.md for the separate proposed template and pinned artwork. No completion certificate issuance is enabled.
+
+### Four teachers of Zakariyya al-Ansari and reader titles
+Issuer 01 uses the approved four genitive names followed by «وهم قرأوا على». The exact alternate passage maps to the original shared graph for identity checks. New standard receipts recognize this form at the Ubaydi meeting point. Reader titles are display-only and scoped to صاحب القراءة. Regression tests cover both Madinah spellings, Makkah, Khalaf, issuer isolation, the parallel routes and automatic delivery. Physical print remains unverified.

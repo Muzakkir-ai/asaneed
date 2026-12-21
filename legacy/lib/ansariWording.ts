@@ -1,0 +1,17 @@
+// Exact alternate wording of the same four parallel teachers. Never infer
+// equivalence from an isolated name or normalize a stored certificate.
+const shared='عن شيخ الإسلام زين الدين زكريا بن محمد الأَنصَارِيِّ، عن مشايخ؛ منهم أبو العباس أحمد بن أبي بكر القَلقِيلِيُّ، وأبو الحسن طاھر بن محمد النُّوَيرِيُّ، وأبو النَّعِيم رضوان بن محمد العُقبِيُّ، وأبو العباس أحمد بن أسد الأُميُوطِيُّ، وهم على إِمَامِ المُقرِئِينَ';
+const approved='عن شيخ الإسلام زكريا بن محمد الأَنصَارِيِّ، عن أَبِي العَبَّاسِ أَحْمَدَ بْنِ أَبِي بَكْرٍ القَلْقِيلِيِّ، وَأَبِي الحَسَنِ طَاهِرِ بْنِ مُحَمَّدٍ النُّوَيْرِيِّ، وَأَبِي النَّعِيمِ رِضْوَانَ بْنِ مُحَمَّدٍ العُقْبِيِّ، وَأَبِي العَبَّاسِ أَحْمَدَ بْنِ أَسَدٍ الأُمِيُوطِيِّ، وهم قرأوا على إِمَامِ المُقرِئِينَ';
+export const bridgeIdentityText=(s:string)=>s.replaceAll(approved,shared);
+export const issuerWording=(s:string,code?:string)=>code==='01'?s.replaceAll(shared,approved):s;
+
+// Legacy auto-delivery looks for the original shared bridge. Supply the
+// exact personal prefix explicitly when this issuer's alternate bridge occurs.
+export function approvedBridgePrefix(chain:string,body:string){
+ const bridge=issuerWording(body.trim().replace(/[،.]+$/u,''),'01');
+ if(!bridge.includes(approved))return;
+ const pos=chain.indexOf(bridge);
+ if(pos<1||pos!==chain.lastIndexOf(bridge))return;
+ const prefix=chain.slice(0,pos).trim().replace(/[،.]+$/u,'');
+ if(/إبراهيم العُبَيدِي$/u.test(prefix))return {prefix,junction:'ubaydi' as const};
+}

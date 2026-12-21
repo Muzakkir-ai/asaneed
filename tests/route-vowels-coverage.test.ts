@@ -41,5 +41,5 @@ for(const [q,r,other,expected] of cases){
 }
 assert.equal(vocalizeQariTitle('الإمام فلان صاحب الرواية'),'الإمام فلان صاحب الرواية');
 assert.equal(vocalizeQariTitle('الإِمَامُ فلان صاحب القراءة'),'الإِمَامِ فلان صاحب القراءة');
-assert.equal(vocalizeQariTitle('إمام البصرة صاحب القراءة'),'إِمَامِ البصرة صاحب القراءة');
+assert.equal(vocalizeQariTitle('إمام البصرة صاحب القراءة'),'إِمَامِ البَصْرَةِ صاحب القراءة');
 console.log('PASS route vowels, role separation, case endings and reversible overlap grouping');
