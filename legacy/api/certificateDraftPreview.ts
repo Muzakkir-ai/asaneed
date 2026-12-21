@@ -15,7 +15,7 @@ export default createEndpoint({
  description:'Resolve the latest sanad, shared formatting and colors for an unpublished certificate preview',
  authenticated:true,
  inputSchema:z.object({certificateId:z.string()}),
- outputSchema:z.object({chain:z.string(),heading:z.string(),formatting:z.string(),source:z.enum(['current','saved']),issuerName:z.string(),footerProfile:footerProfileSchema}),
+ outputSchema:z.object({chain:z.string(),heading:z.string(),formatting:z.string(),source:z.enum(['current','saved']),issuerName:z.string(),sanadIssuerName:z.string().optional(),footerProfile:footerProfileSchema}),
  execute:async({input,context})=>{
   const cert=await zite.certificates.findOne({id:input.certificateId}).catch(()=>null);
   if(!cert)throw new Error('الشهادة غير موجودة');
@@ -62,6 +62,6 @@ export default createEndpoint({
    centerStampText:guest?'':profile?.centerStampText||'',showTeachingRole:guest?true:(profile?.showTeachingRole??true),
    showMadrasaName:guest?true:(profile?.showMadrasaName??true),showMadrasaPlace:guest?true:(profile?.showMadrasaPlace??true),
   };
-  return {chain,heading:chain.match(/^【بيان القراءة:([^】]+)】/)?.[1]||'',formatting,source:current.source,issuerName,footerProfile};
+  return {chain,heading:chain.match(/^【بيان القراءة:([^】]+)】/)?.[1]||'',formatting,source:current.source,issuerName,sanadIssuerName:guest?undefined:profile?.sanadIssuerName?.trim(),footerProfile};
  }
 });
