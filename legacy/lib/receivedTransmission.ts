@@ -44,7 +44,7 @@ export function legacyPrefix(chain:string,reading:{qariId:string;rawi:string},se
   const result=assembleIjazah({...reading,junction,personalChain:'PREFIX'},sections.filter(s=>s.sectionType!=='conclusion'));
   if(!result.missing.length)choices.push({junction,text:result.chain.split('PREFIX')[1]});
  }
- return matchContinuation(chain,choices)??matchContinuation(bridgeIdentityText(chain),choices.filter(c=>c.junction==='ubaydi'));
+ return matchContinuation(chain,choices)??matchContinuation(bridgeIdentityText(chain),choices.filter(c=>c.junction==='ubaydi').map(c=>({...c,text:bridgeIdentityText(c.text)})));
 }
 export function matchContinuation(chain:string,choices:{junction:Prefix["junction"];text:string;routeId?:string}[]):Prefix|undefined{
  const source=searchable(chain.replace(/[.،؛\s]+$/u,''));

@@ -35,7 +35,9 @@ export function reviewedSourceFingerprint(w:LegacySourceWitness,lib:BuilderLibra
  const sections=[unique('من إبراهيم العُبيدي إلى ابن الجزري — فرعا السند'),...(w.parts===5?[unique('من الإمام ابن الجزري إلى الإمام الداني — القراء السبعة')]:[]),unique('CHAIN:'+w.qari+':'+w.rawi),unique('CHAIN:'+w.qari+':sahaba'),unique('CHAIN:'+w.qari+':prophet')];
  const tails=route.continuation_ids!.map(id=>{const found=all.filter(s=>s.id===id&&s.body?.trim());if(found.length!==1)return fail('تتمة غير فريدة');return found[0];});
  if(sections.length!==w.parts||new Set(sections.map(s=>s.id)).size!==sections.length||new Set(tails.map(s=>s.id)).size!==tails.length)return fail('تعدد المصادر');
- const fingerprint=hash([route.id,parent.id,book.id,author.id,author.name,graph(route),graph(parent),sections.map(s=>[s.id,s.legacyId||'',s.title,s.body].join(field)).join(row),tails.map(s=>[s.id,s.body].join(field)).join(row)].join(group));
+ // The first section is the Ubaydi bridge. Its reviewed teacher passage
+ // has two equivalent spellings. All other section and graph bytes stay exact.
+ const fingerprint=hash([route.id,parent.id,book.id,author.id,author.name,graph(route),graph(parent),sections.map((s,i)=>[s.id,s.legacyId||'',s.title,i===0?bridgeIdentityText(s.body):s.body].join(field)).join(row),tails.map(s=>[s.id,s.body].join(field)).join(row)].join(group));
  return {fingerprint,sections,route,parent};
 }
 /** A verified unchanged legacy source is a successful no-op refresh. Unlike

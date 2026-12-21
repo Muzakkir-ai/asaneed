@@ -6,7 +6,9 @@ const old='عن شيخ الإسلام زين الدين زكريا بن محمد
 const expected='عن شيخ الإسلام زكريا بن محمد الأَنصَارِيِّ، عن أَبِي العَبَّاسِ أَحْمَدَ بْنِ أَبِي بَكْرٍ القَلْقِيلِيِّ، وَأَبِي الحَسَنِ طَاهِرِ بْنِ مُحَمَّدٍ النُّوَيْرِيِّ، وَأَبِي النَّعِيمِ رِضْوَانَ بْنِ مُحَمَّدٍ العُقْبِيِّ، وَأَبِي العَبَّاسِ أَحْمَدَ بْنِ أَسَدٍ الأُمِيُوطِيِّ، وهم قرأوا على إِمَامِ المُقرِئِينَ';
 assert.equal(issuerWording(old,'01'),expected);
 assert.equal(issuerWording(expected,'01'),expected);
-assert.equal(issuerWording(old,'02'),old);
+assert.equal(issuerWording(old,'02'),expected);
+assert.equal(issuerWording(old),expected);
+assert.equal(issuerWording(old.replace('رضوان','آخر')),old.replace('رضوان','آخر'));
 assert.equal(bridgeIdentityText(expected),old);
 const branch='عن أحمد، عن خالد (ح). وقرأ أحمد أيضًا على محمد، ';
 assert.equal(sharedBridgePaths(branch+expected)?.length,5);
