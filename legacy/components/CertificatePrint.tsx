@@ -12,7 +12,7 @@ import {sakkalPrintNodes} from '../lib/sakkalPrintNodes';
 import CertificateViewport from './CertificateViewport';
 import {certificateBalance} from '../lib/certificateBalance';
 import {certificateFooterLift} from '../lib/certificateFooterLift';
-import {certificateOverflows} from '../lib/printOverflow';
+import {bodyContentBottom,certificateOverflows,footerContentTop} from '../lib/printOverflow';
 import type {Artwork} from '../lib/artworkCatalog';
 import RegistrationNumber from './RegistrationNumber';
 import { useEffect, useRef, useState, useImperativeHandle } from 'react';
@@ -476,7 +476,9 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     ));
     const layout=contentLayout.current??page;
     const footerOverflows=footer.scrollHeight>footer.clientHeight+2||footer.scrollWidth>footer.clientWidth+2;
-    const unsafe=endingOverlaps||borderUnsafe||svgCollides||footerOverflows||certificateOverflows({page:p,footer:f,body:b,header:h,scrollHeight:layout.scrollHeight,clientHeight:layout.clientHeight,scrollWidth:layout.scrollWidth,clientWidth:layout.clientWidth});
+    const visibleBounds=body&&b&&b.bottom>=f.top-mm*2
+      ?{bodyInkBottom:bodyContentBottom(body),footerLimit:footerContentTop(footer,mm)}:{};
+    const unsafe=endingOverlaps||borderUnsafe||svgCollides||footerOverflows||certificateOverflows({page:p,footer:f,body:b,header:h,...visibleBounds,scrollHeight:layout.scrollHeight,clientHeight:layout.clientHeight,scrollWidth:layout.scrollWidth,clientWidth:layout.clientWidth});
     const rect=(r?:DOMRect)=>r?{x:Math.round(r.left-p.left),y:Math.round(r.top-p.top),width:Math.round(r.width),height:Math.round(r.height),bottom:Math.round(r.bottom-p.top)}:null;
     overflowDiagnostic.current=unsafe?JSON.stringify({endingOverlaps,borderUnsafe,svgCollides,footerOverflows,page:rect(p),header:rect(h),body:rect(b),footer:rect(f),layout:[layout.scrollWidth,layout.clientWidth,layout.scrollHeight,layout.clientHeight],footerSize:[footer.scrollWidth,footer.clientWidth,footer.scrollHeight,footer.clientHeight]}):'';
     setOverflow(unsafe);setLayoutChecked(true);return unsafe;

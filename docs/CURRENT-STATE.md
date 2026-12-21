@@ -780,3 +780,6 @@ Issuer 01 uses the approved four genitive names followed by «وهم قرأوا 
 Certificate rendering applies Full Swash to the kaf of Muzakkir and Zakaullah and Extension 3 to Umar Muhammad, Siyadat, Sulaiman and Munazir. All issued views use the same renderer on reload. Frozen data and exported files remain untouched. Typecheck, font scope tests and three local Chromium samples passed. Physical printing untested.
 ## Prepared preview source checks
 Rechecked 18 reviewed routes against the Dec 13 archive. Source differences were limited to marks and tatweel. Updated exact witnesses and recognized the approved Ansari variant during full-sequence comparison only. Khalaf, Shubah and Hafs each matched once with all five references. No record changes. test:sanad and typecheck passed. Personal suite stopped at missing zitejs/db alias in narrator-directory-api. Signed-in previews not exercised.
+
+## Footer clearance and numbered artwork
+Near the footer, compare text ranges and inline images with rendered footer headings using 0.6 mm clearance, retaining scroll, border and heading checks. Tested Chrome fixture at 65%, 100%, 159%, layout suite and typecheck. Fonts revision 6c861abc682c258cea2f455398f79dce61fdf333 provides three lines each for 03–05. The former 04 line 03 is now 05 line 02. Frozen artwork unchanged. No physical print test.
