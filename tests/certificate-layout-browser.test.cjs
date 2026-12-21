@@ -651,6 +651,12 @@ async function checkIPadSharePdf(page){
     assert.ok(Math.abs(await historicalFooter.evaluate(el=>el.offsetHeight)-32*96/25.4)<1,'older fixed-layout footer stays 32mm');
     assert.equal(await prophetPage.locator('.certificate-body-content').evaluate(el=>Number(el.dataset.sanadAutofitStep||0)),0,'historical snapshot remains unscaled');
     console.log('HISTORICAL_FOOTER_PASS');
+    await prophetPage.getByRole('button',{name:'corrected',exact:true}).click();
+    await prophetPage.locator('.certificate-qiraat-v2').waitFor();
+    await prophetPage.waitForFunction(()=>Number(document.querySelector('.certificate-body-content')?.dataset.sanadAutofitStep)>0);
+    assert.equal(await prophetPage.locator('.certificate-sanad-paragraph').first().evaluate(el=>getComputedStyle(el).textAlignLast),'right');
+    assert.equal(await prophetPage.getByRole('button',{name:'اعتماد نهائي',exact:true}).count(),0,'corrected issued render is not a draft');
+    console.log('CORRECTED_ISSUED_RENDER_PASS');
    }
   }finally{await prophetPage.close();}
 

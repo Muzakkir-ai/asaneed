@@ -27,14 +27,15 @@ const preview={
 };
 export default function CertificateQiraatReview(){
  const [batch,setBatch]=useState(false);
- const [snapshotMode,setSnapshotMode]=useState<'draft'|'legacy'|'qr'|'none'|'number'|'legacy-fixed'>('draft');
+ const [snapshotMode,setSnapshotMode]=useState<'draft'|'legacy'|'qr'|'none'|'number'|'legacy-fixed'|'corrected'>('draft');
  const [approved,setApproved]=useState<{chain:string;heading:string;formatting:string}|null>(null);
  const certificate=snapshotMode==='draft'?(approved?{...cert,publicationStatus:'final',snapshotChain:approved.chain,snapshotHeading:approved.heading,snapshotFormatting:approved.formatting}:cert):{
   ...cert,id:snapshotMode,publicationStatus:'final',snapshotChain:chain,snapshotHeading:heading,
   snapshotFormatting:JSON.stringify({
    verificationToken:'synthetic-historical-token',
-   printMode:snapshotMode==='legacy'?undefined:snapshotMode==='legacy-fixed'?'number':snapshotMode,
+   printMode:snapshotMode==='legacy'?undefined:(snapshotMode==='legacy-fixed'||snapshotMode==='corrected')?'number':snapshotMode,
    ...(snapshotMode==='legacy-fixed'?{headerPosition:'fixed',settings:{contentScalePercent:100}}:{}),
+   ...(snapshotMode==='corrected'?{headerPosition:'fixed',footerWidthLinked:true,qiraatFormattingVersion:2,renderRevision:1,sanadEmphasisVersion:1,settings:{contentScalePercent:100,sanadAutoFitStep:0}}:{}),
   }),
  };
  if(batch)return <div className="zite-app"><BulkCertificateManager filters={defaultCertificateFilters} data={{asaneed:[]} as any} readOnly={false} onClose={()=>setBatch(false)} onChanged={()=>{}}/></div>;
@@ -43,7 +44,7 @@ export default function CertificateQiraatReview(){
    dangerouslySetInnerHTML={{__html:JSON.stringify(preview)}}/>
   <div className="no-print">
    <button onClick={()=>setBatch(true)}>bulk fixture</button>
-   {(['legacy','qr','none','number','legacy-fixed'] as const).map(mode=>
+   {(['legacy','qr','none','number','legacy-fixed','corrected'] as const).map(mode=>
     <button key={mode} onClick={()=>setSnapshotMode(mode)}>{mode}</button>)}
   </div>
   <CertificatePrint key={snapshotMode} cert={certificate as any}

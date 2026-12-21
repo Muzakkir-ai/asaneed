@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {applyCertificateRenderRevision} from '../legacy/lib/certificateRenderRevision.ts';
+const original={chain:'قديم',heading:'قديم',issuedAt:'2026-12-20',formatting:JSON.stringify({registrationNumber:'2601-4704',verificationToken:'keep',issuerDisplayName:'original',settings:{sanadAutoFitStep:2},artworkSnapshot:{base:'old'},phrases:[]})};
+const update={version:1,certificateId:'one',chain:'جديد',heading:'طريق',formatting:JSON.stringify({qiraatFormattingVersion:2,renderRevision:1,artworkSnapshot:{base:'new'},phrases:[],registrationNumber:'wrong',verificationToken:'wrong',settings:{sanadAutoFitStep:9}})};
+const revised=applyCertificateRenderRevision(original,update,'one');
+assert.equal(revised.chain,'جديد');assert.equal(revised.heading,'طريق');assert.equal(revised.issuedAt,original.issuedAt);
+const f=JSON.parse(revised.formatting!);assert.equal(f.registrationNumber,'2601-4704');assert.equal(f.verificationToken,'keep');assert.equal(f.settings.sanadAutoFitStep,2);assert.equal(f.artworkSnapshot.base,'new');assert.equal(f.renderRevision,1);
+assert.equal(applyCertificateRenderRevision(original,update,'other'),original);
+assert.equal(applyCertificateRenderRevision(original,{...update,version:2},'one'),original);
+assert.equal(applyCertificateRenderRevision({...original,formatting:'{"matnDocument":{}}'},update,'one').chain,'قديم');
+assert.equal(original.chain,'قديم');
+console.log('PASS: isolated corrected render, immutable original and registration identity');

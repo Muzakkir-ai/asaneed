@@ -5,6 +5,9 @@ on:
     paths:
       - 'legacy/components/CertificatePrint.tsx'
       - 'legacy/lib/qiraatPrintRanges.ts'
+      - 'legacy/lib/certificateRenderRevision.ts'
+      - 'legacy/compat/database.ts'
+      - 'tests/certificate-render-revision.test.ts'
       - 'tests/qiraat-print-ranges.test.ts'
       - 'legacy/components/MatnFormatting.tsx'
       - 'legacy/components/MatnHeadingControls.tsx'
@@ -43,6 +46,8 @@ jobs:
         run: npm run typecheck
       - name: Check qiraat vowel-insensitive ranges
         run: node --experimental-strip-types tests/qiraat-print-ranges.test.ts
+      - name: Check immutable corrected render revision
+        run: node --experimental-strip-types tests/certificate-render-revision.test.ts
       - name: Test spacing, footer lift and schema constraints
         run: npm run test:certificate-layout
       - run: npx playwright install --with-deps chromium

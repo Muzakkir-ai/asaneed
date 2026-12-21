@@ -345,6 +345,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const fixedContentLayout=isDraft||(()=>{try{return JSON.parse(cert.snapshotFormatting||'{}').settings?.contentScalePercent!==undefined;}catch{return false;}})();
   const modernMatnLayout=isDraft||!!(()=>{try{return JSON.parse(cert.snapshotFormatting||'{}').matnHeadingArtwork;}catch{return false;}})();
   const routeEmphasis=documentFormatting?.routeEmphasis||{};
+  const correctedRevision=!matnDocument&&!isDraft&&documentFormatting?.renderRevision===1;
   const modernQiraat=!matnDocument&&(isDraft||documentFormatting?.qiraatFormattingVersion===2);
   const sanadBody = activeSanad?.chain ? highlightCertificateNames(activeSanad.chain.replace(/^【بيان القراءة:[^】]+】\s*/, ''),footerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,modernSanadEmphasis,modernQiraat) : undefined;
   const hijriDate=certificateDate(cert.completionDate,'islamic-umalqura',cert.hijriDayOffset);
@@ -378,10 +379,10 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   // Only new Qiraat drafts expand; issued snapshots replay their measured step.
   // No text, heading, footer, artwork or historical snapshot is changed.
   const frozenFit=snapshotDetails?.settings?.sanadAutoFitStep;
-  const autoFitApplicable=!matnDocument&&!!sanadBody?.trim()&&(isDraft||(typeof frozenFit==='number'&&Number.isInteger(frozenFit)&&frozenFit>=0&&frozenFit<=10));
+  const autoFitApplicable=!matnDocument&&!!sanadBody?.trim()&&(isDraft||correctedRevision||(typeof frozenFit==='number'&&Number.isInteger(frozenFit)&&frozenFit>=0&&frozenFit<=10));
   const sanadFitStep=useRef(0);
   // Drafts default to fitting. Final certificates only replay recorded steps.
-  const [reduceGaps,setReduceGaps]=useState(isDraft);
+  const [reduceGaps,setReduceGaps]=useState(isDraft||correctedRevision);
   const paragraphFitStep=useRef(0);
   const sectionFitStep=useRef(0);
   const frozenSectionFit=snapshotDetails?.settings?.sectionFitStep;
@@ -404,7 +405,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       paragraphFitStep.current=step;
       body.style.setProperty('--paragraph-fit',String((10-step)/10));
     };
-    if(!isDraft){
+    if(!isDraft&&!correctedRevision){
       applySections(frozenSectionFit!==undefined&&Number.isInteger(frozenSectionFit)&&frozenSectionFit>=0&&frozenSectionFit<=10?frozenSectionFit:0);
       apply(autoFitApplicable?frozenFit!:0);
       applyGaps(frozenParagraphFit!==undefined&&Number.isInteger(frozenParagraphFit)&&frozenParagraphFit>=0&&frozenParagraphFit<=10?frozenParagraphFit:0);
