@@ -379,6 +379,8 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
  context.scope.inspection=true;await assert.rejects(()=>adminRefresh('list'),/غير مصرح/);context.scope.inspection=false;
  const adminList=await adminRefresh('list');
  assert.equal(adminList.savedRefreshRows.length,4);
+ assert.equal(adminList.savedRefreshRows.find(r=>r.id===savedPrep.id).isOwn,true);
+ assert.equal(adminList.savedRefreshRows.find(r=>r.id===guestPrep.id).isOwn,false);
  assert.equal(adminList.savedRefreshRows.find(r=>r.id===guestPrep.id).issuerKey,'guest:'+guestId);
  assert.equal(adminList.savedRefreshRows.find(r=>r.id===guestPrep.id).draftCount,1);
  const filtered=await adminRefresh('all','guest:'+guestId);

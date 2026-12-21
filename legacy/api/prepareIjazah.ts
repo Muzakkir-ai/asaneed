@@ -17,7 +17,7 @@ export default createEndpoint({
  description:'Prepare one stable, automatically assembled sanad per held ijazah, updating it instead of creating duplicates',
  authenticated:true,
  inputSchema:z.object({holdingId:z.string(),savedRefresh:z.enum(['list','one','all']).optional(),refreshScope:z.enum(['admin','personal']).optional(),refreshIssuer:z.string().max(100).optional(),preparationId:z.string().uuid().optional(),holdingIds:orderedSanadIds.optional(),previewOnly:z.boolean().optional(),readinessOnly:z.boolean().optional(),refreshRouteId:z.string().uuid().optional(),rawi:z.string().optional(),ownerId:z.string().optional()}),
- outputSchema:z.object({sanadId:z.string(),updated:z.boolean(),heading:z.string(),savedRefreshRows:z.array(z.object({id:z.string(),label:z.string(),rawi:z.string(),issuerKey:z.string().optional(),issuerName:z.string().optional(),draftCount:z.number().optional(),state:z.enum(['pending','verified','historical','review']),message:z.string(),before:z.string().optional(),after:z.string().optional()})).optional(),ready:z.literal(true).optional(),preview:orderedSanadPreviewSchema.optional(),refreshPreview:z.object({chain:z.string(),changed:z.boolean(),beforeUpper:z.string(),afterUpper:z.string(),routeCode:z.string(),routeRevision:z.number(),parentRevision:z.number(),sectionIds:z.array(z.string()),citation:z.string(),url:z.string()}).optional()}),
+ outputSchema:z.object({sanadId:z.string(),updated:z.boolean(),heading:z.string(),savedRefreshRows:z.array(z.object({id:z.string(),label:z.string(),rawi:z.string(),isOwn:z.boolean().optional(),issuerKey:z.string().optional(),issuerName:z.string().optional(),draftCount:z.number().optional(),state:z.enum(['pending','verified','historical','review']),message:z.string(),before:z.string().optional(),after:z.string().optional()})).optional(),ready:z.literal(true).optional(),preview:orderedSanadPreviewSchema.optional(),refreshPreview:z.object({chain:z.string(),changed:z.boolean(),beforeUpper:z.string(),afterUpper:z.string(),routeCode:z.string(),routeRevision:z.number(),parentRevision:z.number(),sectionIds:z.array(z.string()),citation:z.string(),url:z.string()}).optional()}),
  execute:async({input,context})=>{
   const admin=(await isAppAdmin(context.user.email));
   const uid=admin&&input.ownerId?input.ownerId:context.user.id;
@@ -53,7 +53,7 @@ export default createEndpoint({
     const linked=certs.filter(c=>first(c.sanad)===prep.sanadId&&c.publicationStatus==='draft');
     const draftCount=linked.filter(c=>ownerOf(c)===uid).length;
     const key=issuerKey(prep);
-    const base={id:prep.id,label:prep.name||rawi||'سند محضّر',rawi,issuerKey:key,issuerName:names.get(key)||'حساب محفوظ',draftCount};
+    const base={id:prep.id,isOwn:uid===context.user.id,label:prep.name||rawi||'سند محضّر',rawi,issuerKey:key,issuerName:names.get(key)||'حساب محفوظ',draftCount};
     if(input.savedRefresh==='list'){rows.push({...base,state:'pending',message:'لم يُتحقق منه بعد'});continue;}
     try{
      const h=prep.holdingId?await zite.ijazahHoldings.findOne({id:prep.holdingId}).catch(()=>null):null;
