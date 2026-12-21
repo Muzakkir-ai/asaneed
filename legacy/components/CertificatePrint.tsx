@@ -1,3 +1,4 @@
+import {studioBase} from '../lib/assetPaths';
 import { QARI_ZAKA_SIGNATURE, QARI_ZAKA_SIGNATURE_BASE, readIssuerSignature } from '../lib/issuerSignature';
 import PrintSafeIssuerArtwork,{type ArtworkStatus} from './PrintSafeIssuerArtwork';
 import CertificateBorder from './CertificateBorder';
@@ -12,7 +13,7 @@ import {sakkalPrintNodes} from '../lib/sakkalPrintNodes';
 import CertificateViewport from './CertificateViewport';
 import {certificateBalance} from '../lib/certificateBalance';
 import {certificateFooterLift} from '../lib/certificateFooterLift';
-import {bodyContentBottom,certificateOverflows,footerContentTop} from '../lib/printOverflow';
+import {measurePrintWarnings} from '../lib/visiblePrintBounds';
 import type {Artwork} from '../lib/artworkCatalog';
 import RegistrationNumber from './RegistrationNumber';
 import { useEffect, useRef, useState, useImperativeHandle } from 'react';
@@ -325,7 +326,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const footerName=isDraft?(draftData?.issuerName||''):(footerProfile.printedName?.trim()||snapshotDetails?.issuerDisplayName||shaykhName);
   const snapshotArtwork=snapshotDetails?.artworkSnapshot;
   const activeArtwork=isDraft?currentArtwork():(snapshotArtwork?.artwork||[]);
-  const activeArtworkBase=isDraft?currentArtworkBase():(snapshotArtwork?.base||'');
+  const activeArtworkBase=isDraft?currentArtworkBase():studioBase(snapshotArtwork?.base||'');
   const issuerNumber=isDraft?(cert.registrationNumber||'').slice(2,4):snapshotArtwork?.issuerNumber||'';
   const issuerArtwork=activeArtwork.filter(a=>a.kind==='mashaykh'&&a.number===issuerNumber).sort((a,b)=>['name','line-02','line-03'].indexOf(a.line)-['name','line-02','line-03'].indexOf(b.line));
   const [issuerArtStatus,setIssuerArtStatus]=useState<ArtworkStatus>('loading'),[issuerArtRetry,setIssuerArtRetry]=useState(0);
@@ -376,7 +377,9 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const headerArea=useRef<HTMLDivElement>(null);
   const footerArea=useRef<HTMLDivElement>(null);
   const [centerFits,setCenterFits]=useState(true);
-  const [overflow,setOverflow]=useState(false),[layoutChecked,setLayoutChecked]=useState(false);
+  const [warningText,setWarningText]=useState("");
+  const overflow=Boolean(warningText);
+  const [layoutChecked,setLayoutChecked]=useState(false);
   const overflowDiagnostic=useRef('');
   // Only new Qiraat drafts expand; issued snapshots replay their measured step.
   // No text, heading, footer, artwork or historical snapshot is changed.
@@ -452,36 +455,13 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     const page=printArea.current,body=bodyArea.current,footer=footerArea.current,header=headerArea.current;
     if(!page||!footer)return false;
     fitCertificate();
-    const p=page.getBoundingClientRect(),f=footer.getBoundingClientRect(),b=body?.getBoundingClientRect(),h=header?.getBoundingClientRect();
     const ending=body?.querySelector<HTMLElement>('[data-matn-section="conclusion"], .certificate-conclusion');
-    const before=ending?.previousElementSibling as HTMLElement|null|undefined;
     const movedUp=(matnDocument?(resolvedHeading.conclusionOffsetMm??0):(typography.conclusion.offsetMm??0))<0;
-    const endingOverlaps=!!(movedUp&&ending&&before&&ending.getBoundingClientRect().top<before.getBoundingClientRect().bottom+p.width*2/297);
-    // The printed border is inside the paper edge. Protect the true ornament
-    // safe zone rather than allowing the issuer text to reach the border.
-    const mm=p.width/297;
-    const borderUnsafe=f.bottom>p.bottom-12*mm||Boolean(h&&h.top<p.top+8*mm);
-    const svgBasmala=header?.querySelector<HTMLElement>('.certificate-basmalah-svg');
-    const svgMain=header?.querySelector<HTMLElement>('.certificate-ijazah-svg');
-    const svgSecond=header?.querySelector<HTMLElement>('.certificate-reading-svg-line, .certificate-reading-label');
-    // Negative per-SVG offsets are allowed only when their actual shapes do
-    // not collide. A large line must also fit within the ornamental safe area.
-    const svgCollides=!!((qiraatHeading||contentScalePercent!==100)&&!matnDocument&&svgBasmala&&svgMain&&svgSecond&&(
-      svgMain.getBoundingClientRect().top<svgBasmala.getBoundingClientRect().bottom-0.1||
-      svgSecond.getBoundingClientRect().top<svgMain.getBoundingClientRect().bottom-0.1||
-      [svgBasmala,svgMain,svgSecond].some(node=>{
-       const r=node.getBoundingClientRect();
-       return r.left<p.left+7*mm||r.right>p.right-7*mm;
-      })
-    ));
-    const layout=contentLayout.current??page;
-    const footerOverflows=footer.scrollHeight>footer.clientHeight+2||footer.scrollWidth>footer.clientWidth+2;
-    const visibleBounds=body&&b&&b.bottom>=f.top-mm*2
-      ?{bodyInkBottom:bodyContentBottom(body),footerLimit:footerContentTop(footer,mm)}:{};
-    const unsafe=endingOverlaps||borderUnsafe||svgCollides||footerOverflows||certificateOverflows({page:p,footer:f,body:b,header:h,...visibleBounds,scrollHeight:layout.scrollHeight,clientHeight:layout.clientHeight,scrollWidth:layout.scrollWidth,clientWidth:layout.clientWidth});
-    const rect=(r?:DOMRect)=>r?{x:Math.round(r.left-p.left),y:Math.round(r.top-p.top),width:Math.round(r.width),height:Math.round(r.height),bottom:Math.round(r.bottom-p.top)}:null;
-    overflowDiagnostic.current=unsafe?JSON.stringify({endingOverlaps,borderUnsafe,svgCollides,footerOverflows,page:rect(p),header:rect(h),body:rect(b),footer:rect(f),layout:[layout.scrollWidth,layout.clientWidth,layout.scrollHeight,layout.clientHeight],footerSize:[footer.scrollWidth,footer.clientWidth,footer.scrollHeight,footer.clientHeight]}):'';
-    setOverflow(unsafe);setLayoutChecked(true);return unsafe;
+    const issues=body?measurePrintWarnings(page,body,footer,header,movedUp&&ending?ending:null):['تعذّر قياس نص الشهادة.'];
+    overflowDiagnostic.current=issues.join(' ');
+    setWarningText(overflowDiagnostic.current);
+    setLayoutChecked(true);
+    return issues.length>0;
   };
   const [textTopMm,setTextTopMm]=useState(52.8);
   const [selectedPhrase,setSelectedPhrase]=useState('');
@@ -592,8 +572,8 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     for(const node of [printArea.current,bodyArea.current,sanadElement.current,footerArea.current,headerArea.current])if(node)observer.observe(node);
     check();document.fonts.ready.then(check).catch(()=>{});
     return()=>{cancel();observer.disconnect();};
-  },[reduceGaps,frozenSectionFit,frozenParagraphFit,frozenFit,isDraft,printPermission,cert.id,sanadBody,cert.notes,typography,headingOverride,qiraatHeading,headingOffsetMm,footerOffsetMm,contentScalePercent,styledPhrases,textTopMm,centerFits,footerName]);
-  const printCertificate=()=>{if(preparingIssuerArtwork){toast.error('انتظر تجهيز رسم المجيز للطباعة');return;}if(measureOverflow()){toast.error('محتوى الشهادة يتجاوز المساحة الآمنة. راجع التنسيق قبل الطباعة.');return;}window.print();};
+  },[reduceGaps,frozenSectionFit,frozenParagraphFit,frozenFit,isDraft,printPermission,cert.id,sanadBody,cert.notes,typography,headingOverride,qiraatHeading,headingOffsetMm,footerOffsetMm,contentScalePercent,styledPhrases,textTopMm,centerFits,footerName,issuerArtStatus,signatureStatus]);
+  const printCertificate=()=>{if(preparingIssuerArtwork){toast.error('انتظر تجهيز رسم المجيز للطباعة');return;}if(measureOverflow()){toast.error(overflowDiagnostic.current);return;}window.print();};
   const captureSelection=()=>{
     const selection=window.getSelection();
     if(!selection||selection.isCollapsed||!sanadElement.current)return;
@@ -617,7 +597,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const savePdf=async()=>{
     if(preparingIssuerArtwork){toast.error('انتظر تجهيز رسم المجيز للطباعة');return;}
     if(printPermission!=='allowed'||!printArea.current)return;
-    if(measureOverflow()){toast.error('محتوى الشهادة يتجاوز المساحة الآمنة. راجع التنسيق قبل الطباعة.');return;}
+    if(measureOverflow()){toast.error(overflowDiagnostic.current);return;}
     setExporting(true);
     printArea.current.classList.add('certificate-export-original-paper');
     try{
@@ -633,7 +613,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       }
       await document.fonts.ready;
       await Promise.all(Array.from(printArea.current.querySelectorAll('img')).map(img=>img.decode().catch(()=>{})));
-      if(measureOverflow()){toast.error('محتوى الشهادة يتجاوز المساحة الآمنة. راجع التنسيق قبل الطباعة.');return;}
+      if(measureOverflow()){toast.error(overflowDiagnostic.current);return;}
       // iOS Safari's native print sheet often does not provide a reliable PDF
       // download. Keep a dedicated high-resolution file/share fallback there.
       if(/iPhone|iPad|iPod/i.test(navigator.userAgent)||
@@ -707,7 +687,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
          return textBottom>edge+0.5?[{tag:node.tagName,classes:node.className,boxBottom:Math.round(box.bottom-edge),textBottom:Math.round(textBottom-edge)}]:[];
        }).sort((a,b)=>b.textBottom-a.textBottom).slice(0,8):[];
        console.warn('CERTIFICATE_BATCH_OVERFLOW',overflowDiagnostic.current,JSON.stringify(overflowNodes));
-      throw Error('محتوى الشهادة يتجاوز المساحة الآمنة للطباعة');
+      throw Error(overflowDiagnostic.current);
     }
     if(!isDraft)return null;
     const fresh=await certificateDraftPreview({certificateId:cert.id});
@@ -887,7 +867,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
           </div>
         </fieldset>
       </details>}
-      {overflow&&<div role="alert" className="certificate-settings-panel no-print container mx-auto px-4 mb-4"><div className="rounded-lg border border-destructive bg-background p-4 text-destructive" dir="rtl"><strong>تنبيه: محتوى الشهادة يتجاوز المساحة الآمنة للطباعة.</strong><p>السند طويل أو يتداخل مع العنوان أو التذييل. راجع حجم الخط والمسافات قبل الاعتماد أو الطباعة؛ لن يُصغّر النص تلقائيًا.</p></div></div>}
+      {overflow&&<div role="alert" className="certificate-settings-panel no-print container mx-auto px-4 mb-4"><div className="rounded-lg border border-destructive bg-background p-4 text-destructive" dir="rtl"><strong>تنبيه: محتوى الشهادة يتجاوز المساحة الآمنة للطباعة.</strong><p>{warningText}</p></div></div>}
       <CertificateViewport paperOnly={!!batchControl}>
         <div ref={printArea} className={`print-area mx-auto bg-white shadow-xl relative ${centerFits?'certificate-auto-center-fit':''} ${printMode==='qr'?'certificate-qr-footer':''}`} style={{ width: '297mm', height: '210mm', boxSizing: 'border-box', padding: `var(--sanad-text-top, 52.8mm) 16mm 16mm`, '--sanad-text-top':`${textTopMm}mm`, '--certificate-heading-offset':`${headingOffsetMm}mm`, '--certificate-footer-offset':`${footerOffsetMm}mm`, '--certificate-route-source-font':modernSanadEmphasis||routeEmphasis.routeSourceFont==='Sakkal Kitab'?"'Sakkal Kitab'":"'KSA Regular'", '--certificate-primary':borderColor, '--certificate-secondary':accentColor, color:'#202020' } as React.CSSProperties}>
           <CertificateBorder number={sharedHeading?resolvedHeading.borderNumber:undefined} color={borderColor} artwork={activeArtwork} base={activeArtworkBase||undefined}/>

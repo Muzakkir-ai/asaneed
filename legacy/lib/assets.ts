@@ -1,3 +1,4 @@
+import {studioBase} from './assetPaths';
 import type {Artwork} from './artworkCatalog';
 /** Fonts and artwork are not bundled with the site; they load from the admin-configured GitHub repo
  * (expected layout: fonts/*.ttf, svg/*.svg, svg/riwayah-aimma/**) via the jsDelivr CDN (CORS-friendly). */
@@ -29,7 +30,7 @@ const FONTS: [string, string, string][] = [
 
 export function applyAssets(repository: string, branch: string, revision = '',catalog:Artwork[] = []) {
   artwork=catalog;
-  base = cdnBase(repository, /^[a-f0-9]{40}$/.test(revision)?revision:branch);
+  base = studioBase(cdnBase(repository, /^[a-f0-9]{40}$/.test(revision)?revision:branch));
   let el = document.getElementById('remote-assets') as HTMLStyleElement | null;
   if (!el) { el = document.createElement('style'); el.id = 'remote-assets'; document.head.appendChild(el); }
   if (!base) { el.textContent = ''; return; }

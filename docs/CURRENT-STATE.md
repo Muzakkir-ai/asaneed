@@ -783,3 +783,7 @@ Rechecked 18 reviewed routes against the Dec 13 archive. Source differences were
 
 ## Footer clearance and numbered artwork
 Near the footer, compare text ranges and inline images with rendered footer headings using 0.6 mm clearance, retaining scroll, border and heading checks. Tested Chrome fixture at 65%, 100%, 159%, layout suite and typecheck. Fonts revision 6c861abc682c258cea2f455398f79dce61fdf333 provides three lines each for 03–05. The former 04 line 03 is now 05 line 02. Frozen artwork unchanged. No physical print test.
+
+## Print diagnostics and private artwork preparation
+The print, draft approval and export guards use visiblePrintBounds with measured Arabic messages. Ink metrics on single lines, DOM ranges on wrapped text and artwork bounds are checked against the frame, adjacent sections and footer. No font or layout changes. Chrome fixture 65/87/100/159%, clearance and layout tests, typecheck and build passed. Specific signed-in draft and physical print not verified.
+The authenticated certificate-assets route serves allowlisted paths for active accounts, including historical pins. Set FONTS_GITHUB_TOKEN as a sensitive production-only variable with read-only Contents access to Muzakkir-ai/fonts, redeploy and verify current/historical rendering and catalog refresh before changing visibility. Without the token the server still uses public assets. Mocked route checks passed. No visibility change or live token verification yet.

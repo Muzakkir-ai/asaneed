@@ -24,7 +24,7 @@ export const riwayahSvgWidthMm=(file:RiwayahSvgName,catalog:Artwork[]=currentArt
  const custom=catalog.find(a=>a.path===file);if(custom)return custom.width/custom.height*RIWAYAH_SVG_HEIGHT_MM;
  const key=legacyWidthKey[file];
  if(!key)throw new Error('Unknown canonical SVG: '+file);
- const width=base.endsWith('@'+SVG_RIWAYAH_AIMMA_REVISION)?SVG_RIWAYAH_WIDTHS_V2[key]??SVG_RIWAYAH_WIDTHS[key]:SVG_RIWAYAH_WIDTHS[key];
+ const width=base.endsWith('@'+SVG_RIWAYAH_AIMMA_REVISION)||base.endsWith('/'+SVG_RIWAYAH_AIMMA_REVISION)?SVG_RIWAYAH_WIDTHS_V2[key]??SVG_RIWAYAH_WIDTHS[key]:SVG_RIWAYAH_WIDTHS[key];
  return width/SVG_RIWAYAH_VIEWBOX_HEIGHT*RIWAYAH_SVG_HEIGHT_MM;
 };
 export const riwayahSvgUrl=(file:RiwayahSvgName,base=assetBase())=>file.startsWith('svg/')?`${base}/${file}`:`${base}/svg/riwayah-aimma/${file}`;
