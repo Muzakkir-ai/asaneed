@@ -65,7 +65,7 @@ export function qurraRouteOptions(witnesses:readonly QurraWitness[],library:Buil
    .map(node=>people.get(node.person_id))
    .filter(person=>person!==undefined)
    .map(person=>person.display_name.trim()||person.name)))];
-  const scope=chain?.reading_scope==='sughra'?'الصغرى':chain?.reading_scope==='kubra'?'الكبرى':'';
+  const scope=chain?.reading_scope==='sughra'?'من طريق الشاطبية والدرة':chain?.reading_scope==='kubra'?'من الطيبة':'';
   const detail=[scope,sources.join('، '),chain?.route_code?'رقم الطريق '+chain.route_code:''].filter(Boolean);
   return {witness,label:[label,...detail].join(' · ')};
  });

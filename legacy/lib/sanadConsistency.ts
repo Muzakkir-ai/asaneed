@@ -134,9 +134,9 @@ export function validateRoute(lib:BuilderLibrary,route:BuilderChain,witnesses=na
  if(explicit){
   if(!explicit.valid)add('upper-source-mismatch','review','تغيرت هوية الطريق أو ترتيبه أو مرجعه المحدد؛ راجع الشاهد قبل المقارنة');
   else add('upper-source-selected','info','مرجع صدر السند المحدد: '+explicit.ref.citation+'؛ للمقارنة فقط، لا يغير التتمة ولا يعتمد الطريق');
-  if(route.reading_scope==='kubra')add('kubra-source-restricted','info','المرجع المستقل لصدر الطريق لا يغير اختيار ما بعد الراوي ولا يستعمل نص الصغرى لإثبات طريق الكبرى');
+  if(route.reading_scope==='kubra')add('kubra-source-restricted','info','المرجع المستقل لصدر الطريق لا يغير اختيار ما بعد الراوي ولا يستعمل نص الشاطبية والدرة لإثبات طريق من الطيبة');
  }else if(route.reading_scope==='kubra'){
-  add('kubra-source-restricted','info','لا يُستعمل مصدر الشاطبية أو الدرة لإثبات صدر طريق الكبرى؛ اختيار ما بعد الراوي معاينة مستقلة فقط');
+  add('kubra-source-restricted','info','لا يُستعمل مصدر الشاطبية أو الدرة لإثبات صدر طريق من الطيبة؛ اختيار ما بعد الراوي معاينة مستقلة فقط');
   add('kubra-independent-source-needed','review','يلزم تعيين مصدر مستقل لهذا الكتاب والطريق قبل مقارنة صدر السند');
  }else if(own.length!==1)add('source-selection','review',own.length?'أكثر من مصدر للرواية؛ يلزم تعيين المصدر':'لا يوجد مصدر معيّن لهذا الكتاب والطريق');
  const reading=readingIdentityLink(sections,lib.people,route.qari_id,route.rawi);

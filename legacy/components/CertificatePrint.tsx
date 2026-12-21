@@ -26,6 +26,7 @@ import { MoveVertical, ArrowRight, Printer, Pencil, Eye, CheckCircle2 } from 'lu
 import type { Cert, Data } from '../App';
 import { arDate } from '../lib/date';
 import {certificateDate} from '../lib/certificateDates';
+import {routeVowels,vocalizeQariTitle} from '../lib/routeVowels';
 import { vocalizeReadingLabel } from '../lib/vocalizedReading';
 import CertificateHeading from './CertificateHeading';
 import { sanadTitleRanges,scholarlyNameRanges,lightVocalizeTitle } from '../lib/sanadTitleRanges';
@@ -103,10 +104,11 @@ function highlightCertificateNames(chain:string,teacher:string,student:string,he
   // Apply the same vocalization there as in the title beneath ijazah.svg.
   const possibleReadings=heading?[heading,heading.replace(/^برواية/u,'رواية'),heading.replace(/^رواية/u,'برواية')].filter(Boolean):[];
   const oldReading=possibleReadings.find(value=>chain.includes(value));
-  const updatedChain=!modernQiraat&&oldReading?chain.replace(oldReading,vocalizeReadingLabel(oldReading)):chain;
+  const sourceNames=[...new Set([routeEmphasis.routeSource||'',...(routeEmphasis.routeSources||[])])].filter(Boolean);
+  const updatedChain=!modernQiraat&&oldReading?chain.replace(oldReading,vocalizeReadingLabel(oldReading)):modernQiraat?routeVowels(chain,sourceNames):chain;
   const readingRanges=draftReading?(modernQiraat?qiraatReadingRanges(updatedChain,vocalizeReadingLabel(heading)):readingClauseRanges(updatedChain,vocalizeReadingLabel(heading))):[];
   const outsideReading=(r:{start:number;end:number})=>!readingRanges.some(t=>r.start<t.end&&t.start<r.end);
-  const sources=scholarlyNameRanges(updatedChain,[...new Set([routeEmphasis.routeSource||'',...(routeEmphasis.routeSources||[])])]).filter(outsideReading);
+  const sources=scholarlyNameRanges(updatedChain,sourceNames).filter(outsideReading);
   const ranges=[...sanadTitleRanges(updatedChain),...scholarlyNameRanges(updatedChain),...scholarlyNameRanges(updatedChain,[routeEmphasis.bookAuthor||'',...(modernQiraat?[jazariFullName]:[])])].filter(r=>outsideReading(r)&&!sources.some(t=>r.start<t.end&&t.start<r.end))
     .sort((a,b)=>a.start-b.start);
   let withTitles=updatedChain;
@@ -169,7 +171,7 @@ function renderSanadText(text: string, primaryColor: string, secondaryColor: str
       const end=remaining.indexOf(closing,start+opening.length);
       if(end<0){fragments.push(<span key={i++}>{renderSanadText(remaining.slice(start+opening.length),primaryColor,secondaryColor,phrases,modernQiraat)}</span>);break;}
       const inner=remaining.slice(start+opening.length,end);
-      const printedInner=isTitle&&!modernQiraat?lightVocalizeTitle(inner):inner;
+      const printedInner=isTitle?(modernQiraat?vocalizeQariTitle(inner):lightVocalizeTitle(inner)):inner;
       // Names marked by sanadTitleRanges/scholarlyNameRanges use the real
       // Sakkal Kitab Bold face. The separately highlighted ijazah wording
       // keeps its previous normal weight.
