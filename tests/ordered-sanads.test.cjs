@@ -256,7 +256,7 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
   const snapshot=load('legacy/lib/certificateSnapshot.ts');
   const {JSDOM}=require('jsdom'),{renderToStaticMarkup}=require('react-dom/server');
   const filename=path.resolve('legacy/components/CertificatePrint.tsx'),mod=new Module(filename,module);mod.paths=module.paths;
-  const renderDeps=new Set(['./RichSanadFlow','../lib/sanadFormatting','../lib/prophetChainRanges','../lib/readingClauseRanges','../lib/sanadTitleRanges']);
+  const renderDeps=new Set(['./RichSanadFlow','../lib/sanadFormatting','../lib/prophetChainRanges','../lib/readingClauseRanges','../lib/sanadTitleRanges','../lib/qiraatPrintRanges']);
   mod.require=request=>{if(renderDeps.has(request)){const target=path.resolve(path.dirname(filename),request);return load(target+(request==='./RichSanadFlow'?'.tsx':'.ts'));}if(request.startsWith('.')||request.startsWith('@project/'))return {};return require(request);};
   mod._compile(swc.transformSync(fs.readFileSync(filename,'utf8')+'\nexport {renderSanadWithConclusion};',{filename,jsc:{parser:{syntax:'typescript',tsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}}).code,filename);
   const normalize=text=>text.replace(/\s+/gu,' ').trim();

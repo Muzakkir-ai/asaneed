@@ -2,7 +2,7 @@ import type {Artwork} from './artworkCatalog';
 import {currentArtwork,assetBase} from './assets';
 import {QURRA,displayRawi} from './qurra';
 import readingCatalog from './readingCatalog.json';
-import {SVG_RIWAYAH_WIDTHS,SVG_RIWAYAH_VIEWBOX_HEIGHT} from './riwayahSvgAssets';
+import {SVG_RIWAYAH_WIDTHS,SVG_RIWAYAH_VIEWBOX_HEIGHT,SVG_RIWAYAH_WIDTHS_V2,SVG_RIWAYAH_AIMMA_REVISION} from './riwayahSvgAssets';
 
 export type RiwayahSvgName=string;
 export const RIWAYAH_SVG_HEIGHT_MM=8.445;
@@ -20,11 +20,12 @@ for(const q of readingCatalog.qurra){
 }
 for(const [name,path] of Object.entries(readingCatalog.common))
  legacyWidthKey[path]=name as keyof typeof SVG_RIWAYAH_WIDTHS;
-export const riwayahSvgWidthMm=(file:RiwayahSvgName,catalog:Artwork[]=currentArtwork())=>{
+export const riwayahSvgWidthMm=(file:RiwayahSvgName,catalog:Artwork[]=currentArtwork(),base=assetBase())=>{
  const custom=catalog.find(a=>a.path===file);if(custom)return custom.width/custom.height*RIWAYAH_SVG_HEIGHT_MM;
  const key=legacyWidthKey[file];
  if(!key)throw new Error('Unknown canonical SVG: '+file);
- return SVG_RIWAYAH_WIDTHS[key]/SVG_RIWAYAH_VIEWBOX_HEIGHT*RIWAYAH_SVG_HEIGHT_MM;
+ const width=base.endsWith('@'+SVG_RIWAYAH_AIMMA_REVISION)?SVG_RIWAYAH_WIDTHS_V2[key]??SVG_RIWAYAH_WIDTHS[key]:SVG_RIWAYAH_WIDTHS[key];
+ return width/SVG_RIWAYAH_VIEWBOX_HEIGHT*RIWAYAH_SVG_HEIGHT_MM;
 };
 export const riwayahSvgUrl=(file:RiwayahSvgName,base=assetBase())=>file.startsWith('svg/')?`${base}/${file}`:`${base}/svg/riwayah-aimma/${file}`;
 

@@ -562,7 +562,7 @@ async function checkIPadSharePdf(page){
     const input=request.request().postDataJSON();
     assert.equal(input.expectedChain,lastPreview.chain);
     const current=JSON.parse(lastPreview.formatting);
-    request.fulfill({json:{chain:lastPreview.chain,heading:readingHeading,formatting:JSON.stringify({sanadEmphasisVersion:1,headerPosition:'fixed',footerWidthLinked:true,settings:input.settings,phrases:current.phrases,footerProfile:qMock.footerProfile,issuerDisplayName:qMock.issuerName,printMode:'number'})}});
+    request.fulfill({json:{chain:lastPreview.chain,heading:readingHeading,formatting:JSON.stringify({sanadEmphasisVersion:1,qiraatFormattingVersion:2,headerPosition:'fixed',footerWidthLinked:true,settings:input.settings,phrases:current.phrases,footerProfile:qMock.footerProfile,issuerDisplayName:qMock.issuerName,printMode:'number'})}});
    });
    const rgb=hex=>'rgb('+[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16)).join(', ')+')';
    for(const useRich of [false,true]){

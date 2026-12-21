@@ -37,3 +37,41 @@ export const SVG_RIWAYAH_WIDTHS={
   "warsh": 19.73,
   "yaqub": 25.78
 } as const;
+
+// The uploaded 21 December artwork uses its own viewBox proportions. Keep the historical map for frozen snapshots.
+export const SVG_RIWAYAH_AIMMA_REVISION='4751b7c183c2d5a48facb1a739a327adb9c3691b';
+export const SVG_RIWAYAH_WIDTHS_V2:Partial<Record<keyof typeof SVG_RIWAYAH_WIDTHS,number>>={
+  "nafi": 16.025615520282187,
+  "qalun": 17.540437389770723,
+  "warsh": 19.730179894179894,
+  "ibnkathir": 27.88922045855379,
+  "bazzi": 20.915040564373896,
+  "qunbul": 19.542701940035272,
+  "basri": 60.66036684303351,
+  "duri": 25.871957671957674,
+  "susi": 28.286673721340385,
+  "ibnamir": 31.038850088183423,
+  "hisham": 23.17227513227513,
+  "ibnzakwan": 42.49750264550264,
+  "aasim": 22.98479717813051,
+  "shuba": 21.529968253968253,
+  "hafs": 25.68447971781305,
+  "hamza": 21.312493827160495,
+  "khalaf": 19.745178130511462,
+  "khallad": 20.4200987654321,
+  "kisai": 38.68045149911816,
+  "abulharith": 33.34857848324515,
+  "hafsduri": 52.47132980599647,
+  "abujafar": 31.72126984126984,
+  "ibnwardan": 32.141220458553796,
+  "ibnjammaz": 32.831139329806,
+  "yaqub": 25.774469135802466,
+  "ruwais": 23.13477954144621,
+  "rawh": 15.875633156966492,
+  "ishaq": 26.966828924162257,
+  "idris": 21.88242680776014,
+  "riwayah": 28.504148148148147,
+  "imam": 34.03849735449736,
+  "shatbiyah": 106.38998941798943,
+  "durrah": 86.15736860670195
+};
