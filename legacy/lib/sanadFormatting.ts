@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {qiraatScopedRange} from './qiraatPrintRanges';
 import {applyMatnPatch,editMatnFormats,type MatnFormat} from './matnRichText';
 export const fontChoice=z.enum(['KSA Regular','Sakkal Kitab','Majalla','Bahij Muna','Amiri']);
 export const colorChoice=z.enum(['primary','secondary','charcoal']);
@@ -17,13 +18,14 @@ export function sliceSectionFormatting(text:string,start:number,end:number,style
 }
 
 /** Scope binds a new selection to its exact source; old phrase-only records stay readable. */
-export function scopedPhraseRanges(text:string,phrases:SectionFormatting['phrases']){
+export function scopedPhraseRanges(text:string,phrases:SectionFormatting['phrases'],ignoreVowels=false){
  const plain=text.replace(/[\uE100-\uE10B]/gu,'');
  const positions:number[]=[];for(let i=0;i<text.length;i++)if(!/[\uE100-\uE10B]/u.test(text[i]))positions.push(i);
  return phrases.flatMap((p,index)=>{
   if(p.scope===undefined||p.start===undefined||p.end===undefined)return [];
-  const base=plain.indexOf(p.scope);if(base<0||plain.indexOf(p.scope,base+1)>=0||p.scope.slice(p.start,p.end)!==p.text)return [];
-  let start=positions[base+p.start],last=positions[base+p.end-1];if(start===undefined||last===undefined)return [];
+  const base=plain.indexOf(p.scope);const mapped=ignoreVowels?qiraatScopedRange(plain,p.scope,p.start,p.end,p.text):null;
+  if(!mapped&&(base<0||plain.indexOf(p.scope,base+1)>=0||p.scope.slice(p.start,p.end)!==p.text))return [];
+  let start=positions[mapped?.start??base+p.start],last=positions[(mapped?.end??base+p.end)-1];if(start===undefined||last===undefined)return [];
   while(start>0&&/[\uE100\uE102\uE104\uE106\uE108\uE10A]/u.test(text[start-1]))start--;
   while(/[\uE101\uE103\uE105\uE107\uE109\uE10B]/u.test(text[last+1]||''))last++;
   return [{start,end:last+1,index}];

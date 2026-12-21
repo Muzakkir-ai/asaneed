@@ -1,3 +1,7 @@
+## Qiraat formatting and aimma artwork follow-up — 21 December 2026
+
+Proposed production-branch fix: draft/new-version qiraat rendering uses harakat-insensitive matches against source offsets, preserves the original Arabic text, keeps the existing bulk/preflight/auto-fit controls, and enforces RTL justified normal paragraphs with right final lines and centered khatima final lines. Legacy finalized certificates without the new version retain their previous rendering. The new aimma artwork is pinned to fonts revision 4751b7c183c2d5a48facb1a739a327adb9c3691b; old frozen artwork ratios remain unchanged. Local 43-chain range coverage passed. Full branch CI and hosted acceptance remain required before merge. No issued records were changed.
+
 ## Bulk review and selective retries — 20 December 2026
 
 Draft formatting now orders shared sections and holdings by stable ID within each group before extracting phrases. Reversing the same inputs reproduced a spurious preview change, but the two payloads from the original incident were unavailable. Real preview differences and stale batch revisions still block approval. Retrying a failed check reuses successful draft pages for the same selection and revision. A revision change forces fresh checks. Keep the tab open. Batch layout uses a timer fallback for hidden tabs, subject to browser throttling.

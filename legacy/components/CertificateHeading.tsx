@@ -46,7 +46,7 @@ const CertificateHeading=forwardRef<HTMLDivElement,Props>(function CertificateHe
    <div className="certificate-reading-svg-line" role="img" aria-label={heading} dir="rtl"
     style={qiraatSettings?{marginTop:`${(qiraatSettings.riwayahGapMm??2)+(qiraatSettings.riwayahOffsetMm??0)}mm`}:undefined}>
     {pieces.map((glyph,index)=><span key={glyph+'-'+index} aria-hidden="true" className="certificate-reading-svg-piece" style={{
-     width:`${riwayahSvgWidthMm(glyph,artwork)*secondHeight/RIWAYAH_SVG_HEIGHT_MM}mm`,
+     width:`${riwayahSvgWidthMm(glyph,artwork,artworkBase??assetBase())*secondHeight/RIWAYAH_SVG_HEIGHT_MM}mm`,
      height:`${secondHeight}mm`,WebkitMaskImage:`url("${riwayahSvgUrl(glyph,artworkBase)}")`,
      maskImage:`url("${riwayahSvgUrl(glyph,artworkBase)}")`}}/>)}
    </div>:<div className="certificate-reading-label" style={{fontFamily:"'Sakkal Kitab',serif",fontSize:'11pt',color:secondary,...readingStyle,

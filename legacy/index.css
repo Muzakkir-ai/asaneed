@@ -846,3 +846,16 @@ select:not([multiple]):not([size]):dir(rtl){background-position:left 12px center
   font-synthesis:none;
   font-size:calc(10pt * var(--certificate-text-scale, 1));
 }
+
+/* Qiraat v2: fully justified RTL paragraphs; only khatima last lines center. */
+.certificate-composed-sanad.certificate-qiraat-v2,
+.certificate-composed-sanad.certificate-qiraat-v2 .certificate-sanad-paragraph {
+ direction:rtl !important;
+ text-align:justify !important;
+ text-align-last:right !important;
+}
+.certificate-composed-sanad.certificate-qiraat-v2 .certificate-conclusion {
+ direction:rtl !important;
+ text-align:justify !important;
+ text-align-last:center !important;
+}
