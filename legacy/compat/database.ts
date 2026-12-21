@@ -1,3 +1,4 @@
+import {applyCertificateRenderRevision} from '../lib/certificateRenderRevision';
 import {issuerAccountIdentity} from '../lib/issuerAccount';
 import {context} from './context';
 import type * as Rows from './rows';
@@ -46,7 +47,10 @@ async function readKind(kind:string):Promise<RecordRow[]>{
  const raw=await workspaceRows(kind);let rows:RecordRow[]=raw.map(r=>({...r.payload,id:r.id}));
  if(kind==='certificateSnapshots'){
   const certs=await coreCertificates();const frozen=await table('certificate_snapshots');const list:RecordRow[]=[];
-  for(const cert of certs){const f=frozen.find(f=>f.certificate_id===cert.id);if(f){list.push({id:f.certificate_id,name:'شهادة '+cert.id,certificateId:cert.id,ownerId:first(cert.shaykh),...f.content});continue;}
+  // Only already visible original snapshots may receive a render revision. RLS also validates the original hash.
+  const revisions=frozen.length?checked(await client.from('workspace_records').select('id,payload').eq('kind','certificateRenderRevisions').in('id',frozen.map(f=>f.certificate_id))):[];
+  const byCertificate=new Map<string,unknown>(revisions.map((r:any)=>[r.id,r.payload]));
+  for(const cert of certs){const f=frozen.find(f=>f.certificate_id===cert.id);if(f){list.push({id:f.certificate_id,name:'شهادة '+cert.id,certificateId:cert.id,ownerId:first(cert.shaykh),...applyCertificateRenderRevision(f.content,byCertificate.get(cert.id),cert.id)});continue;}
    const sources=rows.filter(r=>r.certificateId===cert.id||r.certificateId===cert._core.draft?.source?.legacyId);for(const r of sources)list.push({...r,certificateId:cert.id,ownerId:first(cert.shaykh)});
   }
   return list;
