@@ -24,3 +24,31 @@ assert.equal(ijazahCoverage([{qariId:'nafi',rawi:'قالون'}]).standalone,1);
 assert.equal(personalIssuerName('عُمَر مُحمّد قُريشي','','عمر'),'عُمَر مُحمّد قُريشي');
 assert.equal(personalIssuerName('Login','Full printed name','Old'),'Full printed name');
 console.log('PASS: received-chain extraction, direct issuer prefix, no duplicate route chains, paired reading counts and canonical issuer names');
+
+import {legacyPrefix,receivedPrefix,snapshotPrefix,matchContinuation} from '../legacy/lib/receivedTransmission';
+const reading={qariId:'nafi',rawi:'قالون'};
+const sections=[
+ ['من إبراهيم العُبيدي إلى ابن الجزري — فرعا السند','عن شيخ العبيدي عن الإمام ابن الجزري'],
+ ['من الإمام ابن الجزري إلى الإمام الداني — القراء السبعة','عن أئمة الإقراء إلى الإمام الداني'],
+ ['CHAIN:nafi:قالون','عن قالون عن نافع صاحب القراءة'],
+ ['CHAIN:nafi:sahaba','عن الصحابة الكرام رضوان الله عليهم'],
+ ['CHAIN:nafi:prophet','عن رسول الله صلى الله عليه وسلم']
+].map(([title,body],i)=>({id:String(i),title,body,sectionType:'chain'}));
+for(const junction of ['ubaydi','jazari'] as const){
+ const endpoint=junction==='ubaydi'?'إبراهيم العُبيدي':'الإمام ابن الجزري';
+ const prefix='كما أخذته عن الشيخ الأول، عن '+endpoint;
+ const original=assembleIjazah({...reading,junction,personalChain:prefix},sections);
+ const full=extractTeacherTransmission(original.chain,prefix);
+ const ref=legacyPrefix(full,reading,sections)!;
+ assert.equal(ref.junction,junction);
+ const saved=receivedPrefix('المجيز',ref);
+ assert.equal(saved,'كما أخذته عن الشيخ المجيز، عن الشيخ الأول، عن '+endpoint);
+ assert.equal(saved,receivedPrefix('المجيز',snapshotPrefix({personalChain:prefix,junction})!));
+ const rebuilt=assembleIjazah({...reading,personalChain:saved,junction},sections);
+ assert.equal(rebuilt.chain,original.chain.replace('كما أخذته','كما أخذته عن الشيخ المجيز،'));
+ assert.equal(legacyPrefix(full+' نص آخر',reading,sections),undefined);
+}
+const structured={prefix:'كما أخذته عن الشيخ الأول عن الإمام ابن الجزري',routeId:'route'};
+assert.equal(snapshotPrefix({unifiedSanad:structured,chainMode:'complete'})?.routeId,'route');
+assert.equal(matchContinuation(structured.prefix+'، عن بقية السند',[{junction:'jazari',routeId:'route',text:'، عن بقية السند'}])?.prefix,structured.prefix);
+console.log('PASS: junction-only imports and exact reassembly');

@@ -11,7 +11,7 @@ async function main(){
  const studentId='00000000-0000-4000-8000-000000000020';
  const accountId='00000000-0000-4000-8000-000000000030';
  const chain='عن شيخ الاختبار، عن الإمام ابن الجزري، '.repeat(8);
- const snapshot={chain,heading:'رواية حفص عن الإمام عاصم',formatting:JSON.stringify({issuerDisplayName:'شيخ الاختبار',transmission:{chain}})};
+ const snapshot={chain,heading:'رواية حفص عن الإمام عاصم',formatting:JSON.stringify({issuerDisplayName:'شيخ الاختبار',transmission:{chain,personal:{prefix:'كما أخذته عن الشيخ الأول عن الإمام ابن الجزري',junction:'jazari'}}})};
  const original=structuredClone(snapshot);
  const certificate={id:certificateId,status:'finalized',student_id:studentId,recipient_account_id:null,registration_number:'2676-0110'};
  // This link is initially for the other student with the same display name.
@@ -27,7 +27,7 @@ async function main(){
  const stubs={
   'zitejs/backend':{createEndpoint:definition=>definition},
   'zitejs/db':{zite:{
-   sanadSections:{findAll:async()=>({records:[]})},
+   sanadSections:{findAll:async()=>({records:['CHAIN:asim:حفص','CHAIN:asim:sahaba','CHAIN:asim:prophet','من الإمام ابن الجزري إلى الإمام الداني — القراء السبعة'].map(title=>({id:title,title,body:'عن بقية السند',sectionType:'chain'}))})},
    ijazahHoldings:{
     findAll:async()=>({records:holdings}),
     create:async({record})=>{const holding={...record,id:'fixture-holding'};holdings.push(holding);return holding;},
@@ -66,8 +66,11 @@ async function main(){
  assert.equal(holdings.length,0);
  const save={action:'save',certificateId,personalChain:preview.personalChain};
  await assert.rejects(()=>invoke(save),/أكد حفظ/);
+ await assert.rejects(()=>invoke({...save,confirmed:true,personalChain:chain}),/أكد حفظ/);
  const imported=await invoke({...save,confirmed:true});
  assert.equal(imported.created,true);
+ assert.equal(holdings[0].chainMode,'junction');
+ assert.equal(holdings[0].personalChain,'كما أخذته عن الشيخ شيخ الاختبار، عن الشيخ الأول عن الإمام ابن الجزري');
  assert.equal(holdings[0].sourceCertificateId,certificateId);
  assert.equal(holdings[0].sourceSnapshotHash,createHash('sha256').update(JSON.stringify(original)).digest('hex'));
  const retry=await invoke({...save,confirmed:true});
