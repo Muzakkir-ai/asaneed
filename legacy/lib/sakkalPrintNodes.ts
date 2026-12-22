@@ -1,31 +1,11 @@
+import {styledName} from './sakkalName';
 import {Children,cloneElement,createElement,isValidElement,type CSSProperties,type ReactNode} from 'react';
 import {sakkalInitialBa} from './sakkalInitialBa';
 import {cleanAllahSpelling} from './sanadPunctuation';
 
-// Match complete words without changing their original spelling or mark order.
 function nameFeatures(text:string):ReactNode{
- const words=Array.from(text.matchAll(/[\p{L}\p{M}]+/gu));
- const plain=words.map(w=>w[0].replace(/[\p{M}ـ]/gu,'').replace(/ک/g,'ك').replace(/ی/g,'ي'));
- const parts:ReactNode[]=[];
- let cursor=0;
- for(const [i,word] of words.entries()){
-  const name=plain[i],next=words[i+1];
-  const follows=(value:string)=>next&&plain[i+1]===value&&/^\s+$/u.test(text.slice(word.index+word[0].length,next.index));
-  let start=word.index,end=start+word[0].length;
-  let features='"ss14" 1, "ss18" 1';
-  if(name==='مذكر'||name==='ذكاءالله'||(name==='ذكاء'&&follows('الله'))){
-   const kaf=/[كک]\p{M}*/u.exec(word[0]);
-   if(!kaf)continue;
-   start+=kaf.index;
-   end=start+kaf[0].length;
-   features='"ss14" 1, "ss16" 1, "ss06" 1';
-  }else if(name==='عمر'&&follows('محمد')){
-   end=next.index+next[0].length;
-  }else if(!['سيادت','سليمان','مناظر'].includes(name))continue;
-  parts.push(text.slice(cursor,start),createElement('span',{key:start,style:{fontFeatureSettings:features}},text.slice(start,end)));
-  cursor=end;
- }
- return cursor?[...parts,text.slice(cursor)]:text;
+ const parts=styledName(text,(word,fontFeatureSettings,key)=>createElement('span',{key,style:{fontFeatureSettings}},word));
+ return parts.length===1?text:parts;
 }
 
 /** Apply the glyph only to text inheriting Sakkal; explicit other fonts opt out. */

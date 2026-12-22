@@ -220,7 +220,6 @@
   flex:0 0 auto;
   padding:0 !important;
   margin:0 !important;
-  margin-inline-end:var(--route-gap-adjustment,0) !important;
   border:0;
   min-width:0;
   background-color:var(--certificate-secondary,#075f69) !important;

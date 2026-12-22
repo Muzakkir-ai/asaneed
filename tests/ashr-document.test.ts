@@ -20,3 +20,19 @@ assert.doesNotMatch(preview,/originalSignatureAsset|original|غيره|<طالب>
 assert.doesNotMatch(ashrDocument(fixture,row,true),/معاينة قبل الاعتماد/);
 assert.throws(()=>ashrDocument(fixture,{...row,source_chain:''},true));
 assert.throws(()=>ashrDocument(fixture,{...row,issuer_code:'01'},true));
+for (const issued of [false,true]) {
+ assert.match(ashrDocument(fixture+'<bdo>\uf42c<wbr>\uf42d</bdo>﴾',row,issued),/\uf42c<wbr><span [^>]+>\uf42d<\/span><\/bdo>﴾/);
+ assert.ok(ashrDocument(fixture+'وكلامه المبين. وقد تصدَّى',row,issued).includes('وكلامه المبين، وقد تصدَّى'));
+ assert.ok(ashrDocument(fixture+'أعظمه وأسناه. والصلاة والسلام',row,issued).includes('أعظمه وأسناه، والصلاة والسلام'));
+ const opening='<div id="body">الحمد لله<br>أمَّا بعدُ، فيقول<br>سطر آخر</div>';
+ const gap='<span style="display:inline-block;width:2em"></span>';
+ assert.ok(ashrDocument(fixture+opening,row,issued).includes('<div id="body">'+gap+'الحمد لله<br>'+gap+'أمَّا بعدُ، فيقول<br>سطر آخر</div>'));
+}
+for(const issued of [false,true]){
+ const umar=ashrDocument(fixture,{...row,student_name:'عُمر محمّد قريشي بن محمّد سيادت قريشي'},issued);
+ assert.match(umar,/"ss18" 1'>عُمَر مُحَمَّد<\/span>/);
+ assert.match(umar,/"ss18" 1'>سِيَادَت<\/span>/);
+ const muz=ashrDocument(fixture,{...row,student_name:'مُذَكِّر بن مناظر'},issued);
+ assert.match(muz,/"ss06" 1'>كِّ<\/span>/);
+ assert.match(muz,/"ss18" 1'>مناظر<\/span>/);
+}
