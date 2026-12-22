@@ -2,6 +2,14 @@ import assert from 'node:assert/strict';
 import {issuerWording,bridgeIdentityText} from '../legacy/lib/ansariWording';
 import {sharedBridgePaths,matchesSharedBridgeSuffix} from '../legacy/lib/sharedBridge';
 import {refreshRevisionVowels} from '../legacy/lib/routeVowels';
+for(const phrase of ['فقد قرأ عليَّ','فقد جاء إليّ وقرأ']){
+ const source='mujaaz '+phrase+' القرآن الكريم، فقد قرأ غيره';
+ const fixed='mujaaz قرأ عليَّ القرآن الكريم، فقد قرأ غيره';
+ assert.equal(issuerWording(source,'05'),fixed);
+ assert.equal(issuerWording(fixed,'05'),fixed);
+ assert.equal(issuerWording(source,'02'),source);
+ assert.equal(issuerWording(source),source);
+}
 const old='عن شيخ الإسلام زين الدين زكريا بن محمد الأَنصَارِيِّ، عن مشايخ؛ منهم أبو العباس أحمد بن أبي بكر القَلقِيلِيُّ، وأبو الحسن طاھر بن محمد النُّوَيرِيُّ، وأبو النَّعِيم رضوان بن محمد العُقبِيُّ، وأبو العباس أحمد بن أسد الأُميُوطِيُّ، وهم على إِمَامِ المُقرِئِينَ';
 const expected='عن شيخ الإسلام زكريا بن محمد الأَنصَارِيِّ، عن أَبِي العَبَّاسِ أَحْمَدَ بْنِ أَبِي بَكْرٍ القَلْقِيلِيِّ، وَأَبِي الحَسَنِ طَاهِرِ بْنِ مُحَمَّدٍ النُّوَيْرِيِّ، وَأَبِي النَّعِيمِ رِضْوَانَ بْنِ مُحَمَّدٍ العُقْبِيِّ، وَأَبِي العَبَّاسِ أَحْمَدَ بْنِ أَسَدٍ الأُمِيُوطِيِّ، وهم قرأوا على إِمَامِ المُقرِئِينَ';
 assert.equal(issuerWording(old,'01'),expected);
