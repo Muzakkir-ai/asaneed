@@ -42,8 +42,8 @@ const prefix='عن الشيخ إبراهيم العُبَيدِي';
 assert.deepEqual(approvedBridgePrefix(prefix+'، '+issuerWording(bridge,'01'),bridge),{prefix,junction:'ubaydi'});
 assert.equal(approvedBridgePrefix(bridge,bridge),undefined);
 assert.equal(approvedBridgePrefix(prefix+'، '+bridge,bridge),undefined);
-for(const name of ['نَافِعِ','أَبِي عَبدِ الرَّحمَنِ نَافِعِ']){
+for(const name of ['نافع','نَافِعِ','أَبِي عَبدِ الرَّحمَنِ نَافِعِ']){
  const rendered=refreshRevisionVowels('عن إمام المدينة -زادها اللّٰه شرفًا- '+name+' بن عبد الرحمن المدني صاحب القراءة');
- assert.ok(rendered.includes('إِمَامِ المَدِينَةِ – زَادَهَا اللهُ شَرَفًا – '+name));
+ assert.ok(rendered.includes('إِمَامِ المَدِينَةِ – زَادَهَا اللهُ شَرَفًا – أَبِي عَبدِ الرَّحمَنِ نَافِعِ بنِ عَبدِ الرَّحمَنِ المَدَنِيِّ صاحب القراءة'));
  assert.equal(refreshRevisionVowels(rendered),rendered);
 }

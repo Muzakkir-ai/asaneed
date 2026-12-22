@@ -54,7 +54,13 @@ export function vocalizeQariTitle(title:string){
  ];
  if(key.startsWith('امام الكوفة '))return title.replace(/^\S+\s+\S+/u,'إِمَامِ الكُوفَةِ');
  if(key.startsWith('امام البصرة '))return title.replace(/^\S+\s+\S+/u,'إِمَامِ البَصْرَةِ');
- if(key.startsWith('امام المدينة')&&key.includes('نافع بن عبد الرحمن'))return title.replace(/^\S+\s+\S+\s+(?:[-–]\s*ز[^–-]+[-–]\s*)?/u,'إِمَامِ المَدِينَةِ – زَادَهَا اللهُ شَرَفًا – ');
+ if(key.startsWith('امام المدينة')&&key.includes('نافع بن عبد الرحمن المدني')){
+  const words=title.trim().split(/\s+/u);
+  const index=words.findIndex(w=>arabicSearchKey(w)==='نافع');
+  if(index>=0&&arabicSearchKey(words.slice(index,index+5).join(' '))==='نافع بن عبد الرحمن المدني'){
+   return ['إِمَامِ المَدِينَةِ – زَادَهَا اللهُ شَرَفًا – أَبِي عَبدِ الرَّحمَنِ نَافِعِ بنِ عَبدِ الرَّحمَنِ المَدَنِيِّ',...words.slice(index+5)].join(' ');
+  }
+ }
  const chosen=titles.find(([name])=>key.startsWith('الامام '+name+' '));
  if(chosen)return title.replace(/^[^\s]+/u,chosen[1]);
  return title.replace(/^(?:ا[ً-ْٰ]*ل[ً-ْٰ]*)?إ[ً-ْٰ]*م[ً-ْٰ]*ا[ً-ْٰ]*م[ً-ْٰ]*(?=\s)/u,word=>word.startsWith('ا')?'الإِمَامِ':'إِمَامِ');

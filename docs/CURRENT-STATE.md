@@ -1,3 +1,11 @@
+## Draft cleanup, export order and Nāfiʿ — 22 December 2026
+
+Migration 20261222004833 is live. Deleting a draft retires its last disposable generated sanad. Originals, legacy records, shared sanads and reusable preparations are retained. New generated outputs carry an explicit marker. The rollback-only cleanup suite passed before and after migration.
+
+Bulk capture renders the SVG directly at 4× without waiting for a paint frame. Keep a tab open during export. Browser freezing or device sleep can still pause it. Student groups follow dashboard order, with the standard twenty readings before numbered routes. ZIP files have sequence prefixes. Chrome no-frame capture, the 43-page export test, two-student ordering and ordered sanad tests passed. No full production batch was exported.
+
+The qari title renderer supplies Nāfiʿ’s kunya for Warsh and retains it once for Qālūn. Shared CHAIN text and immutable snapshots remain untouched. Title tests cover both and repeated rendering. Previous production release was 1c598b82abe8634d8d4c2419c9eee2135c59c0e4.
+
 ## Uwais and Umar opening — 22 December 2026
 
 Issuer 02 drops only فقد after the student placeholder in both recognized openings. Issuer 04 uses a private copy for affected holdings. Keep all other templates and issued snapshots intact. Sharf fix deployed at 549c3d83fcc6c4be5c87ea45790e1ff5b0236770.
