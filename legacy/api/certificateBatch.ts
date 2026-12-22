@@ -1,3 +1,4 @@
+import {MAX_BATCH} from '../lib/certificateBatchLimit';
 import {z} from 'zod';
 import {finalizationRevision,commitPreparedSnapshots} from '../lib/trustedFinalization';
 import {createEndpoint} from 'zitejs/backend';
@@ -5,7 +6,7 @@ import {context as requestContext} from '../compat/context';
 import {finalizationInputSchema,prepareFinalization} from './finalizeCertificate';
 import certificateDraftPreview from './certificateDraftPreview';
 
-const idsSchema=z.array(z.string().uuid()).min(1).max(60).refine(ids=>new Set(ids).size===ids.length,'Duplicate certificate');
+const idsSchema=z.array(z.string().uuid()).min(1).max(MAX_BATCH).refine(ids=>new Set(ids).size===ids.length,'Duplicate certificate');
 const itemSchema=finalizationInputSchema.extend({expectedChain:z.string().min(1),expectedPreview:z.string().regex(/^[a-f0-9]{64}$/),registrationNumber:z.string().min(1)});
 const revisionSchema=z.string().regex(/^[a-f0-9]{64}$/);
 function canonical(value:unknown):string{
@@ -17,7 +18,7 @@ export default createEndpoint({
  authenticated:true,
  inputSchema:z.discriminatedUnion('action',[
   z.object({action:z.literal('revision'),certificateId:z.string().uuid(),ids:idsSchema}),
-  z.object({action:z.literal('approve'),certificateId:z.string().uuid(),revision:revisionSchema,items:z.array(itemSchema).min(1).max(60)}),
+  z.object({action:z.literal('approve'),certificateId:z.string().uuid(),revision:revisionSchema,items:z.array(itemSchema).min(1).max(MAX_BATCH)}),
  ]),
  outputSchema:z.object({revision:revisionSchema.optional(),finalized:z.array(z.string()).optional()}),
  execute:async({input,context})=>{

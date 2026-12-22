@@ -1,6 +1,6 @@
 import {PDFDocument} from 'pdf-lib';
 import {toSvg} from 'html-to-image';
-export const MAX_BATCH=60;
+export {MAX_BATCH} from './certificateBatchLimit';
 export async function previewDigest(value:unknown){
  const canonical=JSON.stringify(value,(_key,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v);
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical)))).map(v=>v.toString(16).padStart(2,'0')).join('');

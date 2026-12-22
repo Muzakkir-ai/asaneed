@@ -1,3 +1,4 @@
+import {MAX_BATCH} from '../lib/certificateBatchLimit';
 import {isAppAdmin} from '../lib/admin';
 import {z} from 'zod';
 import {createEndpoint} from 'zitejs/backend';
@@ -8,7 +9,7 @@ const decision=z.object({allowed:z.boolean(),message:z.string()});
 export default createEndpoint({
  description:'Verify issuer-owned documented personal sanad before displaying or printing a certificate',
  authenticated:true,
- inputSchema:z.object({certificateId:z.string(),batch:z.array(z.string().uuid()).min(1).max(60).optional()}),
+ inputSchema:z.object({certificateId:z.string(),batch:z.array(z.string().uuid()).min(1).max(MAX_BATCH).optional()}),
  outputSchema:decision.extend({decisions:z.record(z.string(),decision).optional()}),
  execute:async({input,context})=>{
   // One request-scoped RLS-filtered load, with the same checks for every row.

@@ -67,7 +67,7 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
   const issuers=Array.from(new Map(records.map(c=>[c.issuerKey,c.shaykhName])).entries());
   const visible=records.filter(c=>(student==='all'||studentKey(c)===student)&&(reading==='all'||readingKey(c)===reading)&&(route==='all'||c.qiraahName===route)&&(issuer==='all'||c.issuerKey===issuer));
    const resetPlan=()=>{setCheckedRevision(null);setReadyFile(null);setPlan(null);setConfirmed(false);setResults([]);setError('');};
- const changeSelection=(ids:string[])=>{if(ids.length>MAX_BATCH){setError('الحد الأقصى ٦٠ شهادة في الدفعة');return;}setSelected(ids);resetPlan();};
+ const changeSelection=(ids:string[])=>{if(ids.length>MAX_BATCH){setError('الحد الأقصى '+MAX_BATCH.toLocaleString('ar-EG')+' شهادة في الدفعة');return;}setSelected(ids);resetPlan();};
  const allDraft=chosen.length>0&&chosen.every(c=>c.publicationStatus==='draft');
  const allFinal=chosen.length>0&&chosen.every(c=>c.publicationStatus==='final');
  const oneAccount=new Set(chosen.map(c=>c.shaykhId)).size===1;
