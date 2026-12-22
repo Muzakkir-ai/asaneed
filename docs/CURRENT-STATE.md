@@ -1,4 +1,10 @@
+## Sharf wording — 22 December 2026
+
+Issuer 05 uses قرأ عليَّ القرآن after the recipient placeholder in additional-shaykh issuance. The shared template and other issuer wording remain unchanged. The wording test covers both older forms and scope.
+
 ## Direct teacher selection — 21 December 2026
+
+Deployed PR #221 at 2e3225578ab88b4d842ce55df0c3e354a2d1463c. Production alias matched the READY deployment and /studio responded HTTP 200.
 
 The personal certificate form offers direct teachers for recognizable received prefixes across issuers. The server checks the original holdings, derives the selected paths and saves an ordered draft with source IDs. Separate certificates can share one opening when their registered issuer, named teacher, route and assembled continuation agree. Higher named switches stay in the text. Unrecognized prose remains selectable as a whole. No migration or edits to received holdings or issued snapshots.
 

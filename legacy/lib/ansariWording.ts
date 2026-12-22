@@ -5,7 +5,12 @@ const approved='عن شيخ الإسلام زكريا بن محمد الأَنص
 export const bridgeIdentityText=(s:string)=>s.replaceAll(approved,shared);
 // All issuers use the same reviewed passage. Keep the old form only for
 // exact matching against archived records and graph identities.
-export const issuerWording=(s:string,_code?:string)=>s.replaceAll(shared,approved);
+export function issuerWording(s:string,code?:string){
+ const text=s.replaceAll(shared,approved);
+ return code==='05'
+  ?text.replace(/mujaaz فقد (?:قرأ عليَّ|جاء إليّ وقرأ) القرآن/u,'mujaaz قرأ عليَّ القرآن')
+  :text;
+}
 
 // Legacy auto-delivery looks for the original shared bridge. Supply the
 // exact personal prefix explicitly when the approved bridge occurs.
