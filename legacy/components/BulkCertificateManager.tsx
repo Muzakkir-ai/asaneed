@@ -167,7 +167,7 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
    // Conservative bound avoids excessive memory on mobile devices.
    total+=png.length;if(total>maxBytes)throw Error('حجم الدفعة كبير؛ قسّم الاختيار');
    if(combined)await addA4Page(combined,png);
-   else{const pdf=await PDFDocument.create();await addA4Page(pdf,png);files.push({name:safePdfName(String(files.length+1).padStart(3,'0')+'-'+cert.studentName+'-'+cert.rawi+'-'+cert.registrationNumber,cert.id,false),bytes:await pdf.save()});}
+   else{const pdf=await PDFDocument.create();await addA4Page(pdf,png);files.push({name:safePdfName(String(files.length+1).padStart(3,'0')+'-'+cert.studentName+'-'+cert.rawi+(cert.ashrIssuer?'':'-'+cert.registrationNumber),cert.ashrIssuer?'ashr':cert.id,false),bytes:await pdf.save()});}
    setProgress(p=>p+1);
   }
   checkCancelled();
