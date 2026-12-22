@@ -29,6 +29,8 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
  const tab='<span style="display:inline-block;width:2em"></span>';
  // Replace only the first image in the pinned template (the frame).
  let html=currentLicenseText(template).replace('وأن يرويه عنِّي، بشرط','وأن يرويه عنِّي بشرط').replace(/(<img alt="" style="position:absolute;inset:0;width:100%;height:100%" src=")data:image\/svg\+xml;base64,[^"]+"/,(_,prefix)=>prefix+frameUrl('ashr-sd')+'"')
+   .replace('وجه الله تعالى،','وجه الله&nbsp;<span class="certificate-symbol">f</span>،')
+   .replace('النعمة العلية','النعمة العَلِيَّة')
    .replaceAll('{{part}}',()=>parts.shift()!)
    .replace('«تَحبِيرِ التَّيسِيرِ»','<span class="ashr-book-title" style="font-weight:700;color:var(--certificate-primary)">$&</span>')
    .replace('<div id="body">الحمد', '<div id="body">'+tab+'الحمد')
@@ -40,6 +42,8 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
    .replace('</strong>–،', '–</strong>،')
    .replace('</strong>.<br>وإنَّ الأخَ', '</strong>.'+tab+'وإنَّ الأخَ')
    .replace('.<br><span class="companions">', '.'+tab+'<span class="companions">')
+   .replace(/(<span class="companions">[^<]*?الكِرَامِ؛ )[^<]+(?=&nbsp;<span class="certificate-symbol">j<\/span>)/u,
+    '$1أَبِي حَفصٍ عُمَرَ بنِ الخَطَّابِ، وَأَبِي عَبدِ اللهِ عُثمَانَ بنِ عَفَّانَ، وَأَبِي الحَسَنِ عَلِيِّ بنِ أَبِي طَالِبٍ، وَأَبِي عَبدِ الرَّحمَنِ عَبدِ اللهِ بنِ مَسعُودٍ، وَأَبِي المُنذِرِ أُبَيِّ بنِ كَعبٍ، وَأَبِي مُوسَى عَبدِ اللهِ بنِ قَيسٍ الأَشعَرِيِّ، وَأَبِي الدَّردَاءِ عُوَيمِرِ بنِ زَيدٍ الأَنصَارِيِّ، وَأَبِي سَعِيدٍ زَيدِ بنِ ثَابِتٍ الأَنصَارِيِّ')
    .replace('{{preview}}',issued?'':'<div id="draft">معاينة قبل الاعتماد</div>');
  if(row.issuer_code==='01'){
   html=html.replace('سُلَيمَانَ</span></strong>', 'سُلَيمَانَ</span> القَاسِمِيّ</strong>');
