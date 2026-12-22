@@ -66,6 +66,8 @@ function scheduleLayout(callback:()=>void,batch:boolean){
 export type BatchPreflight={certificateId:string;registrationNumber:string;expectedChain:string;expectedPreview:string;settings:FinalizeCertificateInputType['settings']};
 export type CertificateBatchControl={inspect:()=>Promise<BatchPreflight|null|undefined>;preview:()=>Promise<string>;capture:()=>Promise<string>};
 type Props = { batchControl?:React.Ref<CertificateBatchControl>;previewPalette?:{primaryColor:string;secondaryColor:string};readOnly?:boolean;cert: Cert; sanad?: Data['asaneed'][0]; shaykhName: string; onClose: () => void; onFinalized:(result:{chain:string;heading:string;formatting:string})=>void };
+const hafs192 = '\uf5ab\uf5ac\uf5ad\uf5ae\uf5af';
+const hafs193 = '\uf5b0\uf5b1\uf5b2\uf5b3\uf5b4';
 const hadiths = [
   '«خَيرُكُم مَن تَعَلَّم القُرآنَ وَعَلَّمَهُ»',
   '«إِنَّ هَذَا القُرآنَ أُنْزِلَ عَلى سَبعَةِ أَحرُفٍ؛ فَاقرَؤُوا مَا تَيَسَّرَ مِنهُ»',
