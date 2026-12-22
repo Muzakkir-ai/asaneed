@@ -11,6 +11,10 @@ export function applyCertificateRenderRevision(original:Snapshot,revision:unknow
  try{
   const old=JSON.parse(original.formatting||'{}'),next=JSON.parse(r.formatting);
   if(old.matnDocument||next.qiraatFormattingVersion!==2||next.renderRevision!==1||!next.artworkSnapshot?.base)return original;
+  if(r.footerOnly===true){
+   if(old.artworkSnapshot?.issuerNumber!==next.artworkSnapshot.issuerNumber)return original;
+   return {...original,formatting:JSON.stringify({...old,artworkSnapshot:next.artworkSnapshot})};
+  }
   return {...original,chain:refreshRevisionVowels(r.chain,old.routeEmphasis),heading:r.heading,formatting:JSON.stringify({...old,qiraatFormattingVersion:2,renderRevision:1,artworkSnapshot:next.artworkSnapshot,phrases:Array.isArray(next.phrases)?next.phrases:old.phrases})};
  }catch{return original;}
 }
