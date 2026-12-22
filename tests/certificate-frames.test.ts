@@ -15,3 +15,4 @@ assert.equal(toneFrame('#1c3354 #5180b4','shatbiya-durrah','#5180b4'),'#5180b4 #
 for(const n of frameNames)assert.ok(allowedAsset(frameRevision,'templates/borders/'+n+'.svg'));
 assert.ok(!allowedAsset('main','templates/borders/others.svg'));
 assert.ok(!allowedAsset(frameRevision,'templates/borders/../ashr-v1.html.gz'));
+assert.equal(toneFrame('#63382c #c17d51','others','#5180b4'),'#5180b4 #98b4d3');

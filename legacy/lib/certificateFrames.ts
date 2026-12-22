@@ -1,4 +1,4 @@
-export const frameRevision='7e4e865f72de4e23cb3683ba9198bc2fc9597f87';
+export const frameRevision='473956a1105e056d09f05a22ff778ff705169463';
 export const frameNames=['ashr-sd','muzz-umar','shatbiya-durrah','tayyiba','others'] as const;
 export type FrameName=typeof frameNames[number];
 export function frameUrl(name:FrameName){
@@ -13,7 +13,7 @@ const inks={
  'muzz-umar':['#502136','#b5527c'],
  'shatbiya-durrah':['#1c3354','#5180b4'],
  tayyiba:['#144349','#3a8e95'],
- others:['#55391d','#b98648']
+ others:['#63382c','#c17d51']
 };
 export function toneFrame(svg:string,name:FrameName,primary:string){
  if(name==='ashr-sd')return svg;
