@@ -394,7 +394,7 @@ async function checkIPadSharePdf(page){
    const readingHeading="برواية قُنبل عن الإمام ابن كثير المكي مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ";
    const readingClause="بِرِوَايَةِ قُنْبُلٍ عَنِ الإِمَامِ ابْنِ كَثِيرٍ المَكِّيِّ مِن طَرِيقَيِ الشَّاطِبِيَّةِ وَالتَّيسِيرِ";
    const before='القرآن الكريم كاملاً من حفظه '+readingClause+'، ولما استكمل. عَنِ الشَّيْخِ الاختباريِّ. ';
-   const after=' هذا، وأوصيه بتقوى الله.';
+   const after='\n\nهذا، وأوصيه بتقوى الله.';
    let rich=false,primary='#926e35',lastPreview=null;
    let finalizationRequests=0;
    const secondary='#075f69';
@@ -468,6 +468,8 @@ async function checkIPadSharePdf(page){
     const draftColors=await colors();
     const fitMetrics=()=>prophetPage.evaluate(()=>{const body=document.querySelector('.certificate-body-content'),sanad=document.querySelector('.certificate-composed-sanad'),footer=document.querySelector('.certificate-footer'),p=document.querySelector('.print-area');return {step:Number(body.dataset.sanadAutofitStep),font:parseFloat(getComputedStyle(sanad).fontSize),line:parseFloat(getComputedStyle(sanad).lineHeight),gap:(footer.getBoundingClientRect().top-body.getBoundingClientRect().bottom)/(p.getBoundingClientRect().width/297),text:sanad.textContent,footerY:(footer.getBoundingClientRect().bottom-p.getBoundingClientRect().top)/(p.getBoundingClientRect().width/297)};});
     await prophetPage.waitForFunction(()=>Number(document.querySelector('.certificate-body-content')?.dataset.sanadAutofitStep)>0);
+    assert.equal(await prophetPage.locator('.certificate-sanad-paragraph:has(> br:only-child)').count(),0,'separator before khatimah does not print an empty line');
+    assert.equal(await prophetPage.locator('.certificate-conclusion').innerText(),'هذا، وأوصيه بتقوى الله.');
     const draftFit=await fitMetrics();
     const baseGap=await prophetPage.evaluate(()=>{const b=document.querySelector('.certificate-body-content'),f=document.querySelector('.certificate-footer'),p=document.querySelector('.print-area'),font=b.style.getPropertyValue('--sanad-auto-font'),line=b.style.getPropertyValue('--sanad-auto-line');b.style.setProperty('--sanad-auto-font','1');b.style.setProperty('--sanad-auto-line','1');const gap=(f.getBoundingClientRect().top-b.getBoundingClientRect().bottom)/(p.getBoundingClientRect().width/297);b.style.setProperty('--sanad-auto-font',font);b.style.setProperty('--sanad-auto-line',line);return gap;});
     assert.ok(draftFit.gap<baseGap,'auto-fit reduces whitespace without moving the footer');
