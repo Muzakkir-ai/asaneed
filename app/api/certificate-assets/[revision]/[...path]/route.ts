@@ -16,7 +16,12 @@ export async function GET(request:Request,{params}:{params:Promise<{revision:str
   const frame=file.startsWith('templates/borders/');
   const response=await fontFile(revision,frame?file+'.gz':file);
   if(!response.ok)return new Response(null,{status:response.status===404?404:502});
-  return new Response(frame?new Uint8Array(gunzipSync(await response.arrayBuffer())):response.body,{headers:{
+  const svg=frame?gunzipSync(await response.arrayBuffer()):null;
+  // The original two-tone Ashr frame has a slightly different gold from the heading.
+  const body=svg && file==='templates/borders/ashr-sd.svg'
+   ?svg.toString('utf8').replace(/#c69c54/gi,'#B28C4C')
+   :svg?new Uint8Array(svg):response.body;
+  return new Response(body,{headers:{
    'Content-Type':file.endsWith('.svg')?'image/svg+xml':'font/ttf',
    'Cache-Control':'private, no-store',
    'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; sandbox",

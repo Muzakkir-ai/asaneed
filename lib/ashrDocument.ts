@@ -26,7 +26,7 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
  const parts=[...certificateDate(date,'islamic-umalqura',row.hijri_offset).split(' / '),...certificateDate(date,'gregory').split(' / ')];
  const tab='<span style="display:inline-block;width:2em"></span>';
  // Replace only the first image in the pinned template (the frame).
- let html=currentLicenseText(template).replace('رَاغِبُ بنُ','رَاغِبُ بن').replace('وأن يرويه عنِّي، بشرط','وأن يرويه عنِّي بشرط').replace(/(<img alt="" style="position:absolute;inset:0;width:100%;height:100%" src=")data:image\/svg\+xml;base64,[^"]+"/,(_,prefix)=>prefix+frameUrl('ashr-sd')+'"')
+ let html=currentLicenseText(template).replace(/#c79c55/gi,'#B38C4D').replace('رَاغِبُ بنُ','رَاغِبُ بن').replace('وأن يرويه عنِّي، بشرط','وأن يرويه عنِّي بشرط').replace(/(<img alt="" style="position:absolute;inset:0;width:100%;height:100%" src=")data:image\/svg\+xml;base64,[^"]+"/,(_,prefix)=>prefix+frameUrl('ashr-sd')+'"')
    .replace('وجه الله تعالى،','وجه الله&nbsp;<span class="certificate-symbol">f</span>،')
    .replace('النعمة العلية','النعمة العَلِيَّة')
    .replaceAll('{{part}}',()=>parts.shift()!)
