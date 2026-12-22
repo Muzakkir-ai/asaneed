@@ -6,6 +6,7 @@ export const maxOrderedSanads = 2000;
 export const orderedSanadIds = z.array(z.string().uuid()).min(1).max(maxOrderedSanads)
  .refine(ids => new Set(ids.map(id => id.toLowerCase())).size === ids.length, 'اختر أسانيد مختلفة');
 export const sanadBranchSchema = z.object({
+ directTeachers:z.array(z.string()).optional(),
  sourceId:z.string(), continuationId:z.string().nullable(), routeId:z.string().nullable(),
  narratorCount:z.number().int().positive().nullable().optional(), label:z.string(), paths:z.array(z.array(z.string())), names:z.record(z.string(),z.string()),
 });

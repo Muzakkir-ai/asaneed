@@ -5,6 +5,7 @@ import type {AssemblyHolding} from '../lib/assembleIjazah';
 import {sanadNarratorCount} from '../lib/sanadNarratorCount';
 import {isDeepStrictEqual} from 'node:util';
 import {assembleOrderedSanads} from '../lib/assembleOrderedSanads';
+import {selectTeachers} from '../lib/directTeachers';
 import {orderedSanadIds,orderedSanadPreviewSchema,personalBranchDiagram,resolveOrderedSanads,type OrderedSanadProvenance} from '../lib/orderedSanads';
 import {isAppAdmin} from '../lib/admin';
 import {z} from 'zod';
@@ -16,9 +17,10 @@ import {canUsePersonalSanad,sanadBlockMessage} from '../lib/personalSanadValidat
 export default createEndpoint({
  description:'Prepare one stable, automatically assembled sanad per held ijazah, updating it instead of creating duplicates',
  authenticated:true,
- inputSchema:z.object({holdingId:z.string(),savedRefresh:z.enum(['list','one','all']).optional(),refreshScope:z.enum(['admin','personal']).optional(),refreshIssuer:z.string().max(100).optional(),preparationId:z.string().uuid().optional(),holdingIds:orderedSanadIds.optional(),previewOnly:z.boolean().optional(),readinessOnly:z.boolean().optional(),refreshRouteId:z.string().uuid().optional(),rawi:z.string().optional(),ownerId:z.string().optional()}),
+ inputSchema:z.object({holdingId:z.string(),savedRefresh:z.enum(['list','one','all']).optional(),refreshScope:z.enum(['admin','personal']).optional(),refreshIssuer:z.string().max(100).optional(),preparationId:z.string().uuid().optional(),teacherChoices:z.record(z.string().uuid(),z.array(z.string().min(1).max(250)).min(1).max(32)).optional(),holdingIds:orderedSanadIds.optional(),previewOnly:z.boolean().optional(),readinessOnly:z.boolean().optional(),refreshRouteId:z.string().uuid().optional(),rawi:z.string().optional(),ownerId:z.string().optional()}),
  outputSchema:z.object({sanadId:z.string(),updated:z.boolean(),heading:z.string(),savedRefreshRows:z.array(z.object({id:z.string(),label:z.string(),rawi:z.string(),isOwn:z.boolean().optional(),issuerKey:z.string().optional(),issuerName:z.string().optional(),draftCount:z.number().optional(),state:z.enum(['pending','verified','historical','review']),message:z.string(),before:z.string().optional(),after:z.string().optional()})).optional(),ready:z.literal(true).optional(),preview:orderedSanadPreviewSchema.optional(),refreshPreview:z.object({chain:z.string(),changed:z.boolean(),beforeUpper:z.string(),afterUpper:z.string(),routeCode:z.string(),routeRevision:z.number(),parentRevision:z.number(),sectionIds:z.array(z.string()),citation:z.string(),url:z.string()}).optional()}),
  execute:async({input,context})=>{
+  if(input.teacherChoices&&(!input.holdingIds||Object.keys(input.teacherChoices).some(id=>!input.holdingIds!.includes(id))))throw Error('اختر سندًا متاحًا');
   const admin=(await isAppAdmin(context.user.email));
   const uid=admin&&input.ownerId?input.ownerId:context.user.id;
   if(!admin&&uid!==context.user.id)throw new Error('غير مصرح');
@@ -125,11 +127,17 @@ export default createEndpoint({
   if(input.holdingIds){
    if(input.holdingIds[0]!==holding.id)throw Error('اختر السند الأساسي أولًا');
    const {records}=await zite.ijazahHoldings.findAll({filters:{ownerId:uid},limit:2000});
-   const selected=resolveOrderedSanads(input.holdingIds,records,h=>h.ownerId===uid&&h.qariId===q.id&&(!h.rawi||h.rawi===selectedRawi)&&canUsePersonalSanad(h));
-   for(const h of selected)await reviewExisting(h,preparation(h.id));
-   const assembled=await assembleOrderedSanads(selected.map(h=>({
+   const originals=resolveOrderedSanads(input.holdingIds,records,h=>h.ownerId===uid&&h.qariId===q.id&&(!h.rawi||h.rawi===selectedRawi)&&canUsePersonalSanad(h));
+   for(const h of originals)await reviewExisting(h,preparation(h.id));
+   const selected=originals.map(h=>{
+    const choices=input.teacherChoices?.[h.id];
+    return choices?selectTeachers(h,choices):h;
+   });
+   const assembled=await assembleOrderedSanads(selected.map((h,index)=>({
+    original:originals[index],
     holding:{...h,qariId:q.id,rawi:selectedRawi,personalChain:h.personalChain||'',junction:h.junction||'ubaydi'},
     branch:{sourceId:h.id,continuationId:null,routeId:h.unifiedSanad?.routeId??null,label:h.shortName||h.sourceTeacherName||h.name||'سند محفوظ',
+     ...(input.teacherChoices?.[h.id]?{directTeachers:input.teacherChoices[h.id]}:{}),
      ...personalBranchDiagram(h.unifiedSanad?.prefix??h.personalChain??'',h.unifiedSanad?.prefixPersonIds??h.personalPersonIds??[])},
    })),visibleSections,undefined,(assembled,index)=>refresh(assembled,{...selected[index],qariId:q.id,rawi:selectedRawi,personalChain:selected[index].personalChain||'',junction:selected[index].junction||'ubaydi'},preparation(selected[index].id)?.routeRefresh));
    if(input.readinessOnly)return {sanadId:'',updated:false,heading:assembled.heading,ready:true as const};

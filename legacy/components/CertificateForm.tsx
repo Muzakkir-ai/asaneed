@@ -1,5 +1,6 @@
 import {overlappingWholeIds} from '../lib/holdingOverlap';
 import OrderedSanadPicker,{OrderedSanadPreviewPanel} from './OrderedSanadPicker';
+import {directTeachers} from '../lib/directTeachers';
 import {orderedSanadPreviewSchema} from '../lib/orderedSanads';
 import {compactRouteBook,builderCompactRouteName,type BuilderLibrary} from '../lib/bookBuilder';
 import {workspaceHeaders} from '../lib/workspaceSelection';
@@ -117,7 +118,7 @@ export default function CertificateForm({ fixedIssuer=false,onBack,selectedIssue
   useEffect(()=>{if(soleScope)setReadingScope(soleScope);},[form.shaykhId,soleScope]);
   const baseRouteHoldings=holdings.filter(h=>readingScope==='kubra'?!!h.tariqNumber&&!sughraBook(h.tariqName)&&(!selectedBook||routeBook(h.tariqName)===selectedBook):readingScope==='sughra'?!h.tariqNumber||sughraBook(h.tariqName):!!cert);
   const routeHoldings=baseRouteHoldings.filter((h,_i,all)=>readingScope!=='sughra'||h.tariqNumber||!all.some(v=>v.tariqNumber&&v.qariId===h.qariId&&v.rawi===h.rawi&&(v.shortName||'')===(h.shortName||'')));
-  const [orderedSelection,setOrderedSelection]=useState<{key:string;ids:string[]}>();
+  const [orderedSelection,setOrderedSelection]=useState<{key:string;ids:string[];teachers?:Record<string,string[]>}>();
   const selectReading=(value:string)=>{setOrderedSelection(undefined);setForm(v=>({...v,sanadId:value}));if(value.startsWith('guest-route:'))setSelectedTariq(guestRouteChoice(value)?.tariqNumber||'');else if(value.startsWith('holding:'))setSelectedTariq(holdings.find(h=>h.id===value.split(':')[1])?.tariqNumber||'');else setSelectedTariq('');};
   const eligibleHoldings=holdings.filter(h=>canUsePersonalSanad(h));
   const readingGroups=QURRA.map(q=>({
@@ -145,25 +146,38 @@ export default function CertificateForm({ fixedIssuer=false,onBack,selectedIssue
   const originals=overlappingWholeIds(eligibleHoldings);
   const [originalSelection,setOriginalSelection]=useState('');
   const allOptions=baseHolding?eligibleHoldings.filter(h=>h.qariId===baseHolding.qariId&&(!h.rawi||h.rawi===holdingRawi)&&h.tariqNumber===baseHolding.tariqNumber&&h.tariqName===baseHolding.tariqName)
-   .map(h=>({id:h.id,name:h.shortName||h.sourceTeacherName||h.name})):[];
+   .map(h=>{
+     const group=directTeachers(h);
+     const name=h.shortName||h.sourceTeacherName||h.name;
+     return {id:h.id,name:group?name+' عن '+group.lanes.map(l=>l.teacher).join('، '):name};
+   }):[];
   const hasOriginal=allOptions.some(h=>originals.has(h.id))&&allOptions.some(h=>!originals.has(h.id));
   const holdingOptions=allOptions.filter(h=>!hasOriginal||originalSelection===selectionKey||!originals.has(h.id));
   const guestOptions=guestVariants.length&&selectedGuest?[
    ...(!selectedGuestRoute||readingScope==='kubra'?[{id:selectedGuest.id,name:'السند المعتمد للشيخ'}]:[]),...guestVariants,
   ]:[];
   const orderedIds=orderedSelection?.key===selectionKey?orderedSelection.ids:baseHolding?[baseHolding.id]:guestOptions.some(option=>option.id===selectedGuestId)?[selectedGuestId]:[];
+  // Only the immediate level is selectable. Preserve the order of the saved branches.
+  const teacherGroups=isGuest||cert?[]:orderedIds.flatMap(id=>{
+    const h=eligibleHoldings.find(item=>item.id===id);
+    const group=h&&directTeachers(h);
+    return group&&group.lanes.length>1?[{id,...group}]:[];
+  });
+  const teacherChoices=teacherGroups.length?Object.fromEntries(teacherGroups.map(({id,lanes})=>[
+    id,(orderedSelection?.key===selectionKey&&orderedSelection.teachers?.[id])||lanes.map(l=>l.teacher),
+  ])):undefined;
   const needsSanadSelection=!cert&&(guestOptions.length>0||holdingOptions.length>1);
-  const explicitOrder=orderedSelection?.key===selectionKey&&orderedIds.length>0;
+  const explicitOrder=(!!teacherChoices||orderedSelection?.key===selectionKey)&&orderedIds.length>0;
   const guestTariq=readingScope==='sughra'&&orderedIds.some(id=>id!==selectedGuestId)?'':selectedGuestRoute?.tariqNumber||selectedTariq;
   const previewOrder=async()=>{
    if(isGuest)return (await additionalShaykhs({action:'issue',previewOnly:true,id:selectedGuestId,qariId:alternativeQari,rawi:alternativeRawi,tariqNumber:guestTariq,personalSanadIds:orderedIds})).preview;
-   return (await prepareIjazah({holdingId:orderedIds[0],holdingIds:orderedIds,rawi:holdingRawi,ownerId:form.shaykhId,previewOnly:true})).preview;
+   return (await prepareIjazah({holdingId:orderedIds[0],teacherChoices,holdingIds:orderedIds,rawi:holdingRawi,ownerId:form.shaykhId,previewOnly:true})).preview;
   };
   const countTariq=selectedGuestRoute?.tariqNumber||selectedTariq;
   const loadSanadCount=useCallback(async(id:string)=>{
    const preview=isGuest
     ?(await additionalShaykhs({action:'issue',previewOnly:true,id:selectedGuestId,qariId:alternativeQari,rawi:alternativeRawi,tariqNumber:readingScope==='sughra'&&id!==selectedGuestId?'':countTariq,personalSanadIds:[id]})).preview
-    :(await prepareIjazah({holdingId:id,holdingIds:[id],rawi:holdingRawi,ownerId:form.shaykhId,previewOnly:true})).preview;
+    :(await prepareIjazah({holdingId:id,teacherChoices:teacherChoices?.[id]?{[id]:teacherChoices[id]}:undefined,holdingIds:[id],rawi:holdingRawi,ownerId:form.shaykhId,previewOnly:true})).preview;
    return preview?.branches[0]?.narratorCount??null;
   },[isGuest,selectedGuestId,alternativeQari,alternativeRawi,readingScope,countTariq,holdingRawi,form.shaykhId]);
   const previewChoices:{qariId:string;rawi:string;heading:string}[]=[];
@@ -179,7 +193,7 @@ export default function CertificateForm({ fixedIssuer=false,onBack,selectedIssue
   }
 
   const [readinessAttempt,setReadinessAttempt]=useState(0);
-  const readinessKey=JSON.stringify([selectionKey,guestTariq,explicitOrder?orderedIds:[],selectedGuest?.id,baseHolding?.id,guestAttempt,holdingsAttempt,readinessAttempt]);
+  const readinessKey=JSON.stringify([teacherChoices,selectionKey,guestTariq,explicitOrder?orderedIds:[],selectedGuest?.id,baseHolding?.id,guestAttempt,holdingsAttempt,readinessAttempt]);
   const [readiness,setReadiness]=useState<{key:string;state:'checking'|'ready'|'error';message?:string}>();
 
   const requiresReadiness=!cert&&!!form.sanadId&&(isGuest||choosingQiraah||form.sanadId.startsWith('holding:'));
@@ -196,7 +210,7 @@ export default function CertificateForm({ fixedIssuer=false,onBack,selectedIssue
         const result=await issueQiraah({readinessOnly:true,qariId:form.sanadId.slice('qiraah:'.length),tariqNumber:selectedTariq,ownerId:form.shaykhId,studentName:'',completionDate:'',notes:''});
         if(!result.ready)throw Error('حدّث الصفحة لإعادة التحقق من السند');
       }else if(baseHolding){
-        const result=await prepareIjazah({readinessOnly:true,previewOnly:true,holdingId:explicitOrder?orderedIds[0]:baseHolding.id,holdingIds:explicitOrder?orderedIds:undefined,rawi:holdingRawi,ownerId:form.shaykhId});
+        const result=await prepareIjazah({readinessOnly:true,previewOnly:true,holdingId:explicitOrder?orderedIds[0]:baseHolding.id,teacherChoices,holdingIds:explicitOrder?orderedIds:undefined,rawi:holdingRawi,ownerId:form.shaykhId});
         if(!result.ready)throw Error('حدّث الصفحة لإعادة التحقق من السند');
       }else throw Error('السند المختار غير متاح؛ اختر القراءة مرة أخرى');
     };
@@ -246,7 +260,7 @@ export default function CertificateForm({ fixedIssuer=false,onBack,selectedIssue
       const selected=form.sanadId.startsWith('holding:')?form.sanadId.slice('holding:'.length):'';
       const [holdingId,rawiEncoded]=selected?selected.split(':'):['',''];
       const sanadId=selected
-        ?(await prepareIjazah({holdingId:explicitOrder?orderedIds[0]:holdingId,holdingIds:explicitOrder?orderedIds:undefined,rawi:rawiEncoded?decodeURIComponent(rawiEncoded):undefined,ownerId:form.shaykhId})).sanadId
+        ?(await prepareIjazah({holdingId:explicitOrder?orderedIds[0]:holdingId,teacherChoices,holdingIds:explicitOrder?orderedIds:undefined,rawi:rawiEncoded?decodeURIComponent(rawiEncoded):undefined,ownerId:form.shaykhId})).sanadId
         :form.sanadId;
       await saveCertificate({ ...form, shaykhId:cert?.shaykhId??form.shaykhId, sanadId, id: cert?.id });
       toast.success('تم حفظ المسودة');
@@ -322,9 +336,22 @@ export default function CertificateForm({ fixedIssuer=false,onBack,selectedIssue
             {err('sanadId')}
           </div>
           {!cert&&!isGuest&&hasOriginal&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={originalSelection===selectionKey} disabled={saving} onChange={e=>{setOrderedSelection(undefined);setOriginalSelection(e.target.checked?selectionKey:'');}}/>إظهار السند السابق للروايتين بصيغته المحفوظة</label>}
-          {!cert&&(guestOptions.length>0||holdingOptions.length>1)&&<>
-            <OrderedSanadPicker key={selectionKey} loadCount={loadSanadCount} options={isGuest?guestOptions:holdingOptions} ids={orderedIds} disabled={saving} onChange={ids=>setOrderedSelection({key:selectionKey,ids})}/>
-            {orderedIds.length>0&&<OrderedSanadPreviewPanel key={JSON.stringify([selectionKey,orderedIds])} load={previewOrder} disabled={saving}/>}
+          {!cert&&(guestOptions.length>0||holdingOptions.length>1||teacherGroups.length>0)&&<>
+            {(isGuest||holdingOptions.length>1)&&<OrderedSanadPicker key={JSON.stringify([selectionKey,teacherChoices])} loadCount={loadSanadCount} options={isGuest?guestOptions:holdingOptions} ids={orderedIds} disabled={saving} onChange={ids=>setOrderedSelection({key:selectionKey,ids,teachers:Object.fromEntries(Object.entries(teacherChoices||{}).filter(([id])=>ids.includes(id)))})}/>}
+            {teacherGroups.map(({id,root,lanes})=>{
+              const chosen=teacherChoices?.[id]??lanes.map(l=>l.teacher);
+              return <fieldset key={id} className="space-y-2 rounded-md border p-3 text-sm" dir="rtl">
+                <legend>مشايخ {root} المباشرون</legend>
+                {lanes.map(({teacher})=><label key={teacher} className="flex items-center gap-2">
+                  <input type="checkbox" checked={chosen.includes(teacher)} disabled={saving||(chosen.length===1&&chosen.includes(teacher))}
+                    onChange={event=>{
+                      const next=event.target.checked?[...chosen,teacher]:chosen.filter(t=>t!==teacher);
+                      setOrderedSelection({key:selectionKey,ids:orderedIds,teachers:{...teacherChoices,[id]:next}});
+                    }}/>{teacher}
+                </label>)}
+              </fieldset>;
+            })}
+            {orderedIds.length>0&&<OrderedSanadPreviewPanel key={JSON.stringify([selectionKey,orderedIds,teacherChoices])} load={previewOrder} disabled={saving}/>}
           </>}
           {cert?.publicationStatus==='draft'&&<OrderedSanadPreviewPanel key={cert.id} buttonLabel="معاينة السند المحفوظ في المسودة" load={async()=>{
             const saved=await certificateDraftPreview({certificateId:cert.id});
