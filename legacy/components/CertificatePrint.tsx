@@ -385,12 +385,10 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const overflow=Boolean(warningText);
   const [layoutChecked,setLayoutChecked]=useState(false);
   const overflowDiagnostic=useRef('');
-  // Only new Qiraat drafts expand; issued snapshots replay their measured step.
-  // No text, heading, footer, artwork or historical snapshot is changed.
-  const frozenFit=snapshotDetails?.settings?.sanadAutoFitStep;
-  const autoFitApplicable=!matnDocument&&!!sanadBody?.trim()&&(isDraft||correctedRevision||(typeof frozenFit==='number'&&Number.isInteger(frozenFit)&&frozenFit>=0&&frozenFit<=10));
+  // Measure the saved text with the current renderer on every export.
+  const autoFitApplicable=!matnDocument&&!!sanadBody?.trim();
   const sanadFitStep=useRef(0);
-  // Drafts default to fitting. Final certificates only replay recorded steps.
+  // Keep authored draft compression preferences.
   const [reduceGaps,setReduceGaps]=useState(isDraft||correctedRevision);
   const paragraphFitStep=useRef(0);
   const sectionFitStep=useRef(0);
@@ -402,7 +400,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     const apply=(step:number)=>{
       sanadFitStep.current=step;
       body.style.setProperty('--sanad-auto-font',String(1+step*0.008));
-      body.style.setProperty('--sanad-auto-line',String(1+step*0.018));
+      body.style.setProperty('--sanad-auto-line',String(1+step*0.025));
       body.dataset.sanadAutofitStep=String(step);
     };
     const applySections=(step:number)=>{
@@ -414,9 +412,9 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       paragraphFitStep.current=step;
       body.style.setProperty('--paragraph-fit',String((10-step)/10));
     };
-    if(!isDraft&&!correctedRevision){
+    if(!isDraft&&matnDocument){
       applySections(frozenSectionFit!==undefined&&Number.isInteger(frozenSectionFit)&&frozenSectionFit>=0&&frozenSectionFit<=10?frozenSectionFit:0);
-      apply(autoFitApplicable?frozenFit!:0);
+      apply(0);
       applyGaps(frozenParagraphFit!==undefined&&Number.isInteger(frozenParagraphFit)&&frozenParagraphFit>=0&&frozenParagraphFit<=10?frozenParagraphFit:0);
       return;
     }
@@ -430,7 +428,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     const gap=()=> (footer.getBoundingClientRect().top-body.getBoundingClientRect().bottom)/mm;
     const layout=contentLayout.current??page;
     const tooTall=()=>gap()<0||layout.scrollHeight>layout.clientHeight+2;
-    if(reduceGaps&&tooTall()){
+    if((reduceGaps||(!isDraft&&!matnDocument))&&tooTall()){
       if(body.querySelector('[data-section-gap]')){
         for(let step=1;step<=10;step++){
           applySections(step);
@@ -444,7 +442,10 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       }
       return;
     }
-    if(!autoFitApplicable||gap()<=10)return;
+    if(!autoFitApplicable)return;
+    // Remove full-line separators when there is room to use natural leading.
+    if(!tooTall())applySections(10);
+    if(gap()<=10)return;
     let best=0;
     for(let step=1;step<=10;step++){
       apply(step);
@@ -569,7 +570,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     if(sanadElement.current)observer.observe(sanadElement.current);
     document.fonts.ready.then(request).catch(()=>{});
     return()=>{cancel();observer.disconnect();};
-  },[reduceGaps,frozenSectionFit,frozenParagraphFit,frozenFit,isDraft,fixedHeader,fixedContentLayout,printPermission,centerFits,textTopMm,activeSanad?.id,cert.id,sanadBody,cert.notes,footerName,typography,headingOverride,qiraatHeading,headingOffsetMm,footerOffsetMm,contentScalePercent,styledPhrases]);
+  },[reduceGaps,frozenSectionFit,frozenParagraphFit,isDraft,fixedHeader,fixedContentLayout,printPermission,centerFits,textTopMm,activeSanad?.id,cert.id,sanadBody,cert.notes,footerName,typography,headingOverride,qiraatHeading,headingOffsetMm,footerOffsetMm,contentScalePercent,styledPhrases]);
   useEffect(()=>{
     if(printPermission!=='allowed'){setLayoutChecked(false);return;}
     let cancel=()=>{};
@@ -578,7 +579,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     for(const node of [printArea.current,bodyArea.current,sanadElement.current,footerArea.current,headerArea.current])if(node)observer.observe(node);
     check();document.fonts.ready.then(check).catch(()=>{});
     return()=>{cancel();observer.disconnect();};
-  },[reduceGaps,frozenSectionFit,frozenParagraphFit,frozenFit,isDraft,printPermission,cert.id,sanadBody,cert.notes,typography,headingOverride,qiraatHeading,headingOffsetMm,footerOffsetMm,contentScalePercent,styledPhrases,textTopMm,centerFits,footerName,issuerArtStatus,signatureStatus]);
+  },[reduceGaps,frozenSectionFit,frozenParagraphFit,isDraft,printPermission,cert.id,sanadBody,cert.notes,typography,headingOverride,qiraatHeading,headingOffsetMm,footerOffsetMm,contentScalePercent,styledPhrases,textTopMm,centerFits,footerName,issuerArtStatus,signatureStatus]);
   const printCertificate=()=>{if(preparingIssuerArtwork){toast.error('انتظر تجهيز رسم المجيز للطباعة');return;}if(measureOverflow()){toast.error(overflowDiagnostic.current);return;}window.print();};
   const captureSelection=()=>{
     const selection=window.getSelection();

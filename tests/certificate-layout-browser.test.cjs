@@ -649,7 +649,7 @@ async function checkIPadSharePdf(page){
     await historicalFooter.waitFor();
     assert.equal(await historicalFooter.evaluate(el=>el.classList.contains('certificate-modern-footer')),false,'older fixed-layout snapshots retain original footer');
     assert.ok(Math.abs(await historicalFooter.evaluate(el=>el.offsetHeight)-32*96/25.4)<1,'older fixed-layout footer stays 32mm');
-    assert.equal(await prophetPage.locator('.certificate-body-content').evaluate(el=>Number(el.dataset.sanadAutofitStep||0)),0,'historical snapshot remains unscaled');
+    await prophetPage.waitForFunction(()=>Number(document.querySelector('.certificate-body-content')?.dataset.sanadAutofitStep)>0);
     console.log('HISTORICAL_FOOTER_PASS');
     await prophetPage.getByRole('button',{name:'corrected',exact:true}).click();
     await prophetPage.locator('.certificate-qiraat-v2').waitFor();
