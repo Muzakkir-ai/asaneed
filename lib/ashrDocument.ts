@@ -1,3 +1,4 @@
+import {frameUrl} from '../legacy/lib/certificateFrames';
 import {certificateDate} from '../legacy/lib/certificateDates';
 import {z} from 'zod';
 
@@ -15,7 +16,9 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
  const date=row.completion_date;
  const parts=[...certificateDate(date,'islamic-umalqura',row.hijri_offset).split(' / '),...certificateDate(date,'gregory').split(' / ')];
  const tab='<span style="display:inline-block;width:2em"></span>';
- let html=template.replaceAll('{{part}}',()=>parts.shift()!)
+ // Replace only the first image in the pinned template (the frame).
+ let html=template.replace(/(<img alt="" style="position:absolute;inset:0;width:100%;height:100%" src=")data:image\/svg\+xml;base64,[^"]+"/,(_,prefix)=>prefix+frameUrl('ashr-sd')+'"')
+   .replaceAll('{{part}}',()=>parts.shift()!)
    .replace('</strong>–،', '–</strong>،')
    .replace('</strong>.<br>وإنَّ الأخَ', '</strong>.'+tab+'وإنَّ الأخَ')
    .replace('.<br><span class="companions">', '.'+tab+'<span class="companions">')

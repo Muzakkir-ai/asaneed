@@ -11,6 +11,7 @@ import {displayReadingLabel} from '../lib/qurra';
 const first = (v?: string | string[]) => (Array.isArray(v) ? v[0] : v) ?? '';
 
 const certificateSchema=z.object({
+      pairedBorder:z.boolean().optional(),
       id: z.string(), studentId:z.string().optional(), studentName: z.string(), completionDate: z.string(), hijriDayOffset:z.number(), sanadId: z.string(),
       tariqNumber:z.string().optional(), qiraahName: z.string(), notes: z.string(), certificateNumber: z.number(), registrationNumber:z.string(),issuerKey:z.string(),qariId:z.string(),rawi:z.string(), publicationStatus:z.enum(['draft','final']), shaykhId:z.string(), shaykhName:z.string(), additionalShaykh:z.string(), snapshotChain:z.string(), snapshotHeading:z.string(), snapshotFormatting:z.string(),
     });
@@ -117,7 +118,7 @@ export default createEndpoint({
     const certificates=ownCerts
         .map((c) => ({
           id: c.id,
-          studentId:c.studentId,
+          studentId:c.studentId,pairedBorder:c.pairedBorder,
           studentName: c.studentName ?? '',
           completionDate: c.completionDate ?? '',
           hijriDayOffset:c.hijriDayOffset??0,

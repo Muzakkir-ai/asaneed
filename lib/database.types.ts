@@ -912,6 +912,7 @@ export type Database = {
 
     }
     Functions: {
+      paired_certificate_border: { Args: { p_ids: string[] }; Returns: { certificate_id: string }[] }
       account_deletion_ids: { Args: never; Returns: string[] }
       account_setup_state: {
         Args: {

@@ -1,3 +1,5 @@
+import {frameFor} from '../lib/certificateFrames';
+import {useCertificateFrame} from './useCertificateFrame';
 import {issuerWording} from '../lib/ansariWording';
 import {footerArtwork} from '../lib/issuerFooterChoice';
 import {studioBase} from '../lib/assetPaths';
@@ -333,7 +335,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const issuerArtwork=(isDraft?footerArtwork(activeArtwork,issuerNumber,issuerThirdLine):activeArtwork).filter(a=>a.kind==='mashaykh'&&a.number===issuerNumber).sort((a,b)=>['name','line-02','line-03'].indexOf(a.line)-['name','line-02','line-03'].indexOf(b.line));
   const [issuerArtStatus,setIssuerArtStatus]=useState<ArtworkStatus>('loading'),[issuerArtRetry,setIssuerArtRetry]=useState(0);
   const hasNumberedArtwork=issuerArtwork.some(a=>a.line==='name');
-  const hasIssuerSignature=readIssuerSignature((isDraft||snapshotDetails?.footerProfile)?footerProfile.footerLineStyles:'')===QARI_ZAKA_SIGNATURE;const [signatureStatus,setSignatureStatus]=useState<ArtworkStatus>('loading'),[signatureRetry,setSignatureRetry]=useState(0);const preparingIssuerArtwork=(hasNumberedArtwork&&issuerArtStatus!=='ready')||(hasIssuerSignature&&signatureStatus!=='ready');
+  const hasIssuerSignature=readIssuerSignature((isDraft||snapshotDetails?.footerProfile)?footerProfile.footerLineStyles:'')===QARI_ZAKA_SIGNATURE;const [signatureStatus,setSignatureStatus]=useState<ArtworkStatus>('loading'),[signatureRetry,setSignatureRetry]=useState(0);
   const zakaullahArtwork=!!cert.additionalShaykh&&cert.additionalShaykh==='64dd31bc-7105-4732-8646-148f27fe7fca'&&!!assetBase();
   const footerLineStyle=(line:'name'|'qualification'|'teaching'|'place'):React.CSSProperties=>{
     let configured:Record<string,{bold?:boolean,size?:number}>={};
@@ -357,6 +359,9 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const hijriDate=certificateDate(cert.completionDate,'islamic-umalqura',cert.hijriDayOffset);
   const gregorianDate=certificateDate(cert.completionDate,'gregory');
   const [borderColor,setBorderColor]=useState('#926e35');
+  const frameName=matnDocument?null:frameFor(cert.registrationNumber?.slice(2,4)||issuerNumber,!!cert.pairedBorder,readingLabel,documentFormatting?.transmission?.tariqNumber||cert.tariqNumber);
+  const frame=useCertificateFrame(frameName,borderColor);
+  const preparingIssuerArtwork=frame.pending||(hasNumberedArtwork&&issuerArtStatus!=='ready')||(hasIssuerSignature&&signatureStatus!=='ready');
   const [accentColor,setAccentColor]=useState('#075f69');
   const [headingOverride,setHeadingOverride]=useState<MatnHeadingSettings|null|undefined>();
   const [qiraatHeading,setQiraatHeading]=useState<QiraatHeadingSettings|null|undefined>();
@@ -658,6 +663,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   };
   const inspectBatch=async():Promise<BatchPreflight|null|undefined>=>{
     if(printPermission==='blocked')throw Error(printMessage||'Certificate unavailable');
+    if(frame.error)throw Error('تعذر تحميل إطار الشهادة');
     if(hasNumberedArtwork&&issuerArtStatus==='error')throw Error('تعذر تجهيز رسم المجيز للطباعة');
     if(hasIssuerSignature&&signatureStatus==='error')throw new Error('تعذر تحميل توقيع المجيز');
     if(printPermission!=='allowed'||!layoutChecked||preparingIssuerArtwork||!printArea.current)return undefined;
@@ -732,6 +738,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
           {isDraft&&draftData?.source==='saved'&&<span className="text-xs text-muted-foreground">سند محفوظ سابقًا</span>}
           <label className="flex items-center gap-2 text-sm font-semibold">اللون الأساسي <input type="color" disabled={!isDraft||!!previewPalette} value={borderColor} onChange={e=>setBorderColor(e.target.value)} className="h-9 w-12 rounded border disabled:cursor-default" /></label>
           <label className="flex items-center gap-2 text-sm font-semibold">اللون الثانوي <input type="color" disabled={!isDraft||!!previewPalette} value={accentColor} onChange={e=>setAccentColor(e.target.value)} className="h-9 w-12 rounded border disabled:cursor-default" /></label>
+          {frame.pending&&<span role="status">{frame.error?<><span>تعذر تحميل إطار الشهادة</span> <Button variant="outline" size="sm" onClick={frame.retry}>إعادة المحاولة</Button></>:'جارٍ تجهيز إطار الشهادة…'}</span>}
           {hasIssuerSignature&&signatureStatus!=='ready'&&<span role="status" className="text-sm">{signatureStatus==='error'?<>تعذر تحميل توقيع المجيز <Button variant="outline" size="sm" onClick={()=>setSignatureRetry(v=>v+1)}>إعادة المحاولة</Button></>:'جارٍ تجهيز توقيع المجيز...'}</span>}
           {hasNumberedArtwork&&issuerArtStatus!=='ready'&&<span role="status" className="text-sm">{issuerArtStatus==='error'?<><span>تعذر تجهيز رسم المجيز للطباعة.</span><Button variant="outline" size="sm" onClick={()=>setIssuerArtRetry(v=>v+1)}>إعادة المحاولة</Button></>:'جارٍ تجهيز رسم المجيز للطباعة…'}</span>}
           {isDraft&&<Button variant="default" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={savePdf}>{exporting?'جارٍ التحضير…':'معاينة PDF بدون اعتماد'}</Button>}
@@ -884,7 +891,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       {overflow&&<div role="alert" className="certificate-settings-panel no-print container mx-auto px-4 mb-4"><div className="rounded-lg border border-destructive bg-background p-4 text-destructive" dir="rtl"><strong>تنبيه: محتوى الشهادة يتجاوز المساحة الآمنة للطباعة.</strong><p>{warningText}</p></div></div>}
       <CertificateViewport paperOnly={!!batchControl}>
         <div ref={printArea} className={`print-area mx-auto bg-white shadow-xl relative ${centerFits?'certificate-auto-center-fit':''} ${printMode==='qr'?'certificate-qr-footer':''}`} style={{ width: '297mm', height: '210mm', boxSizing: 'border-box', padding: `var(--sanad-text-top, 52.8mm) 16mm 16mm`, '--sanad-text-top':`${textTopMm}mm`, '--certificate-heading-offset':`${headingOffsetMm}mm`, '--certificate-footer-offset':`${footerOffsetMm}mm`, '--certificate-route-source-font':modernSanadEmphasis||routeEmphasis.routeSourceFont==='Sakkal Kitab'?"'Sakkal Kitab'":"'KSA Regular'", '--certificate-primary':borderColor, '--certificate-secondary':accentColor, color:'#202020' } as React.CSSProperties}>
-          <CertificateBorder number={sharedHeading?resolvedHeading.borderNumber:undefined} color={borderColor} artwork={activeArtwork} base={activeArtworkBase||undefined}/>
+          {frameName?(frame.src?<img alt="" data-certificate-frame={frameName} src={frame.src} style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}/>:null):<CertificateBorder number={sharedHeading?resolvedHeading.borderNumber:undefined} color={borderColor} artwork={activeArtwork} base={activeArtworkBase||undefined}/>}
           <div ref={contentLayout} className={`certificate-scaled-content ${fixedContentLayout?'certificate-fixed-content':''}`} style={{'--certificate-content-scale':contentScalePercent/100,'--certificate-artwork-scale':contentScalePercent/100} as React.CSSProperties}>
           <CertificateHeading artwork={activeArtwork} artworkBase={activeArtworkBase||undefined} ref={headerArea} heading={readingLabel} primary={borderColor} secondary={accentColor} matnArtworkNumber={matnDocument?.headingArtworkNumber} matnSettings={sharedHeading?resolvedHeading:undefined} matnHeightPt={typography.reading.svgHeightPt??(isDraft&&matnDocument?15:undefined)} scalePercent={typography.reading.scalePercent} qiraatSettings={matnDocument?undefined:qiraatHeading??undefined} useMatnArtwork={modernMatnLayout} readingStyle={areaStyle('reading')} preserveHistoricalRoute={!isDraft&&!snapshotArtwork}/>
           {sakkalPrintNodes(<div className="certificate-content relative z-10 h-full flex flex-col items-center text-center certificate-text" dir="rtl">

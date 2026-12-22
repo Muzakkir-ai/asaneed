@@ -5,6 +5,7 @@ import {zite} from 'zitejs/db';
 import {displayReadingLabel} from '../lib/qurra';
 const first=(s?:string|string[])=>Array.isArray(s)?s[0]:s||'';
 const publishedCert=z.object({
+  pairedBorder:z.boolean().optional(),
   id:z.string(),studentName:z.string(),completionDate:z.string(),hijriDayOffset:z.number(),
   sanadId:z.string(),qiraahName:z.string(),notes:z.string(),certificateNumber:z.number(),registrationNumber:z.string(),issuerKey:z.string(),qariId:z.string(),rawi:z.string(),
   publicationStatus:z.literal('final'),shaykhId:z.string(),shaykhName:z.string(),additionalShaykh:z.string(),
@@ -30,7 +31,7 @@ export default createEndpoint({
   for(const c of mine){
    const snapshot=snapshots.records.find(x=>x.certificateId===c.id&&x.ownerId===first(c.shaykh)&&!!x.chain);
    if(!snapshot)continue;
-   list.push({id:c.id,studentName:c.studentName||'',completionDate:c.completionDate||'',
+   list.push({id:c.id,pairedBorder:c.pairedBorder,studentName:c.studentName||'',completionDate:c.completionDate||'',
      hijriDayOffset:c.hijriDayOffset||0,sanadId:first(c.sanad),
      qiraahName:displayReadingLabel(snapshot.heading||headings.get(first(c.sanad))||''),notes:c.notes||'',
      registrationNumber:c.registrationNumber||'',certificateNumber:c.shahadaNumber||c.certificateNumber||0,publicationStatus:'final' as const,
