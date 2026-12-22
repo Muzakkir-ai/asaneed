@@ -1,3 +1,5 @@
+import {currentLicenseText} from '../legacy/lib/ijazahWordingRanges';
+import {zakaNisba} from '../legacy/lib/zakaNisba';
 import {styledName} from '../legacy/lib/sakkalName';
 import {sakkalInitialBa} from '../legacy/lib/sakkalInitialBa';
 import {frameUrl} from '../legacy/lib/certificateFrames';
@@ -26,7 +28,7 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
  const parts=[...certificateDate(date,'islamic-umalqura',row.hijri_offset).split(' / '),...certificateDate(date,'gregory').split(' / ')];
  const tab='<span style="display:inline-block;width:2em"></span>';
  // Replace only the first image in the pinned template (the frame).
- let html=template.replace(/(<img alt="" style="position:absolute;inset:0;width:100%;height:100%" src=")data:image\/svg\+xml;base64,[^"]+"/,(_,prefix)=>prefix+frameUrl('ashr-sd')+'"')
+ let html=currentLicenseText(template).replace(/(<img alt="" style="position:absolute;inset:0;width:100%;height:100%" src=")data:image\/svg\+xml;base64,[^"]+"/,(_,prefix)=>prefix+frameUrl('ashr-sd')+'"')
    .replaceAll('{{part}}',()=>parts.shift()!)
    .replace('«تَحبِيرِ التَّيسِيرِ»','<span class="ashr-book-title" style="font-weight:700;color:var(--certificate-primary)">$&</span>')
    .replace('<div id="body">الحمد', '<div id="body">'+tab+'الحمد')
@@ -40,11 +42,12 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
    .replace('.<br><span class="companions">', '.'+tab+'<span class="companions">')
    .replace('{{preview}}',issued?'':'<div id="draft">معاينة قبل الاعتماد</div>');
  if(row.issuer_code==='01'){
+  html=html.replace('سُلَيمَانَ</span></strong>', 'سُلَيمَانَ</span> القَاسِمِيّ</strong>');
   if(!row.source_chain.includes('أحمد الله الكريم القاسمي')||!row.source_chain.includes('إبراهيم بن سعد المصري'))throw Error('راجع سند المجيز');
  }else{
   const prefix=row.source_chain.match(/(?:كما أخذته عن |فأخبرته أني قرأت على )([\s\S]*?الجَزَرِيِّ)/u)?.[1];
   if(!prefix||/[【】]/.test(prefix))throw Error('راجع سند المجيز إلى ابن الجزري');
-  const chain=escapeText('عن '+prefix).replace(/(عن\s+)([^،؛\n.]{2,180}?)\s*\(ح\)/gu,'$1<span class="certificate-route-narrator">$2&nbsp;<span class="certificate-route-switch">(ح)</span></span>')
+  const chain=escapeText(zakaNisba('عن '+prefix)).replace(/(عن\s+)([^،؛\n.]{2,180}?)\s*\(ح\)/gu,'$1<span class="certificate-route-narrator">$2&nbsp;<span class="certificate-route-switch">(ح)</span></span>')
    .replace(/إِمَامِ المُقرِئِينَ .*?الجَزَرِيِّ$/u,'<span class="imam jazari">$&</span>');
   const name=printName(row.issuer_name);
   html=html.replace(/<strong class="zaka">.*?<\/strong>/u,()=>'<strong>'+name+'</strong>')

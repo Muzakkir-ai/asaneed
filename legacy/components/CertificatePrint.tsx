@@ -1,3 +1,5 @@
+import {currentLicenseText} from '../lib/ijazahWordingRanges';
+import {zakaNisba} from '../lib/zakaNisba';
 import {frameFor} from '../lib/certificateFrames';
 import {useCertificateFrame} from './useCertificateFrame';
 import {issuerWording} from '../lib/ansariWording';
@@ -99,7 +101,6 @@ const titleEnd='\uE103';
 const jazariNormalStart='\uE104';
 const jazariNormalEnd='\uE105';
 const emphasizeTitle=(s:string)=>titleStart+s+titleEnd;
-const ijazahLicensePhrase='فأجزته بعد ما رأيته أهلًا لذلك بأن يقرأ ويقرئ فى أي مكان شاء -بشروطه المعتبرة عند أرباب هذا الفن-';
 const jazariFullName='إِمَامِ المُقرِئِينَ أَبِي الخَيرِ مُحَمَّدِ بنِ مُحَمَّدٍ الجَزَرِيِّ';
 function highlightCertificateNames(chain:string,teacher:string,student:string,heading:string,routeEmphasis:{bookAuthor?:string;routeSource?:string;routeSources?:string[]}={},draftReading=false,modernQiraat=false){
   // Wrap every raawi / imam identification in print-only markers, including
@@ -124,7 +125,7 @@ function highlightCertificateNames(chain:string,teacher:string,student:string,he
   }
   // Mark placeholders before they are replaced: other instances of the same personal
   // names in narrator chains must keep their original typography.
-  let result=withTitles.replaceAll('mujeez',emphasizePersonalName(teacher)).replaceAll('mujaaz',emphasizePersonalName(student));
+  let result=withTitles.replaceAll('mujeez',emphasizePersonalName(zakaNisba(teacher))).replaceAll('mujaaz',emphasizePersonalName(student));
   // The assembled kalimat al-ijazah inserts the reading with a leading ب.
   const readings=heading?[heading.startsWith('ب')?heading:'ب'+heading,(heading.startsWith('ب')?heading:'ب'+heading).replace(/\s*[—–]\s*/gu,' ')]:[];
   const reading=readings.find(value=>result.includes(value));
@@ -355,7 +356,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const correctedRevision=!matnDocument&&!isDraft&&documentFormatting?.renderRevision===1;
   const modernQiraat=!matnDocument&&(isDraft||documentFormatting?.qiraatFormattingVersion===2);
   const sanadIssuerName=(isDraft?draftData?.sanadIssuerName:snapshotDetails?.sanadIssuerName)||footerName;
-  const sanadBody = activeSanad?.chain ? highlightCertificateNames(issuerWording(activeSanad.chain).replace(/^【بيان القراءة:[^】]+】\s*/, ''),sanadIssuerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,modernSanadEmphasis,modernQiraat) : undefined;
+  const sanadBody = activeSanad?.chain ? highlightCertificateNames(currentLicenseText(zakaNisba(issuerWording(activeSanad.chain))).replace(/^【بيان القراءة:[^】]+】\s*/, ''),sanadIssuerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,modernSanadEmphasis,modernQiraat) : undefined;
   const hijriDate=certificateDate(cert.completionDate,'islamic-umalqura',cert.hijriDayOffset);
   const gregorianDate=certificateDate(cert.completionDate,'gregory');
   const [borderColor,setBorderColor]=useState('#926e35');

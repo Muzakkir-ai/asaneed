@@ -8,9 +8,14 @@ export function ijazahWordingRanges(text:string):Array<{start:number;end:number}
  }
  const plain=letters.join('');
  const ranges:Array<{start:number;end:number}>=[];
- for(const m of plain.matchAll(/(?:فاجزته|اجبته الي ذلك|فاجزته بعد|فاجزته بان)[\s\S]{0,600}?ارب(?:اب)? هذا الفن/gu)){
+ for(const m of plain.matchAll(/(?:فاجزته|اجبته الي ذلك|فاجزته بعد|فاجزته بان)[\s\S]{0,600}?(?:ارب(?:اب)? هذا الفن|علماء الاثر)/gu)){
   const begin=positions[m.index],stop=positions[m.index+m[0].length]??text.length;
   if(begin!==undefined&&stop>begin)ranges.push({start:begin,end:stop});
  }
  return ranges;
+}
+
+const oldLicense=new RegExp('بشروطه المعتبرة عند أرباب هذا الفن'.split('').map(c=>c===' '?'\\s+':(c==='أ'?'[أا]':c)+'[ً-ٰٟـ]*').join(''),'gu');
+export function currentLicenseText(text:string):string{
+ return text.replace(oldLicense,'بِالشُّرُوطِ المُعتَبَرَةِ عِندَ عُلَمَاءِ الأَثَرِ');
 }
