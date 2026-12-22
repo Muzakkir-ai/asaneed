@@ -1,3 +1,4 @@
+import {withoutTashkil,uniqueVocalizedSpan} from './tashkilComparison';
 import type {BuilderLibrary} from './bookBuilder';
 import {explicitUpperSanadEvidence} from './upperSanadEvidence';
 import {resolveSanadContinuation} from './unifiedSanad';
@@ -8,7 +9,6 @@ import {reachesJunction,type PersonalChainHolding} from './personalSanadValidati
 
 export type PreparedRefreshSelection={routeId:string;routeRevision:number;parentRevision:number;sourceId:string};
 type LegacyHolding=PersonalChainHolding&{unifiedSanad?:unknown;personalChain:string;qariId:string};
-const exactlyOnce=(s:string,part:string)=>!!part&&s.indexOf(part)>=0&&s.indexOf(part)===s.lastIndexOf(part);
 const clean=(s:string)=>cleanAllahSpelling(s.trim().replace(/[،.؛\s]+$/u,''));
 const block=(reason:string)=>{throw Error('تحديث السند المحضّر يحتاج مراجعة: '+reason);};
 /** Preview a narrowly scoped substitution in a derived text, not a personal
@@ -25,24 +25,25 @@ export function planPreparedRefresh(chain:string,holding:LegacyHolding,rawi:stri
  if(old.length!==1||bridges.length!==1)return block('مرجع سابق أو وصلة مشتركة غير فريدة');
  const author=lib.people.find(p=>p.id===ev.ref.authorId&&!p.archived)?.name||'';
  const previous=clean(old[0].body),bridge=clean(bridges[0].body),prefix=clean(holding.personalChain);
- if(!author||!bridge.endsWith(author)||!exactlyOnce(chain,prefix)||!exactlyOnce(chain,bridge)||!chain.includes(prefix+'، '+bridge))return block('لم تثبت حدود المقطع الشخصي والمشترك حرفيا');
+ if(!author||!withoutTashkil(bridge).endsWith(withoutTashkil(author))||!uniqueVocalizedSpan(chain,prefix)||!uniqueVocalizedSpan(chain,bridge)||!uniqueVocalizedSpan(chain,prefix+'، '+bridge))return block('لم تثبت حدود المقطع الشخصي والمشترك حرفيا');
  const resolution=resolveSanadContinuation(parts,holding.qariId,rawi,route.continuation_ids);
  if(resolution.missing.length||normalizedSanadName(resolution.text)!==normalizedSanadName(route.continuation))return block('التتمة الحالية غير مطابقة');
  const qariClause=clean(resolution.sections[0].body).replace(/^[،.؛\s]+/u,'');
- if(!qariClause||!previous.endsWith(qariClause)||!previous.includes('صاحب الرواية'))return block('حد الرواية والقارئ غير مطابق');
+ if(!qariClause||!withoutTashkil(previous).endsWith(withoutTashkil(qariClause))||!uniqueVocalizedSpan(previous,'صاحب الرواية'))return block('حد الرواية والقارئ غير مطابق');
  const oldSahaba=parts.filter(s=>s.title===`CHAIN:${holding.qariId}:sahaba`),oldProphet=parts.filter(s=>s.title===`CHAIN:${holding.qariId}:prophet`);
  if(oldSahaba.length!==1||oldProphet.length!==1||normalizedSanadName(oldSahaba[0].body)!==normalizedSanadName(resolution.sections[1].body)||normalizedSanadName(oldProphet[0].body)!==normalizedSanadName(resolution.sections[2].body))return block('تغيرت تتمة الصحابة أو النبي ﷺ');
  const ids=ev.completedBranches[0],people=ids.map(id=>lib.people.find(p=>p.id===id&&!p.archived)?.name||'');
  if(people.some(n=>!n)||new Set(ids).size!==ids.length)return block('هوية راو غير متاحة');
  const replacement=cleanAllahSpelling(renderSanadSequence(people)+' صاحب الرواية، '+qariClause);
- const anchor=bridge+'، ',oldAnchor=anchor+previous,newAnchor=anchor+replacement;
- const hasOld=exactlyOnce(chain,oldAnchor),hasNew=exactlyOnce(chain,newAnchor);
- if(!hasOld&&!hasNew)return block('لم يوجد المقطع السابق أو الحالي مرة واحدة بعد الوصلة');
- if(previous!==replacement&&hasOld&&hasNew)return block('المقطع ملتبس');
- const match=hasOld?oldAnchor:newAnchor;
- const at=chain.indexOf(match),after=chain.slice(at+match.length);
+ const anchor=bridge+'، ';
+ const oldSpan=uniqueVocalizedSpan(chain,anchor+previous),newSpan=uniqueVocalizedSpan(chain,anchor+replacement);
+ const match=newSpan??oldSpan;
+ if(!match)return block('لم يوجد المقطع السابق أو الحالي مرة واحدة بعد الوصلة');
+ if(oldSpan&&newSpan&&oldSpan.end!==newSpan.end)return block('المقطع ملتبس');
+ const after=chain.slice(match.end);
  const expectedTail=normalizedSanadName(oldSahaba[0].body+' '+oldProphet[0].body);
  if(!normalizedSanadName(after).startsWith(expectedTail))return block('النهاية المحفوظة لا تطابق التتمة');
- const next=chain.slice(0,at)+newAnchor+after;
+ const upperStart=uniqueVocalizedSpan(chain,anchor)!.end;
+ const next=newSpan?chain:chain.slice(0,upperStart)+replacement+after;
  return {chain:next,changed:next!==chain,beforeUpper:previous,afterUpper:replacement,routeCode:route.route_code,routeRevision:route.revision,parentRevision:parent.revision,sectionIds:[bridges[0].id,...resolution.sectionIds],citation:ev.ref.citation,url:ev.ref.url};
 }

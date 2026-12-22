@@ -1,3 +1,4 @@
+import {withoutTashkil} from './tashkilComparison';
 import {composeSanadSegments} from './unifiedSanad';
 import {cleanAllahSpelling} from './sanadPunctuation';
 import {certificateRoutePhrase,certificateRouteWording} from './certificateRouteChoice';
@@ -32,7 +33,7 @@ export function correctPreparedSourceWording(title:string,body:string):string{
  const rules=preparedWordingCorrections[title];
  if(!rules)return body;
  const clauses=body.split('،');
- const matches=rules.map(([oldName,newName])=>clauses.flatMap((clause,index)=>clause.trim()===oldName||clause.trim()===newName?[index]:[]));
+ const matches=rules.map(([oldName,newName])=>clauses.flatMap((clause,index)=>withoutTashkil(clause.trim())===withoutTashkil(oldName)||withoutTashkil(clause.trim())===withoutTashkil(newName)?[index]:[]));
  // Other editions/fixtures with none of the exact reviewed clauses are not
  // inferred from names alone. A partial or duplicate match is ambiguous.
  if(matches.every(m=>m.length===0))return body;

@@ -1,3 +1,4 @@
+import {uniqueVocalizedSpan,withoutTashkil} from './tashkilComparison';
 import {linkedContentEvidence,type LinkedContentEvidence} from './linkedSanadEvidence';
 import {sanadKey,resolveSanadContinuation,compareStructuredRoute,type ChainComparison} from './unifiedSanad';
 import {nameWitnesses,orderedNameEvidence,implicitDurrahBoundary} from './sanadNameEvidence';
@@ -30,12 +31,12 @@ export function selectKubraRawiSuffix(lib:BuilderLibrary,route:BuilderChain,sour
  if(!link||link.sourceSectionId!==sourceId||!route.branches.length||route.branches.some(b=>b.at(-1)?.person_id!==link.rawiPersonId))return null;
  const source=sections.find(s=>s.id===sourceId);
  if(!source)return null;
- const marker='صاحب الرواية',at=source.body.indexOf(marker);
- if(at<0||source.body.indexOf(marker,at+marker.length)>=0)return null;
- const after=source.body.slice(at+marker.length),boundary=after.match(/^[\s،,؛.]+(?=عن\s)/u);
+ const marker=uniqueVocalizedSpan(source.body,'صاحب الرواية');
+ if(!marker)return null;
+ const after=source.body.slice(marker.end),boundary=after.match(/^[\s،,؛.]+(?=عن\s)/u);
  if(!boundary)return null;
- const start=at+marker.length+boundary[0].length,end=source.body.length,body=source.body.slice(start,end);
- if(!body.trim()||!body.includes('صاحب القراءة'))return null;
+ const start=marker.end+boundary[0].length,end=source.body.length,body=source.body.slice(start,end);
+ if(!body.trim()||!withoutTashkil(body).includes('صاحب القراءة'))return null;
  return {routeId:route.id,sourceId:source.id,sourceTitle:source.title,start,end,body,status:'preview' as const};
 }
 

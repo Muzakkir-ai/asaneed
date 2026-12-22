@@ -350,6 +350,11 @@ for(const code of ['1070','1073']){
  assert.equal(result.changed,true);assert.ok(result.chain.startsWith('مقدمة ثابتة\n'+prefix+'، '+bridge+'، '));
  assert.ok(result.chain.endsWith('، عن الصحابي. قرأ على النبي ﷺ.\n\nخاتمة ثابتة'));assert.ok(result.chain.includes(ref.children[0].name));
  assert.equal(planPreparedRefresh(result.chain,holding,ref.rawi,selection,library).changed,false);
+ const vocalized=result.chain.replace('صاحب الرواية','صَاحِبِ الرِّوَايَةِ').replace('صاحب القراءة','صَاحِبِ القِرَاءَةِ').replace('التجريبي','التَّجريبي');
+ const markedLibrary={...library,continuationSections:sections.map(x=>x.id===ref.sourceId?{...x,body:x.body.replace('صاحب الرواية','صَاحِبِ الرِّوَايَةِ').replace('صاحب القراءة','صَاحِبِ القِرَاءَةِ')}:x)};
+ const verified=planPreparedRefresh(vocalized,holding,ref.rawi,selection,markedLibrary);
+ assert.equal(verified.changed,false);assert.equal(verified.chain,vocalized);
+ assert.throws(()=>planPreparedRefresh(vocalized.replace('الرِّوَايَةِ','القراءة'),holding,ref.rawi,selection,markedLibrary));
  assert.throws(()=>planPreparedRefresh(chain,holding,ref.rawi,{...selection,routeRevision:8},library));
  assert.throws(()=>planPreparedRefresh(chain,{...holding,personalChain:prefix+'، عن آخر'},ref.rawi,selection,library));
  assert.throws(()=>planPreparedRefresh(chain+'، '+bridge+'، '+old,holding,ref.rawi,selection,library));
@@ -489,3 +494,12 @@ console.log('PASS reviewed legacy source fingerprint, complete branch text, lega
  assert.deepEqual(prepareBuilderRouteSave({...ll,chains:[parent,unlinked]},unlinked),unlinked);
 }
 console.log('PASS exact route save including older clients, false no-op flag, stale revision, approved continuation validation and preserved prose');
+
+{
+ const title='CHAIN:abujafar:ابن جمّاز';
+ const name='عن الإمام أَبِي الرَّبِيعِ سُلَيمَانَ بنِ مُسلِمٍ المَعرُوفِ بِـ ابنِ جَمَّازٍ صَاحِبِ الرِّوَايَةِ';
+ const body='عن أبي علي الحسن بن أبي الفضل الشرمقاني، '+name;
+ assert.equal(correctPreparedSourceWording(title,body),body);
+ assert.throws(()=>correctPreparedSourceWording(title,body+'، '+name));
+ assert.throws(()=>correctPreparedSourceWording(title,body.replace('مُسلِمٍ','آخر')));
+}
