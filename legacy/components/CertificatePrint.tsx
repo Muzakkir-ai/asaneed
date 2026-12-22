@@ -355,10 +355,8 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const [centerFits,setCenterFits]=useState(true);
   const [overflow,setOverflow]=useState(false),[layoutChecked,setLayoutChecked]=useState(false);
   const overflowDiagnostic=useRef('');
-  // Only new Qiraat drafts expand; issued snapshots replay their measured step.
-  // No text, heading, footer, artwork or historical snapshot is changed.
-  const frozenFit=snapshotDetails?.settings?.sanadAutoFitStep;
-  const autoFitApplicable=!matnDocument&&!!sanadBody?.trim()&&(isDraft||(typeof frozenFit==='number'&&Number.isInteger(frozenFit)&&frozenFit>=0&&frozenFit<=10));
+  // Refit the frozen text on each render, including older issued certificates.
+  const autoFitApplicable=!matnDocument&&!!sanadBody?.trim();
   const sanadFitStep=useRef(0);
   const fitShortSanad=()=>{
     const page=printArea.current,body=bodyArea.current,footer=footerArea.current;
@@ -366,11 +364,10 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     const apply=(step:number)=>{
       sanadFitStep.current=step;
       body.style.setProperty('--sanad-auto-font',String(1+step*0.008));
-      body.style.setProperty('--sanad-auto-line',String(1+step*0.018));
+      body.style.setProperty('--sanad-auto-line',String(1+step*0.025));
       body.dataset.sanadAutofitStep=String(step);
     };
     if(!autoFitApplicable){apply(0);return;}
-    if(!isDraft){apply(frozenFit!);return;}
     // Start at the authored typography on every measurement. Never compound,
     // shrink or chase a perfect fill; allow a clear 5mm gap above the footer.
     apply(0);
