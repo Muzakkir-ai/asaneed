@@ -52,7 +52,7 @@ export async function POST(req:Request){
    if(scope.issuerIds.includes(row.issuer_id))rows.set(row.issuer_id+row.student_id,{row,issued});
   }
   fresh.data.forEach(r=>add(r,false));saved.data.forEach(r=>add(r.snapshot,true));
-  if(x.action==='list')return Response.json({items:[...rows.values()].map(({row:r,issued})=>({issuer:r.issuer_id,student:r.student_id,name:r.student_name,teacher:r.issuer_name,date:r.completion_date,issued}))},{headers});
+  if(x.action==='list')return Response.json({items:[...rows.values()].map(({row:r,issued})=>({issuer:r.issuer_id,issuerCode:r.issuer_code,student:r.student_id,name:r.student_name,teacher:r.issuer_name,date:r.completion_date,issued}))},{headers});
   const entry=rows.get(x.issuer+x.student);
   if(!entry)return fail(409,'يلزم إتمام الروايات العشرين مع المجيز نفسه');
   const {row,issued}=entry,review=digest(JSON.stringify(row));
