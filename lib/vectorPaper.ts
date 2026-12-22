@@ -48,6 +48,16 @@ export async function renderPaper(browser:Browser,input:unknown,asset:(revision:
    const paper=document.body.firstElementChild!.getBoundingClientRect();
    if(Math.abs(paper.width-1123)>2||Math.abs(paper.height-794)>2)throw Error('Page size');
   });
+  // Computed heights from the preview go stale when Chromium wraps a line
+  // differently. Keep blank spacers, typography and the footer unchanged.
+  await page.evaluate(()=>{
+   const paragraphs=document.querySelectorAll<HTMLElement>('.certificate-composed-sanad.certificate-qiraat-v2 > .certificate-sanad-paragraph,.certificate-composed-sanad.certificate-qiraat-v2 > .certificate-conclusion');
+   for(const paragraph of paragraphs){
+    if(!paragraph.innerText.trim())continue;
+    paragraph.style.blockSize='auto';
+    paragraph.style.height='auto';
+   }
+  });
   await page.emulateMedia({media:'screen'});
   return await page.pdf({printBackground:true,preferCSSPageSize:true,tagged:false});
  }finally{await page.close()}
