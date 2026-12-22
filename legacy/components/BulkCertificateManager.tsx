@@ -5,7 +5,7 @@ import {PDFDocument} from 'pdf-lib';
 import {issuedAwards,inspectAward} from '../lib/bulkAshr';
 import type {Cert as OrdinaryCert,Data} from '../App';
 import type {CertificateFilters} from '../lib/certificateFilters';
-import {certificateBatch,getDashboard} from '../lib/api';
+import {certificatePrintAuthorization,certificateBatch,getDashboard} from '../lib/api';
 import CertificatePrint,{type BatchPreflight,type CertificateBatchControl} from './CertificatePrint';
 import {MAX_BATCH,addA4Page,draftReviewPdf,makePdfZip,safePdfName,saveBatchFile,shareBatchFile} from '../lib/bulkCertificateFiles';
 
@@ -72,15 +72,26 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
  const oneAccount=new Set(chosen.map(c=>c.shaykhId)).size===1;
  const canApprove=allDraft&&oneAccount&&!readOnly;
  const checkCancelled=()=>{if(cancel.current||!mounted.current)throw Error('أُلغيت العملية');};
+ const permissions=useRef(new Map<string,{allowed:boolean;message:string}|undefined>());
+ const authorizeGroup=async(cert:Cert)=>{
+  if(cert.publicationStatus!=='final'||permissions.current.has(cert.id))return;
+  const ids=chosen.filter(c=>!c.ashrIssuer&&c.publicationStatus==='final'&&c.issuerKey===cert.issuerKey).map(c=>c.id);
+  // Retry a failed group through the original single-certificate endpoint.
+  for(const id of ids)permissions.current.set(id,undefined);
+  try{
+   const {decisions}=await certificatePrintAuthorization({certificateId:ids[0],batch:ids});
+   for(const id of ids)if(decisions?.[id])permissions.current.set(id,decisions[id]);
+  }catch{/* Single checks remain authoritative when the grouped request fails. */}
+ };
  const run=async(kind:string,operation:()=>Promise<void>)=>{
   if(running.current)return;
-  running.current=true;cancel.current=false;setBusy(kind);setError('');setProgress(0);if(kind!=='preflight')setResults([]);
+  permissions.current.clear();running.current=true;cancel.current=false;setBusy(kind);setError('');setProgress(0);if(kind!=='preflight')setResults([]);
   try{await operation();}catch(e){if(mounted.current)setError(message(e));}
   finally{running.current=false;control.current=null;if(mounted.current){setActive(null);setBusy('');}}
  };
  const inspectOne=async(cert:Cert,capture=false)=>{
   checkCancelled();if(cert.ashrIssuer)return {inspected:null,preview:undefined,png:await inspectAward(cert.ashrIssuer,cert.studentId!,capture)};
-  control.current=null;setActive(cert);
+  await authorizeGroup(cert);checkCancelled();control.current=null;setActive(cert);
   const getControl=():CertificateBatchControl|null=>control.current;
   // A minimized browser may suspend timers for longer than the visible timeout.
   let timer:number|undefined;
@@ -95,11 +106,14 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
   try{while(true){
    checkCancelled();
    const c=getControl();
-   if(c){
+   if(c&&capture){
+    const png=await Promise.race([c.capture(),timeout]);
+    if(png)return {inspected:null,preview:undefined,png};
+   }else if(c){
     const inspected=await Promise.race([c.inspect(),timeout]);
-    if(inspected!==undefined){checkCancelled();return {inspected,preview:!capture&&canApprove&&inspected?await c.preview():undefined,png:capture?await c.capture():undefined};}
+    if(inspected!==undefined){checkCancelled();return {inspected,preview:!capture&&canApprove&&inspected?await c.preview():undefined,png:undefined};}
    }
-   await Promise.race([pause(150),timeout]);
+   await Promise.race([pause(55),timeout]);
   }}finally{
    window.clearTimeout(timer);
    document.removeEventListener('visibilitychange',reset);
@@ -189,6 +203,7 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
    <div className="flex flex-wrap items-center gap-2"><Button disabled={!!busy} variant="outline" onClick={()=>changeSelection([...new Set([...selected,...visible.map(c=>c.id)])])}>اختيار جميع النتائج الظاهرة</Button><Button disabled={!!busy} variant="outline" onClick={()=>changeSelection([])}>إلغاء الاختيار</Button><Button disabled={!!busy} variant="outline" onClick={()=>setAttempt(v=>v+1)}>{retryCount?'إعادة تحميل القائمة كاملة':'تحديث القائمة'}</Button><span>المختارة {chosen.length} · الظاهرة {visible.length} · حد الدفعة {MAX_BATCH}</span></div>
    <div className="max-h-96 overflow-auto divide-y border rounded-md">{visible.map(c=><label key={c.id} style={{marginTop:0}} className="flex gap-2 items-start p-2 cursor-pointer"><input type="checkbox" className="bulk-check" checked={selected.includes(c.id)} disabled={!!busy} onChange={e=>changeSelection(e.target.checked?[...selected,c.id]:selected.filter(id=>id!==c.id))}/><span className="min-w-0 flex-1 space-y-1"><span className="flex flex-wrap gap-x-4 gap-y-1"><span className="font-medium">{c.studentName}</span><span dir="ltr">{c.ashrIssuer?'العشر':c.registrationNumber}</span></span><span className="block whitespace-normal break-words">{c.qiraahName}</span><small className="block text-muted-foreground">{c.shaykhName} · {c.publicationStatus==='draft'?'مسودة':'نهائية'}</small></span><span className={results.find(r=>r.id===c.id)?.ok?'text-primary font-medium':'text-destructive'}>{results.find(r=>r.id===c.id)?.message}</span></label>)}</div>
    <div className="flex gap-2 flex-wrap">
+    {allFinal&&<p className="w-full text-sm text-muted-foreground">يمكنك التصدير مباشرةً. يُفحص كل سند تلقائيًا أثناء إنشاء الملف.</p>}
     <Button disabled={!!busy||!chosen.length} onClick={preflight}>{retryCount&&!busy&&(canApprove||allFinal)?'إعادة فحص الشهادات غير الجاهزة ('+retryCount+')':'فحص جاهزية الطباعة'}</Button>
     <Button disabled={!!busy||!allFinal} variant="outline" onClick={()=>exportFiles(false)}>PDF موحد</Button>
     <Button disabled={!!busy||!allFinal} variant="outline" onClick={()=>exportFiles(true)}>ملفات PDF منفصلة (ZIP)</Button>
@@ -237,6 +252,6 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
    </div>}
    <p className="text-xs text-muted-foreground">التصدير الجماعي يستخدم صورًا عالية الدقة داخل صفحات A4؛ النص غير قابل للتحديد. للطباعة المتجهة استخدم الطباعة الفردية الحالية.</p>
   </>}
-  {active&&<div className="no-print" aria-hidden="true" style={{position:'fixed',left:-16000,top:0,width:1400,pointerEvents:'none'}}><CertificatePrint key={active.id} batchControl={control} readOnly cert={active} sanad={active.snapshotChain?{id:active.sanadId,title:'',qiraahName:'',shaykhId:active.shaykhId,chain:active.snapshotChain}:data.asaneed.find(s=>s.id===active.sanadId)} shaykhName={active.shaykhName} onClose={noOp} onFinalized={noOp}/></div>}
+  {active&&<div className="no-print" aria-hidden="true" style={{position:'fixed',left:-16000,top:0,width:1400,pointerEvents:'none'}}><CertificatePrint key={active.id} batchControl={control} batchDecision={permissions.current.get(active.id)} readOnly cert={active} sanad={active.snapshotChain?{id:active.sanadId,title:'',qiraahName:'',shaykhId:active.shaykhId,chain:active.snapshotChain}:data.asaneed.find(s=>s.id===active.sanadId)} shaykhName={active.shaykhName} onClose={noOp} onFinalized={noOp}/></div>}
  </section>;
 }

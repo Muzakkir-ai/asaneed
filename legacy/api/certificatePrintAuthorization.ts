@@ -4,13 +4,21 @@ import {createEndpoint} from 'zitejs/backend';
 import {zite} from 'zitejs/db';
 
 const one=(v?:string|string[])=>Array.isArray(v)?v[0]:v;
+const decision=z.object({allowed:z.boolean(),message:z.string()});
 export default createEndpoint({
  description:'Verify issuer-owned documented personal sanad before displaying or printing a certificate',
  authenticated:true,
- inputSchema:z.object({certificateId:z.string()}),
- outputSchema:z.object({allowed:z.boolean(),message:z.string()}),
+ inputSchema:z.object({certificateId:z.string(),batch:z.array(z.string().uuid()).min(1).max(60).optional()}),
+ outputSchema:decision.extend({decisions:z.record(z.string(),decision).optional()}),
  execute:async({input,context})=>{
-  const certificate=await zite.certificates.findOne({id:input.certificateId}).catch(()=>null);
+  // One request-scoped RLS-filtered load, with the same checks for every row.
+  const ids=input.batch?[...new Set(input.batch)]:[input.certificateId];
+  if(input.batch){
+   if(ids[0]!==input.certificateId)throw Error('Invalid batch target');
+   context.certificateListIds=ids;
+  }
+  const check=async(id:string)=>{
+  const certificate=await zite.certificates.findOne({id}).catch(()=>null);
   if(!certificate)return {allowed:false,message:'الشهادة غير موجودة'};
   const issuer=one(certificate.shaykh);
   const admin=(await isAppAdmin(context.user.email));
@@ -23,5 +31,9 @@ export default createEndpoint({
   const snapshot=snaps.find(r=>r.ownerId===issuer&&!!r.chain?.trim());
   if(!snapshot)return {allowed:false,message:'لا توجد نسخة نهائية لهذه الشهادة'};
   return {allowed:true,message:''};
+  };
+  if(!input.batch)return check(input.certificateId);
+  const decisions=Object.fromEntries(await Promise.all(ids.map(async id=>[id,await check(id)] as const)));
+  return {allowed:ids.every(id=>decisions[id].allowed),message:'',decisions};
  }
 });

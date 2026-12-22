@@ -70,8 +70,8 @@ function scheduleLayout(callback:()=>void,batch:boolean){
   return cancel;
 }
 export type BatchPreflight={certificateId:string;registrationNumber:string;expectedChain:string;expectedPreview:string;settings:FinalizeCertificateInputType['settings']};
-export type CertificateBatchControl={inspect:()=>Promise<BatchPreflight|null|undefined>;preview:()=>Promise<string>;capture:()=>Promise<string>};
-type Props = { batchControl?:React.Ref<CertificateBatchControl>;previewPalette?:{primaryColor:string;secondaryColor:string};readOnly?:boolean;cert: Cert; sanad?: Data['asaneed'][0]; shaykhName: string; onClose: () => void; onFinalized:(result:{chain:string;heading:string;formatting:string})=>void };
+export type CertificateBatchControl={inspect:()=>Promise<BatchPreflight|null|undefined>;preview:()=>Promise<string>;capture:()=>Promise<string|undefined>};
+type Props = { batchDecision?:{allowed:boolean;message:string};batchControl?:React.Ref<CertificateBatchControl>;previewPalette?:{primaryColor:string;secondaryColor:string};readOnly?:boolean;cert: Cert; sanad?: Data['asaneed'][0]; shaykhName: string; onClose: () => void; onFinalized:(result:{chain:string;heading:string;formatting:string})=>void };
 const hafs192 = '\uf5ab\uf5ac\uf5ad\uf5ae\uf5af';
 const hafs193 = '\uf5b0\uf5b1\uf5b2\uf5b3\uf5b4';
 const hadiths = [
@@ -267,7 +267,7 @@ const defaults:Record<Area,Typography> = {
   conclusion:{font:'KSA Regular',size:9,color:'primary'},
   shaykh:{font:'KSA Regular',size:17,color:'secondary'},
 };
-export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onFinalized,readOnly=false,previewPalette,batchControl }: Props) {
+export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onFinalized,readOnly=false,previewPalette,batchControl,batchDecision }: Props) {
   const isDraft=cert.publicationStatus==='draft';
   // Frozen opt-in: never reinterpret historical snapshots using a later style rule.
   const modernSanadEmphasis=isDraft||(()=>{try{return JSON.parse(cert.snapshotFormatting||'{}').sanadEmphasisVersion===1;}catch{return false;}})();
@@ -294,13 +294,13 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
         setDraftData(r);setPrintPermission('allowed');
       }).catch(e=>{if(live){setPrintPermission('blocked');setPrintMessage(e instanceof Error?e.message:'تعذرت معاينة هذه المسودة');}});
     }else{
-      certificatePrintAuthorization({certificateId:cert.id}).then(x=>{
+      (batchDecision?Promise.resolve(batchDecision):certificatePrintAuthorization({certificateId:cert.id})).then(x=>{
         if(!live)return;
         setPrintPermission(x.allowed?'allowed':'blocked');setPrintMessage(x.message);
       }).catch(()=>{if(live){setPrintPermission('blocked');setPrintMessage('تعذّر فتح هذه الشهادة النهائية.');}});
     }
     return()=>{live=false;};
-  },[cert.id,isDraft,previewAttempt]);
+  },[cert.id,isDraft,previewAttempt,batchDecision]);
   const activeSanad=isDraft&&draftData?{...(sanad||{id:cert.sanadId,title:'',qiraahName:'',shaykhId:cert.shaykhId}),chain:draftData.chain}:sanad;
   const readingMarker = activeSanad?.chain?.match(/^【بيان القراءة:([^】]+)】\s*/);
   const readingLabel = vocalizeReadingLabel(((!isDraft&&cert.snapshotHeading)||readingMarker?.[1]?.trim() || [cert.qiraahName?.trim(), activeSanad?.title?.trim()].filter((item, index, arr): item is string => Boolean(item) && arr.indexOf(item) === index).join(' '))
@@ -716,7 +716,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       if(!isDraft||!printArea.current||measureOverflow())throw Error('تعذرت معاينة المسودة');
       return captureDraftPage(printArea.current);
     },
-    capture:async()=>{const result=await inspectBatch();if(result===undefined||!printArea.current)throw Error('Certificate not ready');return captureBulkPage(printArea.current);}
+    capture:async()=>{const result=await inspectBatch();if(result===undefined)return undefined;if(!printArea.current)throw Error('Certificate not ready');return captureBulkPage(printArea.current);}
   }));
   const approveFinal=async()=>{
     if(readOnly||previewPalette||!isDraft||printPermission!=='allowed'||preparingIssuerArtwork)return;
