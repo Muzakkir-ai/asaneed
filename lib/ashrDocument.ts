@@ -19,7 +19,7 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
  // Replace only the first image in the pinned template (the frame).
  let html=template.replace(/(<img alt="" style="position:absolute;inset:0;width:100%;height:100%" src=")data:image\/svg\+xml;base64,[^"]+"/,(_,prefix)=>prefix+frameUrl('ashr-sd')+'"')
    .replaceAll('{{part}}',()=>parts.shift()!)
-   .replace('«تَحبِيرِ التَّيسِيرِ»','<span class="ashr-book-title" style="font-weight:700">$&</span>')
+   .replace('«تَحبِيرِ التَّيسِيرِ»','<span class="ashr-book-title" style="font-weight:700;color:var(--certificate-primary)">$&</span>')
    .replace('</strong>–،', '–</strong>،')
    .replace('</strong>.<br>وإنَّ الأخَ', '</strong>.'+tab+'وإنَّ الأخَ')
    .replace('.<br><span class="companions">', '.'+tab+'<span class="companions">')
