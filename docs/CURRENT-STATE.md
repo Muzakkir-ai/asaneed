@@ -1,3 +1,9 @@
+## Issued certificate spacing and amendments
+
+Production at `asaneed.vercel.app` was verified READY on `e162c754fb411448fc9b3a28db72d906a3644429` from `fix/issued-certificate-amendments`. It includes the spacing release `b7ef3ebcf289d2912ad968f284660e312b6e5e48`, based on the deployed issuer-footer release. Use the live deployment SHA when resuming. PR #227 alone predates that footer release.
+
+The renderer supports audited registration and palette amendments through the existing snapshot-bound revision records. Original issued snapshots remain the historical evidence. TypeScript, certificate layout unit tests, and the synthetic amendment test passed. A disposable database exercise covered the correction, rollback on a recipient mismatch, and duplicate execution. The production write confirmation expired twice. The subsequent read-only check found zero amendments on the selected certificates and their original numbers still in the verification index. The requested corrected production PDF is outstanding.
+
 ## Third-line choices — 22 December 2026
 
 Issuer 03 defaults to Kahf at 88% of name width and can select Dua at 68% in draft formatting. Both single and batch finalization freeze the selected asset. Issuer 04 uses the teaching line at 95% from the live catalog. Issuer 05 is unchanged. Fonts revision 6c6155bda17bf5dbdbfcf2631e61275b3dae874e includes the alternate 03/dua.svg. Keep this file available at future revisions. Footer-only revisions retain issued wording and settings.

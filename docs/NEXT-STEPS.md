@@ -1,3 +1,11 @@
+## Resume the approved issued-certificate correction
+
+Use the owner's private mapping for this operation. Recheck the production SHA, current revision records, issuer/year allocations, completion-date order, frozen reference colours, recipient links and public verification before submitting a write. If the approved state already exists, verify it and skip the write. Stop on partial or conflicting results.
+
+Coordinate the Supabase confirmation prompt with the owner. Apply the approved corrections as one transaction with a recovery backup, old/new number history, allocation and verification-index changes, recipient source-number updates, and snapshot-bound colour amendments. Preserve certificate IDs, verification tokens and original snapshots. The other issuer's review was read-only. Keep production identifiers, certificate contents, recipient information and backup contents out of Git and CI.
+
+After commit, read back the effective registrations and palettes, verify each original token and each corrected number, and confirm both recipient libraries. Reopen the issued certificates and generate a fresh PDF through the production renderer. Verify spacing before the closing prayer, footer clearance, registration and colours on the requested page. Previously downloaded PDFs require a new export.
+
 ## Additional shaykh readings
 
 Use اختيار الروايات to select full Ṣughrā, individual Ṣughrā riwāyāt or library-linked Kubrā. Approve a route in الكتب والطرق to include it for Kubrā-linked profiles. أسانيد هذه الرواية lists the basic/shared sanad and named alternatives. Use إضافة سند آخر لهذه الرواية to create an alternative. Check the updated riwayah save/cancel flow and reusable introduction/conclusion choices with real issuing accounts on mobile after release.
