@@ -47,6 +47,12 @@ export default createEndpoint({
       :sourceFormatting;
    }catch{}
   }
+  // A dedicated draft palette overrides only this certificate's reading colours.
+  const hex=z.string().regex(/^#[0-9a-fA-F]{6}$/);
+  const palette=z.object({primaryColor:hex,secondaryColor:hex}).safeParse(styleRecord.data?.draft?.certificatePalette);
+  if(palette.success){
+   formatting=JSON.stringify({...JSON.parse(formatting),palette:palette.data,appearanceDefaults:false});
+  }
   // Bind the mujeez identity to the certificate's actual issuer, never the viewer.
   const profile=profiles.records.find(p=>p.ownerId===(cert.additionalShaykh?'guest:'+cert.additionalShaykh:issuer));
   const guest=extraSheikhs.records.find(g=>g.id===cert.additionalShaykh);
