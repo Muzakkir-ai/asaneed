@@ -15,6 +15,7 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
  const date=row.completion_date;
  const parts=[...certificateDate(date,'islamic-umalqura',row.hijri_offset).split(' / '),...certificateDate(date,'gregory').split(' / ')];
  let html=template.replaceAll('{{part}}',()=>parts.shift()!)
+   .replace('</strong>.<br>وإنَّ الأخَ', '</strong>.<span style="display:inline-block;width:2em"></span>وإنَّ الأخَ')
    .replace('{{preview}}',issued?'':'<div id="draft">معاينة قبل الاعتماد</div>');
  if(row.issuer_code==='01'){
   if(!row.source_chain.includes('أحمد الله الكريم القاسمي')||!row.source_chain.includes('إبراهيم بن سعد المصري'))throw Error('راجع سند المجيز');
