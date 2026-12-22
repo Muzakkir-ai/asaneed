@@ -239,7 +239,7 @@ function renderSanadWithConclusion(text: string, primaryColor: string, secondary
     }
     const after=part.slice(cursor);
     if(after)pieces.push(<span key={`${i}-tail`}>{renderSanadText(after,primaryColor,secondaryColor,phrases,modernQiraat)}</span>);
-    return <div className="certificate-sanad-paragraph" style={{marginBlockEnd:"calc(var(--certificate-paragraph-gap) * var(--paragraph-fit, 1))",textIndent:"var(--certificate-first-indent)",textAlign:'var(--certificate-alignment, justify)' as React.CSSProperties['textAlign'],textAlignLast:'var(--certificate-last-alignment, var(--certificate-alignment, right))' as React.CSSProperties['textAlignLast']}} key={i}>{pieces.length?pieces:renderSanadText(part,primaryColor,secondaryColor,phrases,modernQiraat)}</div>;
+    return <div className="certificate-sanad-paragraph" style={{marginBlockEnd:"calc(var(--certificate-paragraph-gap) * var(--paragraph-fit, 1))",textIndent:/^(?:الحمد لله|أما بعد)/u.test(part.trimStart())?"max(2em, var(--certificate-first-indent, 0mm))":"var(--certificate-first-indent)",textAlign:'var(--certificate-alignment, justify)' as React.CSSProperties['textAlign'],textAlignLast:'var(--certificate-last-alignment, var(--certificate-alignment, right))' as React.CSSProperties['textAlignLast']}} key={i}>{pieces.length?pieces:renderSanadText(part,primaryColor,secondaryColor,phrases,modernQiraat)}</div>;
   });
   const closingIndex = modernQiraat?qiraatConclusionStart(text):text.lastIndexOf('هذا، وأوصيه');
   if (closingIndex < 0) return <>{paragraphs(text)}</>;
@@ -356,7 +356,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const correctedRevision=!matnDocument&&!isDraft&&documentFormatting?.renderRevision===1;
   const modernQiraat=!matnDocument&&(isDraft||documentFormatting?.qiraatFormattingVersion===2);
   const sanadIssuerName=(isDraft?draftData?.sanadIssuerName:snapshotDetails?.sanadIssuerName)||footerName;
-  const sanadBody = activeSanad?.chain ? highlightCertificateNames(currentLicenseText(zakaNisba(issuerWording(activeSanad.chain))).replace(/^【بيان القراءة:[^】]+】\s*/, ''),sanadIssuerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,modernSanadEmphasis,modernQiraat) : undefined;
+  const sanadBody = activeSanad?.chain ? highlightCertificateNames(currentLicenseText(zakaNisba(issuerWording(activeSanad.chain).replace(/mujaaz فقد (?=قرأ عليَّ القرآن)/u,'mujaaz ').replaceAll('،،','،'))).replace(/^【بيان القراءة:[^】]+】\s*/, ''),sanadIssuerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,modernSanadEmphasis,modernQiraat) : undefined;
   const hijriDate=certificateDate(cert.completionDate,'islamic-umalqura',cert.hijriDayOffset);
   const gregorianDate=certificateDate(cert.completionDate,'gregory');
   const [borderColor,setBorderColor]=useState('#926e35');
