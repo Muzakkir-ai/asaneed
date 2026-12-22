@@ -1,4 +1,10 @@
+## Received teacher introduction — 22 December 2026
+
+Migration 20261222010535 is live. Standard linked certificates with an empty transmission may use the unique فأخبرته أني قرأت على الشيخ introduction followed by the complete saved bridge. The original prefix is checked against the immutable certificate before converting the introduction to عن. Receipt remains idempotent. Tested double delivery in rollback, verified both eligible saved holdings after delivery, and ran the ordered-sanads fixtures. No authenticated live issuance was performed.
+
 ## Draft cleanup, export order and Nāfiʿ — 22 December 2026
+
+PR #224 deployed at 1284cd242d5076cce7d1275d2d805b5b2caa20ed. Verified production alias READY and /studio HTTP 200.
 
 Migration 20261222004833 is live. Deleting a draft retires its last disposable generated sanad. Originals, legacy records, shared sanads and reusable preparations are retained. New generated outputs carry an explicit marker. The rollback-only cleanup suite passed before and after migration.
 
