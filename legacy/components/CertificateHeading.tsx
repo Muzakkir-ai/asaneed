@@ -1,3 +1,4 @@
+import {readingOpticalScale,routeGapReduction} from '../lib/readingOpticalScale';
 import {MatnHeadingPreview} from './MatnHeadingControls';
 import MatnHeading from './MatnHeading';
 import type {MatnHeadingSettings} from '../lib/matnPresentation';
@@ -44,11 +45,14 @@ const CertificateHeading=forwardRef<HTMLDivElement,Props>(function CertificateHe
   }}/> }
   {book?(second?bookSvg(second,secondary):null):heading&&(pieces?
    <div className="certificate-reading-svg-line" role="img" aria-label={heading} dir="rtl"
-    style={qiraatSettings?{marginTop:`${(qiraatSettings.riwayahGapMm??2)+(qiraatSettings.riwayahOffsetMm??0)}mm`}:undefined}>
-    {pieces.map((glyph,index)=><span key={glyph+'-'+index} aria-hidden="true" className="certificate-reading-svg-piece" style={{
-     width:`${riwayahSvgWidthMm(glyph,artwork,artworkBase??assetBase())*secondHeight/RIWAYAH_SVG_HEIGHT_MM}mm`,
-     height:`${secondHeight}mm`,WebkitMaskImage:`url("${riwayahSvgUrl(glyph,artworkBase)}")`,
-     maskImage:`url("${riwayahSvgUrl(glyph,artworkBase)}")`}}/>)}
+    style={{height:secondHeight+"mm",marginTop:qiraatSettings?`${(qiraatSettings.riwayahGapMm??2)+(qiraatSettings.riwayahOffsetMm??0)}mm`:undefined}}>
+    {pieces.map((glyph,index)=>{
+     const factor=readingOpticalScale(glyph);
+     return <span key={glyph+'-'+index} aria-hidden="true" className="certificate-reading-svg-piece" style={{
+     width:`${riwayahSvgWidthMm(glyph,artwork,artworkBase??assetBase())*secondHeight*factor/RIWAYAH_SVG_HEIGHT_MM}mm`,
+     height:`${secondHeight*factor}mm`,position:"relative",top:`${(1-factor)*secondHeight*0.09}mm`,WebkitMaskImage:`url("${riwayahSvgUrl(glyph,artworkBase)}")`,
+     '--route-gap-adjustment':`${-secondHeight*routeGapReduction(glyph)}mm`,
+     maskImage:`url("${riwayahSvgUrl(glyph,artworkBase)}")`} as CSSProperties}/>;})}
    </div>:<div className="certificate-reading-label" style={{fontFamily:"'Sakkal Kitab',serif",fontSize:'11pt',color:secondary,...readingStyle,
     ...(qiraatSettings?{marginTop:`${(qiraatSettings.riwayahGapMm??2)+(qiraatSettings.riwayahOffsetMm??0)}mm`}:{}),
    }} dir="rtl">{sakkalPrintNodes(readingLine(heading),!readingStyle?.fontFamily||readingStyle.fontFamily.includes('Sakkal Kitab'))}</div>)}
