@@ -746,11 +746,12 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
           {frame.pending&&<span role="status">{frame.error?<><span>تعذر تحميل إطار الشهادة</span> <Button variant="outline" size="sm" onClick={frame.retry}>إعادة المحاولة</Button></>:'جارٍ تجهيز إطار الشهادة…'}</span>}
           {hasIssuerSignature&&signatureStatus!=='ready'&&<span role="status" className="text-sm">{signatureStatus==='error'?<>تعذر تحميل توقيع المجيز <Button variant="outline" size="sm" onClick={()=>setSignatureRetry(v=>v+1)}>إعادة المحاولة</Button></>:'جارٍ تجهيز توقيع المجيز...'}</span>}
           {hasNumberedArtwork&&issuerArtStatus!=='ready'&&<span role="status" className="text-sm">{issuerArtStatus==='error'?<><span>تعذر تجهيز رسم المجيز للطباعة.</span><Button variant="outline" size="sm" onClick={()=>setIssuerArtRetry(v=>v+1)}>إعادة المحاولة</Button></>:'جارٍ تجهيز رسم المجيز للطباعة…'}</span>}
-          {isDraft&&<Button variant="default" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={()=>void savePdf()}>{exporting?'جارٍ التحضير…':'معاينة PDF بدون اعتماد'}</Button>}
+          {isDraft&&<Button variant="default" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={()=>void savePdf()}>{exporting?'جارٍ التحضير…':'معاينة PDF متجه بدون اعتماد'}</Button>}
+          {isDraft&&<Button variant="outline" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={()=>void savePdf(true)}>معاينة PDF مصوّر</Button>}
           {isDraft?<Button disabled={readOnly||!!previewPalette||preparingIssuerArtwork||finalizing||overflow||!layoutChecked} onClick={()=>setConfirmFinal(true)}><CheckCircle2 className="h-4 w-4 me-2"/> {readOnly||previewPalette?'معاينة للقراءة فقط':'اعتماد نهائي'}</Button>:<>
             <Button disabled={preparingIssuerArtwork||overflow||!layoutChecked} onClick={printCertificate}><Printer className="h-4 w-4 me-2"/> طباعة</Button>
             <Button variant="secondary" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={()=>void savePdf()}>{exporting?'جارٍ التحضير…':'حفظ PDF متجه'}</Button>
-            <Button variant="outline" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={()=>void savePdf(true)}>PDF مصوّر</Button>
+            <Button variant="outline" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={()=>void savePdf(true)}>PDF مصوّر بدقة عالية</Button>
           </>}
         </div>
       </div>

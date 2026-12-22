@@ -1,5 +1,7 @@
 import {vectorPage} from '../lib/vectorPage';
-import {shareBatchFile} from '../lib/bulkCertificateFiles';
+import {inspectAward} from '../lib/bulkAshr';
+import {PDFDocument} from 'pdf-lib';
+import {addA4Page,shareBatchFile} from '../lib/bulkCertificateFiles';
 import {useEffect,useState,useRef} from 'react';
 import {Button} from '@project/components/ui/button';
 
@@ -46,11 +48,18 @@ export default function AshrAwards({close}:{close:()=>void}){
    if(frame.current===el)setReady(true);
   }catch{setError('تعذر تحميل الخطوط أو الزخرفة. أعد فتح المعاينة.')}
  }
- async function download(){
+ async function download(image=false){
   const paper=frame.current?.contentDocument?.getElementById('paper');
-  if(!paper||!preview?.issued||!ready)return;
+  if(!paper||!preview?.issued||!ready||!selected)return;
   setBusy(true);setError('');
-  try{await shareBatchFile(await vectorPage(paper),'ashr-'+selected?.name+'.pdf','application/pdf')}
+  try{
+   if(image){
+    const png=await inspectAward(selected.issuer,selected.student,true,false);
+    if(typeof png!=='string')throw Error('تعذّر تجهيز الصورة');
+    const pdf=await PDFDocument.create();await addA4Page(pdf,png);
+    await shareBatchFile(await pdf.save(),'ashr-image-'+selected.name+'.pdf','application/pdf');
+   }else await shareBatchFile(await vectorPage(paper),'ashr-vector-'+selected.name+'.pdf','application/pdf');
+  }
   catch(e){setError(e instanceof Error?e.message:'تعذّر إنشاء الملف')}
   finally{setBusy(false)}
  }
@@ -71,7 +80,7 @@ export default function AshrAwards({close}:{close:()=>void}){
   {selected&&preview&&<>
    <p>{selected.name} · {selected.teacher} · <bdi>{selected.date}</bdi></p>
    <div style={{overflow:'auto'}}><iframe ref={frame} key={preview.issued?'issued':'preview'} title="إجازة العشر" sandbox="allow-same-origin allow-modals" style={{width:1124,height:796,border:0,maxWidth:'none'}} srcDoc={preview.html} onLoad={e=>void inspect(e.currentTarget)}/></div>
-   {preview.issued?<><Button disabled={!ready||busy} onClick={download}>حفظ PDF متجه</Button> <Button disabled={!ready||busy} onClick={()=>frame.current?.contentWindow?.print()}>طباعة الإجازة المعتمدة</Button></>:<>
+   {preview.issued?<><Button disabled={!ready||busy} onClick={()=>void download()}>حفظ PDF متجه</Button> <Button variant="outline" disabled={!ready||busy} onClick={()=>void download(true)}>PDF مصوّر بدقة عالية</Button> <Button disabled={!ready||busy} onClick={()=>frame.current?.contentWindow?.print()}>طباعة الإجازة المعتمدة</Button></>:<>
     <label className="block"><input type="checkbox" checked={checked} onChange={e=>confirm(e.target.checked)}/> أقرّ بصحة السند واسم الطالب وتاريخ الإتمام وإتمام إحدى عشرة ختمة مع هذا المجيز. الاعتماد نهائي.</label>
     <Button disabled={busy||!ready||!checked} onClick={()=>open(selected,true)}>اعتماد إجازة العشر وإصدارها</Button>
    </>}

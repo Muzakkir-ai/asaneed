@@ -196,7 +196,7 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
    setProgress(p=>p+1);
   }
   checkCancelled();
-  const file=combined?{bytes:await combined.save(),name:'asaneed-certificates.pdf',type:'application/pdf'}:{bytes:makePdfZip(files),name:'asaneed-certificates.zip',type:'application/zip'};
+  const file=combined?{bytes:await combined.save(),name:vector?'asaneed-vector.pdf':'asaneed-image.pdf',type:'application/pdf'}:{bytes:makePdfZip(files),name:vector?'asaneed-vector.zip':'asaneed-image.zip',type:'application/zip'};
   checkCancelled();setReadyFile(file);
  });
  return <section dir="rtl" className="space-y-4 rounded-xl border bg-card p-4">
