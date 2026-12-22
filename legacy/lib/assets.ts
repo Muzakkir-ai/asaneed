@@ -39,6 +39,10 @@ export function applyAssets(repository: string, branch: string, revision = '',ca
     `${sel}{-webkit-mask-image:url('${base}/svg/${file}');mask-image:url('${base}/svg/${file}');${extra}}`;
   el.textContent = [
     fonts,
+    ".certificate-print-screen .certificate-verse-inline .certificate-verse-bracket,.zite-app .certificate-print-screen .certificate-verse-bracket{font-family:Traditional Arabic,CTraditional Arabic,serif!important}",
+    // Display-only QCF4 mapping, also available for snapshots pinned before these fonts.
+    ...[29,34].map(n=>`@font-face{font-family:'Hafs${n}';src:url('/api/certificate-assets/27824694b9d6e22ba5107cacb158f006eacc85a6/fonts/QCF4_Hafs_${n}_W.ttf') format('truetype');font-weight:400;font-display:swap;}`),
+    ".certificate-print-screen .certificate-qcf.hafs29{font-family:'Hafs29' !important;direction:rtl;unicode-bidi:bidi-override;}",
     mask('.certificate-ornament', 'border-black.svg', ''),
     mask('.certificate-basmalah-svg', 'basmalah.svg', ''),
     mask('.certificate-ijazah-svg', 'ijazah.svg', ''),

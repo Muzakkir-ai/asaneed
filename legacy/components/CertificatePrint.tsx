@@ -66,7 +66,6 @@ function scheduleLayout(callback:()=>void,batch:boolean){
 export type BatchPreflight={certificateId:string;registrationNumber:string;expectedChain:string;expectedPreview:string;settings:FinalizeCertificateInputType['settings']};
 export type CertificateBatchControl={inspect:()=>Promise<BatchPreflight|null|undefined>;preview:()=>Promise<string>;capture:()=>Promise<string>};
 type Props = { batchControl?:React.Ref<CertificateBatchControl>;previewPalette?:{primaryColor:string;secondaryColor:string};readOnly?:boolean;cert: Cert; sanad?: Data['asaneed'][0]; shaykhName: string; onClose: () => void; onFinalized:(result:{chain:string;heading:string;formatting:string})=>void };
-const quranicVerse = 'ﲃﲄﲅﲆ۞ﲈﲉﲊﲋ۞';
 const hadiths = [
   '«خَيرُكُم مَن تَعَلَّم القُرآنَ وَعَلَّمَهُ»',
   '«إِنَّ هَذَا القُرآنَ أُنْزِلَ عَلى سَبعَةِ أَحرُفٍ؛ فَاقرَؤُوا مَا تَيَسَّرَ مِنهُ»',
@@ -75,9 +74,7 @@ const versePattern = /﴿\s*ﲃﲄﲅﲆ۞ﲈﲉﲊﲋ۞\s*﴾|ﲃﲄﲅﲆ۞ﲈ
 const styledPartsPattern = /(﴿\s*ﲃﲄﲅﲆ۞ﲈﲉﲊﲋ۞\s*﴾|ﲃﲄﲅﲆ۞ﲈﲉﲊﲋ۞|ﲃﲄﲅﲆ|ﲈﲉﲊﲋ|﴿|﴾|«خَيرُكُم مَن تَعَلَّم القُرآنَ وَعَلَّمَهُ»|«إِنَّ هَذَا القُرآنَ أُنْزِلَ عَلى سَبعَةِ أَحرُفٍ؛ فَاقرَؤُوا مَا تَيَسَّرَ مِنهُ»|ﷺ|صلى الله عليه وسلم|\(\s*ح\s*\)|(?<![A-Za-z])[bcjkhn](?![A-Za-z]))/g;
 const tolerantHadithPattern=(phrase:string)=>[...plainQiraat(phrase)].map(ch=>ch.replace(/[.*+?^{}()|[\]\\]/g,match=>'\\'+match)+(/[\u0621-\u064a]/u.test(ch)?'[\\u064b-\\u065f\\u0670\\u0640]*':'')).join('');
 const styledPartsPatternV2=new RegExp(hadiths.reduce((pattern,h)=>pattern.replace(h,()=>tolerantHadithPattern(h)),styledPartsPattern.source),'gu');
-const renderQuranGlyphs = (verse: string) => verse.split(/(۞)/g).map((part, i) =>
-  part === '۞' ? <span key={i} className="certificate-ayah-marker">{part}</span> : <span key={i} className="certificate-qcf">{part}</span>
-);
+
 /** Render the first two letters of بِرِوَايَةِ as independently shaped
  *  Sakkal Kitab presentation-form glyphs, without altering saved sanad text.
  *  Retain the attached vowels and leave وَايَةِ at its natural font spacing. */
@@ -205,8 +202,8 @@ function renderSanadText(text: string, primaryColor: string, secondaryColor: str
   }
 
   return text.split(modernQiraat?styledPartsPatternV2:styledPartsPattern).map((part, i) => {
-    if (part==='ﲃﲄﲅﲆ'||part==='ﲈﲉﲊﲋ') return <span key={i} className="certificate-qcf" style={{fontFamily:'QCF2',fontSize:'calc(9.9pt * var(--certificate-text-scale, 1))',color:primaryColor}}>{part}</span>;
-    if (versePattern.test(part)) return <span key={i} className="certificate-verse-inline" style={{color:primaryColor}}><span className="certificate-verse-bracket" style={{fontFamily:'Traditional Arabic',fontSize:'calc(8.8pt * var(--certificate-text-scale, 1))',color:primaryColor}}>﴿</span>{renderQuranGlyphs(quranicVerse)}<span className="certificate-verse-bracket" style={{fontFamily:'Traditional Arabic',fontSize:'calc(8.8pt * var(--certificate-text-scale, 1))',color:primaryColor}}>﴾</span></span>;
+    if (part==='ﲃﲄﲅﲆ'||part==='ﲈﲉﲊﲋ') return <bdo key={i} dir="rtl" className="certificate-qcf hafs29" style={{color:primaryColor}}>{(part==='ﲃﲄﲅﲆ'?hafs192:hafs193).slice(0,-1)}</bdo>;
+    if (versePattern.test(part)) return <span key={i} className="certificate-verse-inline" style={{color:primaryColor}}><span className="certificate-verse-bracket" style={{fontFamily:'Traditional Arabic',fontSize:'calc(8.8pt * var(--certificate-text-scale, 1))',color:primaryColor}}>﴿</span><bdo dir="rtl" className="certificate-qcf hafs29">{hafs192+hafs193}</bdo><span className="certificate-verse-bracket" style={{fontFamily:'Traditional Arabic',fontSize:'calc(8.8pt * var(--certificate-text-scale, 1))',color:primaryColor}}>﴾</span></span>;
     if(part==='﴿'||part==='﴾')return <span key={i} className="certificate-verse-bracket" style={{fontFamily:'Traditional Arabic',fontSize:'calc(8.8pt * var(--certificate-text-scale, 1))',color:primaryColor}}>{part}</span>;
     if (hadiths.includes(part)||(modernQiraat&&hadiths.some(h=>plainQiraat(h)===plainQiraat(part)))) return <span key={i} className="certificate-hadith" style={{color:primaryColor,fontFamily:"'Sakkal Kitab', serif",fontWeight:700,fontSynthesis:'none'}}>{part}</span>;
     if (/^\(\s*ح\s*\)$/.test(part)) return <span key={i} className="certificate-route-switch" style={{color:secondaryColor}}>{part}</span>;
@@ -671,7 +668,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     for(const node of Array.from(page.querySelectorAll<HTMLElement>('*'))){
       if(!node.textContent?.trim()||node.children.length)continue;
       const style=getComputedStyle(node),family=style.fontFamily.split(',')[0].replace(/['"]/g,'').trim();
-      if(['KSA Regular','Sakkal Kitab','Majalla','Bahij Muna','DigitalKhattV2','QCF2','KFGQPC Symbols'].includes(family))fonts.add(style.fontWeight+' 12px "'+family+'"');
+      if(['KSA Regular','Sakkal Kitab','Majalla','Bahij Muna','DigitalKhattV2','QCF2','Hafs29','Hafs34','KFGQPC Symbols'].includes(family))fonts.add(style.fontWeight+' 12px "'+family+'"');
     }
     for(const font of fonts){const loaded=await document.fonts.load(font);if(!loaded.length||loaded.some(f=>f.status!=='loaded'))throw Error('تعذر تحميل خط الشهادة: '+font);}
     await Promise.all(Array.from(page.querySelectorAll('img')).map(img=>img.decode()));
