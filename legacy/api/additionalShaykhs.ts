@@ -36,7 +36,7 @@ export default createEndpoint({
    action:z.enum(['list','save','saveShared','issue']).default('list'),continuationId:z.string().uuid().nullable().optional(),id:z.string().optional(),
    name:z.string().optional(),qualification:z.string().optional(),teachingRole:z.string().optional(),
    madrasaName:z.string().optional(),madrasaPlace:z.string().optional(),
-   libraryKubra:z.boolean().optional(),kubraSanadMode:kubraSanadMode.optional(),individualSughra:z.boolean().optional(),sanadScope:z.enum(['sughra','kubra']).optional(),personalSanadId:z.string().uuid().optional(),personalSanadIds:orderedSanadIds.optional(),previewOnly:z.boolean().optional(),readinessOnly:z.boolean().optional(),sharedSughraSanad:z.boolean().optional(),personalPersonIds:z.array(z.string().uuid()).max(100).optional(),personalChain:z.string().optional(),junction:z.enum(['ubaydi','jazari']).optional(),
+   libraryKubra:z.boolean().optional(),kubraSanadMode:kubraSanadMode.optional(),individualSughra:z.boolean().optional(),sanadScope:z.enum(['sughra','kubra']).optional(),personalSanadId:z.string().uuid().optional(),personalSanadIds:orderedSanadIds.optional(),separateDrafts:z.boolean().optional(),previewOnly:z.boolean().optional(),readinessOnly:z.boolean().optional(),sharedSughraSanad:z.boolean().optional(),personalPersonIds:z.array(z.string().uuid()).max(100).optional(),personalChain:z.string().optional(),junction:z.enum(['ubaydi','jazari']).optional(),
    readings:z.array(choice).optional(),email:z.string().email().or(z.literal('')).optional(),mutoon:z.array(matn).max(100).optional(),
    tariqNumber:z.string().regex(/^[0-9]{2,4}$/).or(z.literal('')).default(''),qariId:z.string().optional(),rawi:z.string().optional(),studentName:z.string().optional(),studentId:z.string().uuid().optional(),createStudent:z.boolean().optional(),
    completionDate:z.string().optional(),hijriDayOffset:z.number().int().min(-2).max(2).optional(),notes:z.string().max(10000).optional(),
@@ -134,8 +134,8 @@ export default createEndpoint({
    const wording=shared.find(x=>x.title==='كلمات الإجازة'&&x.sectionType==='wording')||shared.find(x=>x.sectionType==='wording');
    const {records:holdings}=await zite.ijazahHoldings.findAll({filters:{ownerId:'guest:'+guest.id},limit:2000});
    let continuationLibrary:ReturnType<typeof loadBuilderLibrary>|undefined;
-   // Validate both riwayat before creating either draft.
-   const entries=await Promise.all(rawis.map(async rawi=>{
+   if(input.separateDrafts&&(!input.personalSanadIds||input.personalSanadIds.length<2||!input.rawi||input.previewOnly&&!input.readinessOnly))throw Error('اختر سندين أو أكثر لرواية واحدة');
+   const entries=(await Promise.all(rawis.map(async rawi=>{
     const sourceIds=input.personalSanadIds??(input.personalSanadId?[input.personalSanadId]:undefined);
     const defaultSource:additionalShaykhReadingSanadsRow={id:guest.id,shaykhId:guest.id,qariId:imam.id,rawi};
     const variants=sourceIds?resolveOrderedSanads(sourceIds,[...specific,defaultSource],r=>r.shaykhId===guest.id&&r.qariId===imam.id&&r.rawi===rawi&&(r.id===guest.id?!!input.personalSanadIds:!!r.variantName&&!r.tariqNumber)):[undefined];
@@ -186,14 +186,17 @@ export default createEndpoint({
      return {holding:assemblyHolding,branch,tariqName:catalogRoute?.tariqName||selected?.tariqName||'',bookAuthor:preview?.author||selected?.bookAuthor||'',routeSource:preview?.sources.join('، ')||selected?.routeSource||''};
     }));
     const sections=all.filter(x=>!x.ownerId||x.ownerId==='guest:'+guest.id).map(x=>({id:x.id,title:x.title||'',sectionType:x.sectionType||'',body:x.body||'',formatting:x.formatting||''}));
-    const first=sources[0];
-    const assembled=input.personalSanadIds?await assembleOrderedSanads(sources,sections,library??undefined):await assembleHoldingIjazah(first.holding,sections,library??undefined);
+    // Split only selected holdings. Internal branches belong to their source.
+    return Promise.all((input.separateDrafts?sources.map(source=>[source]):[sources]).map(async group=>{
+    const first=group[0];
+    const assembled=input.personalSanadIds?await assembleOrderedSanads(group,sections,library??undefined):await assembleHoldingIjazah(first.holding,sections,library??undefined);
     if(assembled.missing.length||!assembled.chain)throw new Error('Incomplete sanad: '+assembled.missing.join('، '));
     assembled.chain=issuerWording(assembled.chain,guest.issuerCode);
-    const orderedSanads:OrderedSanadProvenance|undefined=input.personalSanadIds?{version:1,kind:'additional',qariId:imam.id,rawi,branches:sources.map(s=>s.branch)}:undefined;
+    const orderedSanads:OrderedSanadProvenance|undefined=input.personalSanadIds?{version:1,kind:'additional',qariId:imam.id,rawi,branches:group.map(s=>s.branch)}:undefined;
     const {holding,tariqName,bookAuthor,routeSource}=first;
     return {rawi,assembled,previewBranches:input.previewOnly&&!input.readinessOnly?sources.map(s=>({...s.branch,narratorCount:sanadNarratorCount(s.holding,s.branch,sections)})):undefined,orderedSanads,unifiedHolding:!orderedSanads&&holding.unifiedSanad?holding:undefined,tariqName,bookAuthor,routeSource};
-   }));
+    }));
+   }))).flat();
    if(input.readinessOnly)return {sheikhs:[],ready:true as const};
    if(input.previewOnly)return {sheikhs:[],preview:{chain:entries[0].assembled.chain,branches:entries[0].previewBranches!}};
    const created:{certificateId:string;sanadId:string;snapshotId:string}[]=[];   try{

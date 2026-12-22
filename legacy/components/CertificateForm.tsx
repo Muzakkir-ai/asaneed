@@ -167,6 +167,10 @@ export default function CertificateForm({ fixedIssuer=false,onBack,selectedIssue
     id,(orderedSelection?.key===selectionKey&&orderedSelection.teachers?.[id])||lanes.map(l=>l.teacher),
   ])):undefined;
   const needsSanadSelection=!cert&&(guestOptions.length>0||holdingOptions.length>1);
+  const [splitKey,setSplitKey]=useState('');
+  const batchKey=JSON.stringify([selectionKey,orderedIds]);
+  const canSplit=!cert&&isGuest&&guestOptions.length>0&&orderedIds.length>1;
+  const separateDrafts=canSplit&&splitKey===batchKey;
   const explicitOrder=(!!teacherChoices||orderedSelection?.key===selectionKey)&&orderedIds.length>0;
   const guestTariq=readingScope==='sughra'&&orderedIds.some(id=>id!==selectedGuestId)?'':selectedGuestRoute?.tariqNumber||selectedTariq;
   const previewOrder=async()=>{
@@ -193,7 +197,7 @@ export default function CertificateForm({ fixedIssuer=false,onBack,selectedIssue
   }
 
   const [readinessAttempt,setReadinessAttempt]=useState(0);
-  const readinessKey=JSON.stringify([teacherChoices,selectionKey,guestTariq,explicitOrder?orderedIds:[],selectedGuest?.id,baseHolding?.id,guestAttempt,holdingsAttempt,readinessAttempt]);
+  const readinessKey=JSON.stringify([separateDrafts,teacherChoices,selectionKey,guestTariq,explicitOrder?orderedIds:[],selectedGuest?.id,baseHolding?.id,guestAttempt,holdingsAttempt,readinessAttempt]);
   const [readiness,setReadiness]=useState<{key:string;state:'checking'|'ready'|'error';message?:string}>();
 
   const requiresReadiness=!cert&&!!form.sanadId&&(isGuest||choosingQiraah||form.sanadId.startsWith('holding:'));
@@ -204,7 +208,7 @@ export default function CertificateForm({ fixedIssuer=false,onBack,selectedIssue
     const check=async()=>{
       if(isGuest){
         const full=form.sanadId.startsWith('guest-qiraah:');
-        const result=await additionalShaykhs({action:'issue',readinessOnly:true,previewOnly:true,id:selectedGuestId,qariId:full?form.sanadId.slice('guest-qiraah:'.length):alternativeQari,rawi:full?undefined:alternativeRawi,tariqNumber:guestTariq,personalSanadIds:explicitOrder?orderedIds:undefined});
+        const result=await additionalShaykhs({action:'issue',separateDrafts,readinessOnly:true,previewOnly:true,id:selectedGuestId,qariId:full?form.sanadId.slice('guest-qiraah:'.length):alternativeQari,rawi:full?undefined:alternativeRawi,tariqNumber:guestTariq,personalSanadIds:explicitOrder?orderedIds:undefined});
         if(!result.ready)throw Error('حدّث الصفحة لإعادة التحقق من السند');
       }else if(choosingQiraah){
         const result=await issueQiraah({readinessOnly:true,qariId:form.sanadId.slice('qiraah:'.length),tariqNumber:selectedTariq,ownerId:form.shaykhId,studentName:'',completionDate:'',notes:''});
@@ -244,9 +248,9 @@ export default function CertificateForm({ fixedIssuer=false,onBack,selectedIssue
         const split=parsedChoice.indexOf(':');
         const qariId=full?parsedChoice:parsedChoice.slice(0,split);
         const rawi=full?undefined:decodeURIComponent(parsedChoice.slice(split+1));
-        await additionalShaykhs({action:'issue',personalSanadIds:explicitOrder?orderedIds:undefined,tariqNumber:guestTariq,id:selectedGuest.id,qariId,rawi,
+        await additionalShaykhs({action:'issue',separateDrafts,personalSanadIds:explicitOrder?orderedIds:undefined,tariqNumber:guestTariq,id:selectedGuest.id,qariId,rawi,
           studentName:form.studentName,studentId:form.studentId,createStudent:form.createStudent,completionDate:form.completionDate,hijriDayOffset:form.hijriDayOffset,notes:form.notes});
-        toast.success(full?'تم حفظ مسودتين للروايتين بتاريخ واحد':'تم إنشاء مسودة الشهادة باسم المُجيز المختار');
+        toast.success(separateDrafts?'تم إنشاء مسودات مستقلة بعدد '+orderedIds.length:full?'تم حفظ مسودتين للروايتين بتاريخ واحد':'تم إنشاء مسودة الشهادة باسم المُجيز المختار');
         onSaved();
         return;
       }
@@ -351,7 +355,11 @@ export default function CertificateForm({ fixedIssuer=false,onBack,selectedIssue
                 </label>)}
               </fieldset>;
             })}
-            {orderedIds.length>0&&<OrderedSanadPreviewPanel key={JSON.stringify([selectionKey,orderedIds,teacherChoices])} load={previewOrder} disabled={saving}/>}
+            {canSplit&&<label><input type="checkbox" checked={separateDrafts} disabled={saving} onChange={e=>setSplitKey(e.target.checked?batchKey:'')}/> إنشاء مسودة مستقلة برقم خاص لكل سند ({orderedIds.length}) بدل دمج الأسانيد</label>}
+            {separateDrafts&&<><p>تبقى فروع كل سند معًا. بعد الاعتماد، اختر ملفات PDF منفصلة (ZIP) من إدارة الشهادات.</p>
+              {orderedIds.map(id=><OrderedSanadPreviewPanel key={batchKey+id} disabled={saving} buttonLabel={'معاينة '+guestOptions.find(option=>option.id===id)?.name} load={async()=>(await additionalShaykhs({action:'issue',previewOnly:true,id:selectedGuestId,qariId:alternativeQari,rawi:alternativeRawi,tariqNumber:guestTariq,personalSanadIds:[id]})).preview}/> )}
+            </>}
+            {!separateDrafts&&orderedIds.length>0&&<OrderedSanadPreviewPanel key={JSON.stringify([selectionKey,orderedIds,teacherChoices])} load={previewOrder} disabled={saving}/>}
           </>}
           {cert?.publicationStatus==='draft'&&<OrderedSanadPreviewPanel key={cert.id} buttonLabel="معاينة السند المحفوظ في المسودة" load={async()=>{
             const saved=await certificateDraftPreview({certificateId:cert.id});
