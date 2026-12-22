@@ -1,3 +1,4 @@
+import {issuerLicense} from '../lib/issuerLicense';
 import {certificatePersonalName} from '../lib/sakkalName';
 import {currentLicenseText} from '../lib/ijazahWordingRanges';
 import {zakaNisba} from '../lib/zakaNisba';
@@ -357,7 +358,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const correctedRevision=!matnDocument&&!isDraft&&documentFormatting?.renderRevision===1;
   const modernQiraat=!matnDocument&&(isDraft||documentFormatting?.qiraatFormattingVersion===2);
   const sanadIssuerName=(isDraft?draftData?.sanadIssuerName:snapshotDetails?.sanadIssuerName)||footerName;
-  const sanadBody = activeSanad?.chain ? highlightCertificateNames(currentLicenseText(zakaNisba(issuerWording(activeSanad.chain).replace(/mujaaz فقد (?=قرأ عليَّ القرآن)/u,'mujaaz ').replaceAll('،،','،'))).replace(/^【بيان القراءة:[^】]+】\s*/, ''),sanadIssuerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,modernSanadEmphasis,modernQiraat) : undefined;
+  const sanadBody = activeSanad?.chain ? highlightCertificateNames(currentLicenseText(zakaNisba(issuerWording(matnDocument?activeSanad.chain:issuerLicense(activeSanad.chain,cert.registrationNumber?.slice(2,4)||issuerNumber)).replace(/mujaaz فقد (?=قرأ عليَّ القرآن)/u,'mujaaz ').replaceAll('،،','،'))).replace(/^【بيان القراءة:[^】]+】\s*/, ''),sanadIssuerName,cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,modernSanadEmphasis,modernQiraat) : undefined;
   const hijriDate=certificateDate(cert.completionDate,'islamic-umalqura',cert.hijriDayOffset);
   const gregorianDate=certificateDate(cert.completionDate,'gregory');
   const [borderColor,setBorderColor]=useState('#926e35');

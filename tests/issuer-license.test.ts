@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {issuerLicense} from '../legacy/lib/issuerLicense';
+const base='أما بعد! فيقول راجي عفو ربّه الكريم mujeez لما فتح الله على mujaaz، واستجازني، فَأَجَزتُهُ بَعدَ مَا رَأَيتُهُ أَهلًا لِذَلِكَ بِأَن يَقرَأَ وَيُقرِئَ فِي أَيِّ مَكَانٍ شَاءَ -بِالشُّرُوطِ المُعتَبَرَةِ عِندَ عُلَمَاءِ الأَثَرِ-، كما أخذته عن شيخي';
+for(const code of ['03','04']){
+ const personal=issuerLicense(base,code);
+ assert.ok(personal.includes('العبد الفقير'));
+ assert.equal(personal.match(/أَجَبتُهُ/gu)?.length,1);
+ assert.equal(issuerLicense(personal,code),personal);
+ for(const other of ['01','02','05','06'])assert.equal(issuerLicense(personal,other),base);
+}
+assert.equal(issuerLicense(base,''),base);
+assert.equal(issuerLicense('إجازة في المقدمة الجزرية','04'),'إجازة في المقدمة الجزرية');
+
