@@ -1,3 +1,9 @@
+## Direct teacher selection — 21 December 2026
+
+The personal certificate form offers direct teachers for recognizable received prefixes across issuers. The server checks the original holdings, derives the selected paths and saves an ordered draft with source IDs. Separate certificates can share one opening when their registered issuer, named teacher, route and assembled continuation agree. Higher named switches stay in the text. Unrecognized prose remains selectable as a whole. No migration or edits to received holdings or issued snapshots.
+
+Tested all 15 subsets of a four-teacher fixture, higher branches, separate certificates, rejection of invalid selections and draft reopening in the ordered-sanads suite. Build passed. No real issuance or authenticated production selection tested. Release branch is feat/direct-teacher-selection based on f7c11ea.
+
 ## Qiraat formatting and aimma artwork follow-up — 21 December 2026
 
 Proposed production-branch fix: draft/new-version qiraat rendering uses harakat-insensitive matches against source offsets, preserves the original Arabic text, keeps the existing bulk/preflight/auto-fit controls, and enforces RTL justified normal paragraphs with right final lines and centered khatima final lines. Legacy finalized certificates without the new version retain their previous rendering. The new aimma artwork is pinned to fonts revision 4751b7c183c2d5a48facb1a739a327adb9c3691b; old frozen artwork ratios remain unchanged. Local 43-chain range coverage passed. Full branch CI and hosted acceptance remain required before merge. No issued records were changed.

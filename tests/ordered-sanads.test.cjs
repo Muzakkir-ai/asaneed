@@ -333,6 +333,47 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
  assert.deepEqual(JSON.parse(finalized.formatting).orderedSanads.branches,persistedBranches);
  await call('additionalShaykhs',{...issue,personalSanadId:ids[2]});
  assert.equal(sanads.at(-1).orderedSanads,undefined);
+ {
+  const {directTeachers}=load('legacy/lib/directTeachers.ts');
+  const root='الشيخ المجيز التجريبي',lead='كما أخذته عن '+root+'، عن ';
+  const higher=' (ح) وقرأ عبد الرحمن بن شحاذة أيضًا على شيخ متقدم، عن الإمام ابن الجزري';
+  const paths=['الأول، عن ملتقى أول','الثاني، عن ملتقى أول، عن وسيط، عن ملتقى ثان','الثالث، عن ملتقى ثان، عن ملتقى أخير','الرابع، عن ملتقى أخير'+higher];
+  const received={...holdings[0],id:id(601),sourceCertificateId:id(602),sourceTeacherName:root,sourceRegistrationNumber:'2602-0101',
+    personalPersonIds:[],personalChain:lead+paths.join(' (ح) وقد أخذت أيضًا عن ')};
+  const copy=JSON.stringify(received);
+  const teachers=directTeachers(received).lanes.map(l=>l.teacher);
+  assert.deepEqual(teachers,['الأول','الثاني','الثالث','الرابع']);
+  assert.equal(directTeachers({...received,personalChain:lead+'الأول، عن بعيد'+higher}).lanes.length,1);
+  assert.equal(directTeachers({...received,personalChain:lead+'الأول، عن مجهول (ح) وقد أخذت أيضًا عن الثاني، عن آخر'}),null);
+  holdings.push(received);
+  const input={holdingId:received.id,holdingIds:[received.id],rawi:'حفص'};
+  for(let mask=1;mask<16;mask++){
+   const chosen=teachers.filter((_,i)=>mask&(1<<i));
+   const plan={...input,teacherChoices:{[received.id]:chosen}};
+   const {preview}=await call('prepareIjazah',{...plan,previewOnly:true});
+   for(const t of teachers)assert.equal(preview.chain.includes(t),chosen.includes(t));
+   for(const word of [root,'ملتقى أخير','عبد الرحمن بن شحاذة'])assert.equal(preview.chain.split(word).length,2);
+   assert.equal(preview.chain.includes('وسيط'),!!(mask&3));
+   if(mask===5){
+    const saved=await call('prepareIjazah',plan);
+    assert.equal((await snapshot.getDraftSanadForCertificate(saved.sanadId,owner,'fixture')).chain,preview.chain);
+   }
+  }
+  for(const bad of [['شيخ متقدم'],[teachers[0],teachers[0]],[]])
+   await assert.rejects(()=>call('prepareIjazah',{...input,teacherChoices:{[received.id]:bad},previewOnly:true}));
+  assert.equal(JSON.stringify(received),copy);
+  holdings.pop();
+  const separate=teachers.map((teacher,i)=>({...received,id:id(610+i),sourceCertificateId:id(620+i),sourceRegistrationNumber:'2602-0'+(i+1)+'01',
+   personalChain:lead+teacher+'، عن ملتقى أخير'+higher}));
+  holdings.push(...separate);
+  const multiple={holdingId:separate[0].id,holdingIds:separate.map(h=>h.id),rawi:'حفص',previewOnly:true};
+  const merged=(await call('prepareIjazah',multiple)).preview;
+  assert.equal(merged.branches.length,4);
+  for(const word of [root,...teachers,'ملتقى أخير'])assert.equal(merged.chain.split(word).length,2);
+  separate[2].sourceRegistrationNumber='2603-0301';
+  assert.ok((await call('prepareIjazah',multiple)).preview.chain.split(root).length>2);
+  holdings.splice(-4);
+ }
  const prepare={holdingId:order[0],holdingIds:order,rawi:'حفص'};
  const beforeHoldingReady=JSON.stringify({sanads,certs,snapshots});
  assert.equal((await call('prepareIjazah',{...prepare,previewOnly:true,readinessOnly:true})).ready,true);
