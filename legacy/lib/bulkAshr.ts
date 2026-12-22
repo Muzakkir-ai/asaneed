@@ -1,3 +1,4 @@
+import {vectorPage} from './vectorPage';
 import type {Cert} from '../App';
 
 
@@ -19,7 +20,7 @@ export async function issuedAwards(rows:Cert[]){
  });
 }
 
-export async function inspectAward(issuer:string,student:string,capture:boolean){
+export async function inspectAward(issuer:string,student:string,capture:boolean,vector=false){
  const result=await request<{issued:boolean;html:string}>({action:'preview',issuer,student});
  if(!result.issued)throw Error('إجازة العشر غير معتمدة');
  const frame=document.createElement('iframe');
@@ -27,7 +28,7 @@ export async function inspectAward(issuer:string,student:string,capture:boolean)
  frame.setAttribute('aria-hidden','true');
  frame.style.cssText='position:fixed;left:-16000px;top:0;width:1124px;height:796px;border:none;pointer-events:none';
  try{
-  const html=capture?await embedAssets(result.html):result.html;
+  const html=capture&&!vector?await embedAssets(result.html):result.html;
   await new Promise<void>((resolve,reject)=>{
    const timer=setTimeout(()=>reject(Error('تعذّر تحميل إجازة العشر')),60000);
    frame.onload=()=>{clearTimeout(timer);resolve()};
@@ -44,7 +45,7 @@ export async function inspectAward(issuer:string,student:string,capture:boolean)
   await Promise.all(Array.from(doc.images,i=>i.decode()));
   const bottom=(selector:string)=>doc.querySelector(selector)!.getBoundingClientRect().bottom;
   if(bottom('#body')+4>=bottom('.certificate-footer-head td')-15||bottom('.certificate-footer')>bottom('#paper')-32)throw Error('تجاوز النص مساحة الطباعة');
-  if(capture)return await captureAward(doc,paper);
+  if(capture)return vector?await vectorPage(paper):await captureAward(doc,paper);
  }finally{frame.remove()}
 }
 

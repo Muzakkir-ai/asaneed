@@ -1,3 +1,5 @@
+import {vectorPage} from '../lib/vectorPage';
+import {shareBatchFile} from '../lib/bulkCertificateFiles';
 import {issuerLicense,inlineOpening} from '../lib/issuerLicense';
 import {certificatePersonalName} from '../lib/sakkalName';
 import {currentLicenseText} from '../lib/ijazahWordingRanges';
@@ -70,7 +72,7 @@ function scheduleLayout(callback:()=>void,batch:boolean){
   return cancel;
 }
 export type BatchPreflight={certificateId:string;registrationNumber:string;expectedChain:string;expectedPreview:string;settings:FinalizeCertificateInputType['settings']};
-export type CertificateBatchControl={inspect:()=>Promise<BatchPreflight|null|undefined>;preview:()=>Promise<string>;capture:()=>Promise<string|undefined>};
+export type CertificateBatchControl={inspect:()=>Promise<BatchPreflight|null|undefined>;preview:()=>Promise<string>;capture:(vector?:boolean)=>Promise<string|Uint8Array|undefined>};
 type Props = { batchDecision?:{allowed:boolean;message:string};batchControl?:React.Ref<CertificateBatchControl>;previewPalette?:{primaryColor:string;secondaryColor:string};readOnly?:boolean;cert: Cert; sanad?: Data['asaneed'][0]; shaykhName: string; onClose: () => void; onFinalized:(result:{chain:string;heading:string;formatting:string})=>void };
 const hafs192 = '\uf5ab\uf5ac\uf5ad\uf5ae\uf5af';
 const hafs193 = '\uf5b0\uf5b1\uf5b2\uf5b3\uf5b4';
@@ -608,7 +610,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const [exporting,setExporting]=useState(false);
   // Native print/PDF preserves selectable Arabic text and vector SVG masks.
   // The older html-to-image -> PNG -> PDF path rasterized the entire A4 page.
-  const savePdf=async()=>{
+  const savePdf=async(image=false)=>{
     if(preparingIssuerArtwork){toast.error('انتظر تجهيز رسم المجيز للطباعة');return;}
     if(printPermission!=='allowed'||!printArea.current)return;
     if(measureOverflow()){toast.error(overflowDiagnostic.current);return;}
@@ -716,7 +718,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       if(!isDraft||!printArea.current||measureOverflow())throw Error('تعذرت معاينة المسودة');
       return captureDraftPage(printArea.current);
     },
-    capture:async()=>{const result=await inspectBatch();if(result===undefined)return undefined;if(!printArea.current)throw Error('Certificate not ready');return captureBulkPage(printArea.current);}
+    capture:async(vector=false)=>{const result=await inspectBatch();if(result===undefined)return undefined;if(!printArea.current)throw Error('Certificate not ready');return vector?vectorPage(printArea.current):captureBulkPage(printArea.current);}
   }));
   const approveFinal=async()=>{
     if(readOnly||previewPalette||!isDraft||printPermission!=='allowed'||preparingIssuerArtwork)return;
@@ -744,10 +746,11 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
           {frame.pending&&<span role="status">{frame.error?<><span>تعذر تحميل إطار الشهادة</span> <Button variant="outline" size="sm" onClick={frame.retry}>إعادة المحاولة</Button></>:'جارٍ تجهيز إطار الشهادة…'}</span>}
           {hasIssuerSignature&&signatureStatus!=='ready'&&<span role="status" className="text-sm">{signatureStatus==='error'?<>تعذر تحميل توقيع المجيز <Button variant="outline" size="sm" onClick={()=>setSignatureRetry(v=>v+1)}>إعادة المحاولة</Button></>:'جارٍ تجهيز توقيع المجيز...'}</span>}
           {hasNumberedArtwork&&issuerArtStatus!=='ready'&&<span role="status" className="text-sm">{issuerArtStatus==='error'?<><span>تعذر تجهيز رسم المجيز للطباعة.</span><Button variant="outline" size="sm" onClick={()=>setIssuerArtRetry(v=>v+1)}>إعادة المحاولة</Button></>:'جارٍ تجهيز رسم المجيز للطباعة…'}</span>}
-          {isDraft&&<Button variant="default" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={savePdf}>{exporting?'جارٍ التحضير…':'معاينة PDF بدون اعتماد'}</Button>}
+          {isDraft&&<Button variant="default" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={()=>void savePdf()}>{exporting?'جارٍ التحضير…':'معاينة PDF بدون اعتماد'}</Button>}
           {isDraft?<Button disabled={readOnly||!!previewPalette||preparingIssuerArtwork||finalizing||overflow||!layoutChecked} onClick={()=>setConfirmFinal(true)}><CheckCircle2 className="h-4 w-4 me-2"/> {readOnly||previewPalette?'معاينة للقراءة فقط':'اعتماد نهائي'}</Button>:<>
             <Button disabled={preparingIssuerArtwork||overflow||!layoutChecked} onClick={printCertificate}><Printer className="h-4 w-4 me-2"/> طباعة</Button>
-            <Button variant="secondary" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={savePdf}>{exporting?'جارٍ التحضير…':'حفظ PDF بجودة الطباعة'}</Button>
+            <Button variant="secondary" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={()=>void savePdf()}>{exporting?'جارٍ التحضير…':'حفظ PDF متجه'}</Button>
+            <Button variant="outline" disabled={preparingIssuerArtwork||exporting||overflow||!layoutChecked} onClick={()=>void savePdf(true)}>PDF مصوّر</Button>
           </>}
         </div>
       </div>
@@ -894,7 +897,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       {overflow&&<div role="alert" className="certificate-settings-panel no-print container mx-auto px-4 mb-4"><div className="rounded-lg border border-destructive bg-background p-4 text-destructive" dir="rtl"><strong>تنبيه: محتوى الشهادة يتجاوز المساحة الآمنة للطباعة.</strong><p>{warningText}</p></div></div>}
       <CertificateViewport paperOnly={!!batchControl}>
         <div ref={printArea} className={`print-area mx-auto bg-white shadow-xl relative ${centerFits?'certificate-auto-center-fit':''} ${printMode==='qr'?'certificate-qr-footer':''}`} style={{ width: '297mm', height: '210mm', boxSizing: 'border-box', padding: `var(--sanad-text-top, 52.8mm) 16mm 16mm`, '--sanad-text-top':`${textTopMm}mm`, '--certificate-heading-offset':`${headingOffsetMm}mm`, '--certificate-footer-offset':`${footerOffsetMm}mm`, '--certificate-route-source-font':modernSanadEmphasis||routeEmphasis.routeSourceFont==='Sakkal Kitab'?"'Sakkal Kitab'":"'KSA Regular'", '--certificate-primary':borderColor, '--certificate-secondary':accentColor, color:'#202020' } as React.CSSProperties}>
-          {frameName?(frame.src?<img alt="" data-certificate-frame={frameName} src={frame.src} style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}/>:null):<CertificateBorder number={sharedHeading?resolvedHeading.borderNumber:undefined} color={borderColor} artwork={activeArtwork} base={activeArtworkBase||undefined}/>}
+          {frameName?(frame.src?<img alt="" data-certificate-frame={frameName} data-frame-color={borderColor} src={frame.src} style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}/>:null):<CertificateBorder number={sharedHeading?resolvedHeading.borderNumber:undefined} color={borderColor} artwork={activeArtwork} base={activeArtworkBase||undefined}/>}
           <div ref={contentLayout} className={`certificate-scaled-content ${fixedContentLayout?'certificate-fixed-content':''}`} style={{'--certificate-content-scale':contentScalePercent/100,'--certificate-artwork-scale':contentScalePercent/100} as React.CSSProperties}>
           <CertificateHeading artwork={activeArtwork} artworkBase={activeArtworkBase||undefined} ref={headerArea} heading={readingLabel} primary={borderColor} secondary={accentColor} matnArtworkNumber={matnDocument?.headingArtworkNumber} matnSettings={sharedHeading?resolvedHeading:undefined} matnHeightPt={typography.reading.svgHeightPt??(isDraft&&matnDocument?15:undefined)} scalePercent={typography.reading.scalePercent} qiraatSettings={matnDocument?undefined:qiraatHeading??undefined} useMatnArtwork={modernMatnLayout} readingStyle={areaStyle('reading')} preserveHistoricalRoute={!isDraft&&!snapshotArtwork}/>
           {sakkalPrintNodes(<div className="certificate-content relative z-10 h-full flex flex-col items-center text-center certificate-text" dir="rtl">
@@ -957,4 +960,3 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     </div>
   );
 }
-
