@@ -1,4 +1,4 @@
-export const frameRevision='b46571b7e7d0ecae47144dcb35a36eb644448041';
+export const frameRevision='7e4e865f72de4e23cb3683ba9198bc2fc9597f87';
 export const frameNames=['ashr-sd','muzz-umar','shatbiya-durrah','tayyiba','others'] as const;
 export type FrameName=typeof frameNames[number];
 export function frameUrl(name:FrameName){
