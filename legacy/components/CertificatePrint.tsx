@@ -1,3 +1,4 @@
+import {certificatePersonalName} from '../lib/sakkalName';
 import {currentLicenseText} from '../lib/ijazahWordingRanges';
 import {zakaNisba} from '../lib/zakaNisba';
 import {frameFor} from '../lib/certificateFrames';
@@ -95,7 +96,7 @@ const routeNarratorStart='\uE108';
 const routeNarratorEnd='\uE109';
 const personalNameStart='\uE106';
 const personalNameEnd='\uE107';
-const emphasizePersonalName=(s:string)=>personalNameStart+s+personalNameEnd;
+const emphasizePersonalName=(s:string)=>personalNameStart+certificatePersonalName(s)+personalNameEnd;
 const titleStart='\uE102';
 const titleEnd='\uE103';
 const jazariNormalStart='\uE104';
@@ -143,7 +144,7 @@ function highlightCertificateNames(chain:string,teacher:string,student:string,he
   // Preserve the word عن and every saved sanad character unchanged.
   result=result.replace(/(عن\s+)([^،؛\n.\uE100-\uE10B]{2,180}?\s*\(\s*ح\s*\))/gu,
     (_all,prefix,name)=>prefix+routeNarratorStart+name+routeNarratorEnd);
-  return result;
+  return result.replaceAll('ْ','').replaceAll('تَعَلَّم القُرآنَ','تَعَلَّمَ القُرآنَ');
 }
 function renderSanadText(text: string, primaryColor: string, secondaryColor: string, phrases:StyledPhrase[] = [],modernQiraat=false) {
   if(text.includes('\uE110')){
@@ -176,7 +177,7 @@ function renderSanadText(text: string, primaryColor: string, secondaryColor: str
       const end=remaining.indexOf(closing,start+opening.length);
       if(end<0){fragments.push(<span key={i++}>{renderSanadText(remaining.slice(start+opening.length),primaryColor,secondaryColor,phrases,modernQiraat)}</span>);break;}
       const inner=remaining.slice(start+opening.length,end);
-      const printedInner=isTitle?(modernQiraat?vocalizeQariTitle(inner):lightVocalizeTitle(inner)):inner;
+      const printedInner=isTitle?(modernQiraat?vocalizeQariTitle(inner).replaceAll('ْ',''):lightVocalizeTitle(inner)):inner;
       // Names marked by sanadTitleRanges/scholarlyNameRanges use the real
       // Sakkal Kitab Bold face. The separately highlighted ijazah wording
       // keeps its previous normal weight.

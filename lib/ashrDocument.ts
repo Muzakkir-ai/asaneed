@@ -1,6 +1,6 @@
 import {currentLicenseText} from '../legacy/lib/ijazahWordingRanges';
 import {zakaNisba} from '../legacy/lib/zakaNisba';
-import {styledName} from '../legacy/lib/sakkalName';
+import {certificatePersonalName,styledName} from '../legacy/lib/sakkalName';
 import {sakkalInitialBa} from '../legacy/lib/sakkalInitialBa';
 import {frameUrl} from '../legacy/lib/certificateFrames';
 import {certificateDate} from '../legacy/lib/certificateDates';
@@ -14,10 +14,8 @@ export const awardSource=z.object({
 });
 export type AwardSource=z.infer<typeof awardSource>;
 const escapeText=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-function printName(name:string,student=false){
- const plain=name.replace(/[\p{M}ـ]/gu,'').replace(/ی/g,'ي').replace(/\s+/gu,' ');
- const marked=student && plain==='عمر محمد قريشي بن محمد سيادت قريشي'
-  ? 'عُمَر مُحَمَّد قُرَيشِي بن مُحَمَّد سِيَادَت قُرَيشِي' : name;
+function printName(name:string){
+ const marked=certificatePersonalName(name);
  return styledName(sakkalInitialBa(escapeText(marked)),(word,features)=>
   `<span style='font-feature-settings:${features}'>${word}</span>`).join('');
 }
@@ -28,7 +26,7 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
  const parts=[...certificateDate(date,'islamic-umalqura',row.hijri_offset).split(' / '),...certificateDate(date,'gregory').split(' / ')];
  const tab='<span style="display:inline-block;width:2em"></span>';
  // Replace only the first image in the pinned template (the frame).
- let html=currentLicenseText(template).replace('وأن يرويه عنِّي، بشرط','وأن يرويه عنِّي بشرط').replace(/(<img alt="" style="position:absolute;inset:0;width:100%;height:100%" src=")data:image\/svg\+xml;base64,[^"]+"/,(_,prefix)=>prefix+frameUrl('ashr-sd')+'"')
+ let html=currentLicenseText(template).replace('رَاغِبُ بنُ','رَاغِبُ بن').replace('وأن يرويه عنِّي، بشرط','وأن يرويه عنِّي بشرط').replace(/(<img alt="" style="position:absolute;inset:0;width:100%;height:100%" src=")data:image\/svg\+xml;base64,[^"]+"/,(_,prefix)=>prefix+frameUrl('ashr-sd')+'"')
    .replace('وجه الله تعالى،','وجه الله&nbsp;<span class="certificate-symbol">f</span>،')
    .replace('النعمة العلية','النعمة العَلِيَّة')
    .replaceAll('{{part}}',()=>parts.shift()!)
@@ -60,6 +58,6 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
    .replace(/<div style="display:flex;justify-content:center;margin-top:2mm">.*?<\/div>/u,'<div style="height:9.5mm"></div>');
   if(html.includes('class="zaka"')||html.includes('class="certificate-numbered-artwork"')||html.includes('class="isnad">عن الشيخ المقرئ أحمد الله')&&!chain.startsWith('عن الشيخ المقرئ أحمد الله')||!html.includes('<span class="isnad">'+chain)||html.includes('class="certificate-footer-left certificate-footer-signature"><div style="display:flex'))throw Error('راجع بيانات المجيز');
  }
- return html.replace('{{student}}',()=>printName(row.student_name,true))
+ return html.replace('{{student}}',()=>printName(row.student_name))
    .replace('</style>','#head>span:first-child{position:relative;top:1.7mm}#head>span:last-child{position:relative;top:-1mm}.certificate-footer-signature>div:first-child[style*="display:flex"]{position:relative;top:-3.4mm}@page{size:A4 landscape;margin:0}html,body{print-color-adjust:exact;-webkit-print-color-adjust:exact}'+(issued?'@media print{body>#paper{display:block!important}#paper,#paper *{visibility:visible!important}}':'@media print{#paper{display:none!important}}')+'</style>');
 }

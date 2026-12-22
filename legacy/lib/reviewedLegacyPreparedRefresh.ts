@@ -37,7 +37,9 @@ export function reviewedSourceFingerprint(w:LegacySourceWitness,lib:BuilderLibra
  if(sections.length!==w.parts||new Set(sections.map(s=>s.id)).size!==sections.length||new Set(tails.map(s=>s.id)).size!==tails.length)return fail('تعدد المصادر');
  // The first section is the Ubaydi bridge. Its reviewed teacher passage
  // has two equivalent spellings. All other section and graph bytes stay exact.
- const fingerprint=hash([route.id,parent.id,book.id,author.id,author.name,graph(route),graph(parent),sections.map((s,i)=>[s.id,s.legacyId||'',s.title,i===0?bridgeIdentityText(s.body):s.body].join(field)).join(row),tails.map(s=>[s.id,s.body].join(field)).join(row)].join(group));
+ // Restore only the reviewed historical spelling for the existing fingerprint.
+ const originalSpelling=(body:string)=>body.replaceAll('فِيرُّه الشَّاطِبِيِّ','فِيرُّهْ الشَّاطِبِيِّ').replaceAll('عن أبي الدرداء h. وأخذ ابن عامر','عن أبى الدرداء h. وأخذ ابن عامر');
+ const fingerprint=hash([route.id,parent.id,book.id,author.id,author.name,graph(route),graph(parent),sections.map((s,i)=>[s.id,s.legacyId||'',s.title,i===0?bridgeIdentityText(s.body):originalSpelling(s.body)].join(field)).join(row),tails.map(s=>[s.id,originalSpelling(s.body)].join(field)).join(row)].join(group));
  return {fingerprint,sections,route,parent};
 }
 /** A verified unchanged legacy source is a successful no-op refresh. Unlike

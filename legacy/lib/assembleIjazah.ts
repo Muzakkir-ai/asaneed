@@ -78,6 +78,6 @@ export function assembleIjazah(holding:AssemblyHolding,sections:AssemblySection[
  const wordingRoute=customRoute?certificateRouteWording(holding.tariqName!):route;
  const words=(wording?.body||'').replaceAll('{{القراءة/الرواية}}',vocalizeReadingLabel([reading,wordingRoute].filter(Boolean).join(' ')));
  const isnad=composeSanadSegments([holding.personalChain,ubaidi,common,...rawis,sahaba,prophet]);
- const chain=cleanAllahSpelling(`【بيان القراءة:${heading}】\n${[intro?.body,[words,isnad].filter(Boolean).join(' '),conclusion?.body].filter(Boolean).join('\n\n')}`);
+ const chain=cleanAllahSpelling(`【بيان القراءة:${heading}】\n${[intro?.body,[words,isnad].filter(Boolean).join(' '),conclusion?.body].filter(Boolean).join('\n\n')}`).replaceAll('ْ','');
  return {chain:missing.length?'':chain,heading,isnad,missing,sectionIds:[...new Set(used.map(s=>s.id))]};
 }

@@ -1,3 +1,14 @@
+// Personal-name slots only. Never add a missing patronymic or change a stored identity.
+export function certificatePersonalName(name:string):string{
+ const plain=name.replace(/[\p{M}ـ]/gu,'').replace(/ی/g,'ي').replace(/ک/g,'ك').trim().replace(/\s+/gu,' ');
+ switch(plain){
+  case 'محمد مذكر بن محمد مناظر الحسن':return 'مُحَمَّد مُذَكِّر بن مُحَمَّد مُنَاظِر الحَسَن';
+  case 'محمد مذكر بن مناظر الحسن':return 'مُحَمَّد مُذَكِّر بن مُنَاظِر الحَسَن';
+  case 'عمر محمد قريشي بن محمد سيادت قريشي':return 'عُمَر مُحَمَّد قُرَيشِي بن مُحَمَّد سِيَادَت قُرَيشِي';
+  default:return name;
+ }
+}
+
 // Match complete words without changing their original spelling or mark order.
 export function styledName<T>(text:string,wrap:(word:string,features:string,start:number)=>T):(string|T)[]{
  const words=Array.from(text.matchAll(/[\p{L}\p{M}]+/gu));
