@@ -7,7 +7,8 @@ for(const phrase of ['فقد قرأ عليَّ','فقد جاء إليّ وقرأ
  const fixed='mujaaz قرأ عليَّ القرآن الكريم، فقد قرأ غيره';
  assert.equal(issuerWording(source,'05'),fixed);
  assert.equal(issuerWording(fixed,'05'),fixed);
- assert.equal(issuerWording(source,'02'),source);
+ assert.equal(issuerWording(source,'02'),source.replace('mujaaz فقد ','mujaaz '));
+ assert.equal(issuerWording(source,'01'),source);
  assert.equal(issuerWording(source),source);
 }
 const old='عن شيخ الإسلام زين الدين زكريا بن محمد الأَنصَارِيِّ، عن مشايخ؛ منهم أبو العباس أحمد بن أبي بكر القَلقِيلِيُّ، وأبو الحسن طاھر بن محمد النُّوَيرِيُّ، وأبو النَّعِيم رضوان بن محمد العُقبِيُّ، وأبو العباس أحمد بن أسد الأُميُوطِيُّ، وهم على إِمَامِ المُقرِئِينَ';

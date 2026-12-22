@@ -1,3 +1,7 @@
+## Uwais and Umar opening — 22 December 2026
+
+Issuer 02 drops only فقد after the student placeholder in both recognized openings. Issuer 04 uses a private copy for affected holdings. Keep all other templates and issued snapshots intact. Sharf fix deployed at 549c3d83fcc6c4be5c87ea45790e1ff5b0236770.
+
 ## Sharf wording — 22 December 2026
 
 Issuer 05 uses قرأ عليَّ القرآن after the recipient placeholder in additional-shaykh issuance. The shared template and other issuer wording remain unchanged. The wording test covers both older forms and scope.
