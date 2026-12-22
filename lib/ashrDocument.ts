@@ -35,5 +35,5 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
   if(html.includes('class="zaka"')||html.includes('class="certificate-numbered-artwork"')||html.includes('class="isnad">عن الشيخ المقرئ أحمد الله')&&!chain.startsWith('عن الشيخ المقرئ أحمد الله')||!html.includes('<span class="isnad">'+chain)||html.includes('class="certificate-footer-left certificate-footer-signature"><div style="display:flex'))throw Error('راجع بيانات المجيز');
  }
  return html.replace('{{student}}',()=>escapeText(row.student_name))
-   .replace('</style>','@page{size:A4 landscape;margin:0}html,body{print-color-adjust:exact;-webkit-print-color-adjust:exact}'+(issued?'@media print{body>#paper{display:block!important}#paper,#paper *{visibility:visible!important}}':'@media print{#paper{display:none!important}}')+'</style>');
+   .replace('</style>','#head>span:first-child{position:relative;top:1.7mm}#head>span:last-child{position:relative;top:-1mm}.certificate-footer-signature>div:first-child[style*="display:flex"]{position:relative;top:-3.4mm}@page{size:A4 landscape;margin:0}html,body{print-color-adjust:exact;-webkit-print-color-adjust:exact}'+(issued?'@media print{body>#paper{display:block!important}#paper,#paper *{visibility:visible!important}}':'@media print{#paper{display:none!important}}')+'</style>');
 }

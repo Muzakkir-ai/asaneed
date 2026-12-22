@@ -365,7 +365,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   // Negative mm = move upward; positive mm = move downward.
   const [headingOffsetMm,setHeadingOffsetMm]=useState(0);
   const [footerOffsetMm,setFooterOffsetMm]=useState(0);
-  const [signatureOffsetMm,setSignatureOffsetMm]=useState(isDraft?-1:0);
+  const [signatureOffsetMm,setSignatureOffsetMm]=useState(-1);
   const [contentScalePercent,setContentScalePercent]=useState(100);
   const contentLayout=useRef<HTMLDivElement>(null);
   const sharedHeading=!!matnDocument&&(isDraft||!!matnDocument.heading);
@@ -478,7 +478,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     setIssuerThirdLine('kahf');
     setReduceGaps(isDraft);
     setHeadingOverride(undefined);setQiraatHeading(undefined);setTypography(defaults);setStyledPhrases([]);setSharedPhrases([]);
-    setHeadingOffsetMm(0);setFooterOffsetMm(0);setContentScalePercent(100);setSignatureOffsetMm(isDraft?-1:0);
+    setHeadingOffsetMm(0);setFooterOffsetMm(0);setContentScalePercent(100);setSignatureOffsetMm(-1);
     setBorderColor('#926e35');setAccentColor('#075f69');
     if(!raw)return;
     try{
@@ -492,7 +492,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
         setTypography(saved.settings.typography||defaults);
         setHeadingOffsetMm(saved.settings.headingOffsetMm??0);
         setFooterOffsetMm(saved.settings.footerOffsetMm??0);
-        const savedSignatureOffset=saved.settings.signatureOffsetMm;setSignatureOffsetMm(Number.isFinite(savedSignatureOffset)?Math.max(-2,Math.min(0,savedSignatureOffset)):(isDraft?-1:0));
+        const savedSignatureOffset=saved.settings.signatureOffsetMm;setSignatureOffsetMm(Number.isFinite(savedSignatureOffset)?Math.max(-2,Math.min(0,savedSignatureOffset)):(-1));
         const savedScale=saved.settings.contentScalePercent;
         setContentScalePercent(Number.isFinite(savedScale)?Math.max(50,Math.min(150,savedScale)):100);
         setStyledPhrases(saved.settings.phrases||[]);
@@ -929,7 +929,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
                       </>}
                     </td>
                     <td className="certificate-footer-left certificate-footer-signature">
-                    {hasIssuerSignature&&<div role="img" aria-label="توقيع المجيز" style={{display:'flex',justifyContent:'center',marginTop:`${2+signatureOffsetMm}mm`,marginBottom:`${-signatureOffsetMm}mm`}}><PrintSafeIssuerArtwork artwork={[{path:'svg/qari-zaka.svg',line:'name',width:55.28,height:21.8}]} heightMm={7.5} base={QARI_ZAKA_SIGNATURE_BASE} onStatus={setSignatureStatus} retry={signatureRetry}/></div>}
+                    {hasIssuerSignature&&<div role="img" aria-label="توقيع المجيز" style={{display:'flex',justifyContent:'center',position:'relative',top:`${signatureOffsetMm-2}mm`,marginTop:'2mm'}}><PrintSafeIssuerArtwork artwork={[{path:'svg/qari-zaka.svg',line:'name',width:55.28,height:21.8}]} heightMm={7.5} base={QARI_ZAKA_SIGNATURE_BASE} onStatus={setSignatureStatus} retry={signatureRetry}/></div>}
                       <div className="certificate-footer-dates"><FooterDateRow label="التــاريــخ:" date={hijriDate} suffix="هـ"/><FooterDateRow label="الــمـوافــق:" date={gregorianDate} suffix="م"/></div></td>
                   </tr>
                 </tbody>
