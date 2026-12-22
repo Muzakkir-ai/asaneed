@@ -14,6 +14,55 @@ export type Database = {
   }
   public: {
     Tables: {
+      ashr_awards: {
+        Row: {
+          confirmed_eleven: boolean
+          issued_at: string
+          issued_by: string
+          issuer_id: string
+          proof_ids: string[]
+          snapshot: NonNullable<Json>
+          student_id: string
+          template_version: number
+        }
+        ComputedFields: never
+        Insert: {
+          confirmed_eleven: boolean
+          issued_at?: string
+          issued_by?: string
+          issuer_id: string
+          proof_ids: string[]
+          snapshot?: NonNullable<Json>
+          student_id: string
+          template_version?: number
+        }
+        Update: {
+          confirmed_eleven?: boolean
+          issued_at?: string
+          issued_by?: string
+          issuer_id?: string
+          proof_ids?: string[]
+          snapshot?: NonNullable<Json>
+          student_id?: string
+          template_version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ashr_awards_issuer_id_fkey"
+            columns: ["issuer_id"]
+            isOneToOne: false
+            referencedRelation: "issuers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ashr_awards_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       accounts: {
         Row: {
           active: boolean
@@ -830,7 +879,37 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      ashr_candidates: {
+        Row: {
+          completion_date: string | null
+          hijri_offset: number | null
+          issuer_code: string | null
+          issuer_id: string | null
+          issuer_name: string | null
+          proof_ids: string[] | null
+          source_chain: string | null
+          student_id: string | null
+          student_name: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "certificates_issuer_id_fkey"
+            columns: ["issuer_id"]
+            isOneToOne: false
+            referencedRelation: "issuers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "certificates_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+
     }
     Functions: {
       account_deletion_ids: { Args: never; Returns: string[] }

@@ -1,0 +1,35 @@
+import {certificateDate} from '../legacy/lib/certificateDates';
+import {z} from 'zod';
+
+export const awardSource=z.object({
+ issuer_id:z.string().uuid(),student_id:z.string().uuid(),issuer_code:z.string().regex(/^\d{2,}$/),
+ student_name:z.string().trim().min(1),issuer_name:z.string().trim().min(1),
+ completion_date:z.string().date(),hijri_offset:z.number().int(),source_chain:z.string(),
+ proof_ids:z.array(z.string().uuid()).length(20).refine(ids=>new Set(ids).size===20)
+});
+export type AwardSource=z.infer<typeof awardSource>;
+const escapeText=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+/** The approved shortened chain and signature belong only to issuer 01.
+ * Other issuers use the frozen Qalun certificate, reviewed before issuance. */
+export function ashrDocument(template:string,row:AwardSource,issued:boolean){
+ const date=row.completion_date;
+ const parts=[...certificateDate(date,'islamic-umalqura',row.hijri_offset).split(' / '),...certificateDate(date,'gregory').split(' / ')];
+ let html=template.replaceAll('{{part}}',()=>parts.shift()!)
+   .replace('{{preview}}',issued?'':'<div id="draft">معاينة قبل الاعتماد</div>');
+ if(row.issuer_code==='01'){
+  if(!row.source_chain.includes('أحمد الله الكريم القاسمي')||!row.source_chain.includes('إبراهيم بن سعد المصري'))throw Error('راجع سند المجيز');
+ }else{
+  const prefix=row.source_chain.match(/(?:كما أخذته عن |فأخبرته أني قرأت على )([\s\S]*?الجَزَرِيِّ)/u)?.[1];
+  if(!prefix||/[【】]/.test(prefix))throw Error('راجع سند المجيز إلى ابن الجزري');
+  const chain=escapeText('عن '+prefix).replace(/(عن\s+)([^،؛\n.]{2,180}?)\s*\(ح\)/gu,'$1<span class="certificate-route-narrator">$2&nbsp;<span class="certificate-route-switch">(ح)</span></span>')
+   .replace(/إِمَامِ المُقرِئِينَ .*?الجَزَرِيِّ$/u,'<span class="imam jazari">$&</span>');
+  const name=escapeText(row.issuer_name);
+  html=html.replace(/<strong class="zaka">.*?<\/strong>/u,()=>'<strong>'+name+'</strong>')
+   .replace(/<span class="isnad">[\s\S]*?<span class="imam jazari">.*?<\/span>/u,()=>'<span class="isnad">'+chain)
+   .replace(/<div class="certificate-numbered-artwork">.*?<\/div>/u,()=>'<div style="text-align:center;font:700 15pt Sakkal Kitab;color:#78521A">'+name+'</div>')
+   .replace(/<div style="display:flex;justify-content:center;margin-top:2mm">.*?<\/div>/u,'<div style="height:9.5mm"></div>');
+  if(html.includes('class="zaka"')||html.includes('class="certificate-numbered-artwork"')||html.includes('class="isnad">عن الشيخ المقرئ أحمد الله')&&!chain.startsWith('عن الشيخ المقرئ أحمد الله')||!html.includes('<span class="isnad">'+chain)||html.includes('class="certificate-footer-left certificate-footer-signature"><div style="display:flex'))throw Error('راجع بيانات المجيز');
+ }
+ return html.replace('{{student}}',()=>escapeText(row.student_name))
+   .replace('</style>','@page{size:A4 landscape;margin:0}html,body{print-color-adjust:exact;-webkit-print-color-adjust:exact}'+(issued?'@media print{body>#paper{display:block!important}#paper,#paper *{visibility:visible!important}}':'@media print{#paper{display:none!important}}')+'</style>');
+}
