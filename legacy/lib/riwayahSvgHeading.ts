@@ -27,7 +27,12 @@ export const riwayahSvgWidthMm=(file:RiwayahSvgName,catalog:Artwork[]=currentArt
  const width=base.endsWith('@'+SVG_RIWAYAH_AIMMA_REVISION)||base.endsWith('/'+SVG_RIWAYAH_AIMMA_REVISION)?SVG_RIWAYAH_WIDTHS_V2[key]??SVG_RIWAYAH_WIDTHS[key]:SVG_RIWAYAH_WIDTHS[key];
  return width/SVG_RIWAYAH_VIEWBOX_HEIGHT*RIWAYAH_SVG_HEIGHT_MM;
 };
-export const riwayahSvgUrl=(file:RiwayahSvgName,base=assetBase())=>file.startsWith('svg/')?`${base}/${file}`:`${base}/svg/riwayah-aimma/${file}`;
+export const riwayahSvgUrl=(file:RiwayahSvgName,base=assetBase())=>{
+ const path=file.startsWith('svg/')?file:`svg/riwayah-aimma/${file}`;
+ // Use the corrected kasratayn for reprints without changing other pinned artwork.
+ if(path==='svg/riwayah-aimma/qari/abujafar.svg')return `/api/certificate-assets/996dc8eaad454fdca867f31bf780a37962276043/${path}`;
+ return `${base}/${path}`;
+};
 
 const qariMarker:Record<string,string>={
  nafi:'نافع',ibnkathir:'ابن كثير',abiamr:'عمرو البصري',

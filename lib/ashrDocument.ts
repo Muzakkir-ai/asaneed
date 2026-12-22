@@ -28,7 +28,7 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
  const parts=[...certificateDate(date,'islamic-umalqura',row.hijri_offset).split(' / '),...certificateDate(date,'gregory').split(' / ')];
  const tab='<span style="display:inline-block;width:2em"></span>';
  // Replace only the first image in the pinned template (the frame).
- let html=currentLicenseText(template).replace(/(<img alt="" style="position:absolute;inset:0;width:100%;height:100%" src=")data:image\/svg\+xml;base64,[^"]+"/,(_,prefix)=>prefix+frameUrl('ashr-sd')+'"')
+ let html=currentLicenseText(template).replace('وأن يرويه عنِّي، بشرط','وأن يرويه عنِّي بشرط').replace(/(<img alt="" style="position:absolute;inset:0;width:100%;height:100%" src=")data:image\/svg\+xml;base64,[^"]+"/,(_,prefix)=>prefix+frameUrl('ashr-sd')+'"')
    .replaceAll('{{part}}',()=>parts.shift()!)
    .replace('«تَحبِيرِ التَّيسِيرِ»','<span class="ashr-book-title" style="font-weight:700;color:var(--certificate-primary)">$&</span>')
    .replace('<div id="body">الحمد', '<div id="body">'+tab+'الحمد')
