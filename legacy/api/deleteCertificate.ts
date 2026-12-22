@@ -12,7 +12,11 @@ export default createEndpoint({
   execute: async ({ input, context }) => {
     if (input.registrationNumber !== undefined) {
       if (!(await isAppAdmin(context.user.email))) throw new Error('Admin required');
-      const { data, error } = await requestContext().client.rpc('admin_delete_final_certificate', { p_certificate_id: input.id, p_registration_number: input.registrationNumber });
+      const selected=await zite.certificates.findOne({id:input.id});
+      if(!selected||selected.registrationNumber!==input.registrationNumber)throw Error('Registration number changed');
+      const {data:issued,error:readError}=await requestContext().client.from('certificates').select('registration_number').eq('id',input.id).single();
+      if(readError||!issued)throw Error('Certificate unavailable');
+      const { data, error } = await requestContext().client.rpc('admin_delete_final_certificate', { p_certificate_id: input.id, p_registration_number: issued.registration_number });
       if (error) throw new Error(error.message);
       if (data !== true) throw new Error('Certificate was not deleted');
       return { success: true };

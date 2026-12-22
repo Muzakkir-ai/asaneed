@@ -1,3 +1,4 @@
+import {issuedNumbers} from '../lib/issuedAmendment';
 import {assembleIjazah} from '../lib/assembleIjazah';
 import {loadBuilderLibrary} from '../../lib/sanad-library';
 import {resolveHoldingSanad} from '../lib/assembleHoldingIjazah';
@@ -25,6 +26,7 @@ export default createEndpoint({
    const {data:link}=await client.from('student_accounts').select('account_id').eq('student_id',certificate.student_id).eq('account_id',account.id).maybeSingle();
    if(!link)throw Error('الشهادة ليست من شهاداتك المستلمة');
   }
+  const number=(await issuedNumbers(client,[certificate])).get(certificate.id)??certificate.registration_number??'';
   const {data:snapshot,error:snapshotError}=await client.from('certificate_snapshots').select('content').eq('certificate_id',certificate.id).single();
   if(snapshotError||!snapshot)throw Error('لا توجد نسخة نهائية محفوظة');
   const content=snapshot.content as {chain?:string;heading?:string;formatting?:string};
@@ -62,9 +64,9 @@ export default createEndpoint({
   if(input.action==='save'&&!existing){
    if(!input.confirmed||input.personalChain!==suggested)throw Error('راجع السند وأكد حفظ النسخة القابلة للتعديل');
    const q=QURRA.find(q=>q.id===identity.qariId)!;
-   const record=await zite.ijazahHoldings.create({record:{ownerId:context.user.id,qariId:identity.qariId,rawi:identity.rawi,name:`رواية ${displayRawi(identity.qariId,identity.rawi)} عن ${q.imam} — عن ${teacherName}`,personalChain:suggested,chainMode:'junction',junction:ref.junction,unifiedSanad,personalSanadConfirmed:true,tariqNumber:formatting.transmission?.tariqNumber||'',tariqName:formatting.transmission?.tariqName||'',introductionId:sections.find(s=>s.sectionType==='introduction')?.id||'',wordingId:sections.find(s=>s.title==='كلمات الإجازة'&&s.sectionType==='wording')?.id||'',formatting:'',sourceCertificateId:certificate.id,sourceTeacherName:teacherName,sourceRegistrationNumber:certificate.registration_number||'',sourceSnapshotHash:createHash('sha256').update(JSON.stringify(content)).digest('hex'),bookAuthor:formatting.routeEmphasis?.bookAuthor||'',routeSource:formatting.routeEmphasis?.routeSource||''}});
+   const record=await zite.ijazahHoldings.create({record:{ownerId:context.user.id,qariId:identity.qariId,rawi:identity.rawi,name:`رواية ${displayRawi(identity.qariId,identity.rawi)} عن ${q.imam} — عن ${teacherName}`,personalChain:suggested,chainMode:'junction',junction:ref.junction,unifiedSanad,personalSanadConfirmed:true,tariqNumber:formatting.transmission?.tariqNumber||'',tariqName:formatting.transmission?.tariqName||'',introductionId:sections.find(s=>s.sectionType==='introduction')?.id||'',wordingId:sections.find(s=>s.title==='كلمات الإجازة'&&s.sectionType==='wording')?.id||'',formatting:'',sourceCertificateId:certificate.id,sourceTeacherName:teacherName,sourceRegistrationNumber:number,sourceSnapshotHash:createHash('sha256').update(JSON.stringify(content)).digest('hex'),bookAuthor:formatting.routeEmphasis?.bookAuthor||'',routeSource:formatting.routeEmphasis?.routeSource||''}});
    holdingId=record.id;created=true;
   }
-  return {personalChain:existing?.personalChain||suggested,heading:content.heading||'',teacherName,registrationNumber:certificate.registration_number||'',holdingId,created};
+  return {personalChain:existing?.personalChain||suggested,heading:content.heading||'',teacherName,registrationNumber:number,holdingId,created};
  }
 });

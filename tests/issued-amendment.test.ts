@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {approvedNumber} from '../legacy/lib/issuedAmendment';
+import {applyCertificateRenderRevision} from '../legacy/lib/certificateRenderRevision';
+const originalNumber='9912-0807',registrationNumber='9912-0307';
+const amendment={originalNumber,registrationNumber,primaryColor:'#374637',secondaryColor:'#825622'};
+const original={chain:'synthetic transmission',heading:'synthetic heading',formatting:JSON.stringify({registrationNumber:originalNumber,settings:{font:'test'}})};
+const revision={certificateId:'fixture',version:1,issuedAmendment:amendment};
+const rendered=applyCertificateRenderRevision(original,revision,'fixture');
+assert.equal(rendered.chain,original.chain);
+assert.equal(JSON.parse(rendered.formatting!).registrationNumber,registrationNumber);
+assert.equal(JSON.parse(rendered.formatting!).settings.font,'test');
+assert.equal(JSON.parse(rendered.formatting!).settings.borderColor,amendment.primaryColor);
+assert.equal(JSON.parse(original.formatting).registrationNumber,originalNumber);
+assert.equal(applyCertificateRenderRevision(original,revision,'different'),original);
+for(const bad of ['9913-0307','9912-0308','junk'])assert.equal(approvedNumber(originalNumber,{...amendment,registrationNumber:bad}),originalNumber);
