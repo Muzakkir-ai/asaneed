@@ -7,6 +7,7 @@ export const bridgeIdentityText=(s:string)=>s.replaceAll(approved,shared);
 // exact matching against archived records and graph identities.
 export function issuerWording(s:string,code?:string){
  const text=s.replaceAll(shared,approved);
+ if(code==='02')return text.replace(/mujaaz فقد (?=قرأ عليَّ القرآن|جاء إليّ وقرأ القرآن)/u,'mujaaz ');
  return code==='05'
   ?text.replace(/mujaaz فقد (?:قرأ عليَّ|جاء إليّ وقرأ) القرآن/u,'mujaaz قرأ عليَّ القرآن')
   :text;
