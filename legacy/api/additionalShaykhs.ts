@@ -198,7 +198,7 @@ export default createEndpoint({
    if(input.previewOnly)return {sheikhs:[],preview:{chain:entries[0].assembled.chain,branches:entries[0].previewBranches!}};
    const created:{certificateId:string;sanadId:string;snapshotId:string}[]=[];   try{
     for(const [index,{rawi,assembled,orderedSanads,unifiedHolding,tariqName,bookAuthor,routeSource}] of entries.entries()){
-     const sanad=await zite.asaneed.create({record:{orderedSanads,unifiedHolding,tariqNumber:input.tariqNumber,tariqName,bookAuthor,routeSource,title:known.name+' — '+rawi+' — سند خاص',
+     const sanad=await zite.asaneed.create({record:{generatedForDraft:true,orderedSanads,unifiedHolding,tariqNumber:input.tariqNumber,tariqName,bookAuthor,routeSource,title:known.name+' — '+rawi+' — سند خاص',
        shaykh:context.user.id,additionalShaykh:known.id,chain:assembled.chain,qiraah:null,certificates:null}});
      const row={certificateId:'',sanadId:sanad.id,snapshotId:''};created.push(row);
      const cert=await zite.certificates.create({record:{

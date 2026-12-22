@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {orderBulkCertificates} from '../lib/orderBulkCertificates';
 import {Button} from '@project/components/ui/button';
 import {PDFDocument} from 'pdf-lib';
 import type {Cert,Data} from '../App';
@@ -53,7 +54,7 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
   })().catch(e=>{if(live)setError(message(e));}).finally(()=>{if(live)setLoading(false);});
   return()=>{live=false;};
  },[JSON.stringify(filters),attempt]);
- const chosen=records.filter(c=>selected.includes(c.id));
+ const chosen=orderBulkCertificates(records.filter(c=>selected.includes(c.id)));
  const students=Array.from(new Map(records.map(c=>[studentKey(c),c.studentName])).entries());
  const readings=Array.from(new Map(records.map(c=>[readingKey(c),c.rawi||c.qiraahName])).entries());
  const routes=Array.from(new Set(records.map(c=>c.qiraahName)));
@@ -75,17 +76,28 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
  const inspectOne=async(cert:Cert,capture=false)=>{
   checkCancelled();control.current=null;setActive(cert);
   const getControl=():CertificateBatchControl|null=>control.current;
-  const deadline=Date.now()+45000;
-  while(Date.now()<deadline){
+  // A minimized browser may suspend timers for longer than the visible timeout.
+  let timer:number|undefined;
+  let expire:()=>void;
+  const timeout=new Promise<never>((_,reject)=>{expire=()=>reject(Error('انتهت مهلة فحص الشهادة'));});
+  const reset=()=>{
+   window.clearTimeout(timer);
+   if(!document.hidden)timer=window.setTimeout(expire,45000);
+  };
+  document.addEventListener('visibilitychange',reset);
+  reset();
+  try{while(true){
    checkCancelled();
    const c=getControl();
    if(c){
-    const inspected=await Promise.race([c.inspect(),pause(Math.max(1,deadline-Date.now())).then(()=>{throw Error('انتهت مهلة فحص الشهادة');})]);
+    const inspected=await Promise.race([c.inspect(),timeout]);
     if(inspected!==undefined){checkCancelled();return {inspected,preview:!capture&&canApprove&&inspected?await c.preview():undefined,png:capture?await c.capture():undefined};}
    }
-   await pause(150);
+   await Promise.race([pause(150),timeout]);
+  }}finally{
+   window.clearTimeout(timer);
+   document.removeEventListener('visibilitychange',reset);
   }
-  throw Error('انتهت مهلة تحميل الشهادة أو الرسوم');
  };
  const revision=async()=>{const r=await certificateBatch({action:'revision',certificateId:chosen[0].id,ids:chosen.map(c=>c.id)});if(!r.revision)throw Error('تعذر إنشاء مرجع الفحص');return r.revision;};
  const percent=chosen.length?Math.round(100*progress/chosen.length):0;
@@ -149,7 +161,7 @@ export default function BulkCertificateManager({filters,data,readOnly,onClose,on
    // Conservative bound avoids excessive memory on mobile devices.
    total+=png.length;if(total>maxBytes)throw Error('حجم الدفعة كبير؛ قسّم الاختيار');
    if(combined)await addA4Page(combined,png);
-   else{const pdf=await PDFDocument.create();await addA4Page(pdf,png);files.push({name:safePdfName(cert.studentName+'-'+cert.rawi+'-'+cert.registrationNumber,cert.id,false),bytes:await pdf.save()});}
+   else{const pdf=await PDFDocument.create();await addA4Page(pdf,png);files.push({name:safePdfName(String(files.length+1).padStart(3,'0')+'-'+cert.studentName+'-'+cert.rawi+'-'+cert.registrationNumber,cert.id,false),bytes:await pdf.save()});}
    setProgress(p=>p+1);
   }
   checkCancelled();

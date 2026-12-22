@@ -1,5 +1,5 @@
 import {PDFDocument} from 'pdf-lib';
-import {toPng,toSvg} from 'html-to-image';
+import {toSvg} from 'html-to-image';
 export const MAX_BATCH=60;
 export async function previewDigest(value:unknown){
  const canonical=JSON.stringify(value,(_key,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v);
@@ -7,8 +7,21 @@ export async function previewDigest(value:unknown){
 }
 export async function captureBulkPage(node:HTMLElement){
  node.classList.add('certificate-export-original-paper');
- try{const width=node.offsetWidth,height=node.offsetHeight;const png=await toPng(node,{pixelRatio:4,width,height,cacheBust:false,style:{transform:'none',margin:'0',boxShadow:'none'}});const img=new Image();img.src=png;await img.decode();if(img.naturalWidth!==width*4||img.naturalHeight!==height*4)throw Error('Print image was reduced below the expected resolution');return png;}
- finally{node.classList.remove('certificate-export-original-paper');}
+ const canvas=document.createElement('canvas');
+ try{
+  const width=node.offsetWidth,height=node.offsetHeight;
+  const image=new Image();
+  image.src=await toSvg(node,{width,height,cacheBust:false,style:{transform:'none',margin:'0',boxShadow:'none'}});
+  await image.decode();
+  canvas.width=width*4;canvas.height=height*4;
+  const ctx=canvas.getContext('2d');
+  if(!ctx)throw Error('تعذر تجهيز صورة الشهادة');
+  ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  const png=canvas.toDataURL('image/png');
+  if(!png.startsWith('data:image/png;'))throw Error('تعذر تجهيز صورة الشهادة');
+  return png;
+ }
+ finally{canvas.width=canvas.height=0;node.classList.remove('certificate-export-original-paper');}
 }
 // Capture the already checked page before the hidden renderer moves on.
 // html-to-image's toCanvas waits for a paint frame, which hidden tabs suspend.

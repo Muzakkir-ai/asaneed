@@ -149,7 +149,7 @@ export default createEndpoint({
     isDeepStrictEqual(row.orderedSanads,orderedSanads)&&
     (row.bookAuthor||'')===(holding.bookAuthor||'')&&(row.routeSource||'')===(holding.routeSource||''));
    if(reusable)return {sanadId:reusable.id,updated:false,heading:assembled.heading};
-   const saved=await zite.asaneed.create({record:{orderedSanads,tariqNumber:holding.tariqNumber||'',tariqName:holding.tariqName||'',
+   const saved=await zite.asaneed.create({record:{generatedForDraft:true,orderedSanads,tariqNumber:holding.tariqNumber||'',tariqName:holding.tariqName||'',
     bookAuthor:holding.bookAuthor||'',routeSource:holding.routeSource||'',title:selectedRawi+' — السند المعتمد',
     chain:assembled.chain,qiraah:null,shaykh:uid,certificates:null}});
    return {sanadId:saved.id,updated:false,heading:assembled.heading};

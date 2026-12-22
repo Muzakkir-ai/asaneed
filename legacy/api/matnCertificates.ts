@@ -62,7 +62,7 @@ export default createEndpoint({
   const chain=assembleMatnCertificate(source,intro?.body||'',end?.body||'');
   const document={editorVersion:2,sourceMatn:{id:source.id,ownerId:uid,guestId,catalogId:source.catalogId,name:source.name},headingArtworkNumber:catalog?.artwork_number||undefined,heading:resolveMatnHeading(catalog?.heading??DEFAULT_MATN_HEADING,readMatnPresentation(source.sanadFormatting).heading??null,undefined,{}),bookName:source.name,intro:intro?.body||'',wording:source.wordingText?.trim()||defaultMatnWording,sanad:source.sanadText,end:end?.body||'',formats:matnFormats(source.sanadFormatting),introFormats:matnFormats(intro?.formatting),endFormats:matnFormats(end?.formatting)};
   const formatting=JSON.stringify({document,formats:source.sanadFormatting||'[]',intro:intro?.body||'',introFormats:intro?.formatting||'[]',end:end?.body||'',endFormats:end?.formatting||'[]'});
-  const sanad=await zite.asaneed.create({record:{title:source.name,chain,shaykh:uid,additionalShaykh:guestId,matnCode:String(code),matnName:source.name,matnFormatting:formatting}});
+  const sanad=await zite.asaneed.create({record:{generatedForDraft:true,title:source.name,chain,shaykh:uid,additionalShaykh:guestId,matnCode:String(code),matnName:source.name,matnFormatting:formatting}});
   let certificateId='';
   try{
    const created=await zite.certificates.create({record:{studentName:input.studentName,studentId:input.studentId,createStudent:input.createStudent,completionDate:input.completionDate,hijriDayOffset:input.hijriDayOffset,notes:input.notes,sanad:sanad.id,shaykh:uid,additionalShaykh:guestId,publicationStatus:'draft'}});
