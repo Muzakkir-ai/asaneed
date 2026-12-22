@@ -36,6 +36,7 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
    .replace('\uf42d</bdo>', '<span style="display:inline-block;height:0;line-height:0;clip-path:inset(-.42em -1em -1em)">\uf42d</span></bdo>')
    .replace('وأسناه. والصلاة', 'وأسناه، والصلاة')
    .replace('وكلامه المبين. وقد', 'وكلامه المبين، وقد')
+   .replace('هذا وأوصيه','هذا، وأوصيه')
    .replace('<br>أمَّا بعدُ', '<br>'+tab+'أمَّا بعدُ')
    .replace('</strong>–،', '–</strong>،')
    .replace('</strong>.<br>وإنَّ الأخَ', '</strong>.'+tab+'وإنَّ الأخَ')
@@ -59,5 +60,5 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
   if(html.includes('class="zaka"')||html.includes('class="certificate-numbered-artwork"')||html.includes('class="isnad">عن الشيخ المقرئ أحمد الله')&&!chain.startsWith('عن الشيخ المقرئ أحمد الله')||!html.includes('<span class="isnad">'+chain)||html.includes('class="certificate-footer-left certificate-footer-signature"><div style="display:flex'))throw Error('راجع بيانات المجيز');
  }
  return html.replace('{{student}}',()=>printName(row.student_name))
-   .replace('</style>','#head>span:first-child{position:relative;top:1.7mm}#head>span:last-child{position:relative;top:-1mm}.certificate-footer-signature>div:first-child[style*="display:flex"]{position:relative;top:-3.4mm}@page{size:A4 landscape;margin:0}html,body{print-color-adjust:exact;-webkit-print-color-adjust:exact}'+(issued?'@media print{body>#paper{display:block!important}#paper,#paper *{visibility:visible!important}}':'@media print{#paper{display:none!important}}')+'</style>');
+   .replace('</style>','#body{text-align:justify;text-align-last:right}#paper #dua{text-align:justify!important;text-align-last:center!important}#head>span:first-child{position:relative;top:1.7mm}#head>span:last-child{position:relative;top:-1mm}.certificate-footer-signature>div:first-child[style*="display:flex"]{position:relative;top:-3.4mm}@page{size:A4 landscape;margin:0}html,body{print-color-adjust:exact;-webkit-print-color-adjust:exact}'+(issued?'@media print{body>#paper{display:block!important}#paper,#paper *{visibility:visible!important}}':'@media print{#paper{display:none!important}}')+'</style>');
 }

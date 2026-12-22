@@ -13,3 +13,8 @@ export function issuerLicense(text:string,code:string){
   .replace(/واستجازني، (?:أَجَب[^،]*، وَإِن[^،]*، وَلَا جَدِيرًا [^،]*، )?(?=فَأَجَز)/u,()=> 'واستجازني، '+(personal?extra:''));
 }
 
+
+/** Display only. Keep source offsets and frozen wording intact. */
+export function inlineOpening(text:string){
+ return text.replace(/أ[َ]?م[َّ]*ا\s+ب[َ]?ع[ْ]?دُ?[!:،,؛.]?\s+(?=\S)/gu,'أمَّا بعدُ، ');
+}
