@@ -133,8 +133,10 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
  const zBefore=JSON.stringify([zTexts,zBranches]);
  const zMerged=mergeOrderedSanadText(zTexts,zBranches);
  assert.ok(zMerged);
+ assert.ok(zMerged.includes(zNames.umy+' (ح). وقرأ '));
+ assert.equal(zMerged.split(zNames.jaz).length-1,1);
  assert.equal(zMerged.split(zNames.z).length-1,1);
- assert.ok(zMerged.includes('عن '+zNames.z+'، عن '+['umy','qal','nuwa','uqbi'].map(id=>zNames[id]).join('، و')+'، عن '+zNames.jaz));
+ assert.ok(zMerged.includes('عن '+zNames.z+'، عن '+['umy','qal','nuwa','uqbi'].map(id=>zNames[id]).join('، و')+'، وهم قرأوا على '+zNames.jaz));
  assert.equal((zMerged.match(/\(ح\)/gu)||[]).length,1,'genuine earlier tahweel remains');
  assert.equal(JSON.stringify([zTexts,zBranches]),zBefore);
  // One selected additional-shaykh source with two incoming and five onward paths.
@@ -149,7 +151,7 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
  assert.equal((singleResult.isnad.match(/كما أخذته عن/gu)||[]).length,1,'single source must not repeat complete paths');
  assert.equal((singleResult.isnad.match(/\(ح\)/gu)||[]).length,2,'two genuine switches only');
  assert.equal(singleResult.isnad.split(exactUwaisNames.zak).length-1,1);
- assert.ok(singleResult.isnad.includes('عن أبي العباس أحمد بن أسد الأُميُوطِيُّ، وأبي العباس أحمد بن أبي بكر القلقيلي، وأبي الحسن طاهر بن محمد النويري، وأبي النعيم رضوان بن محمد العقبي'));
+ assert.ok(singleResult.isnad.includes('عن أَبِي العَبَّاسِ أَحمَدَ بنِ أَسَدٍ الأُمِيُوطِيِّ، وأبي العباس أحمد بن أبي بكر القلقيلي، وأبي الحسن طاهر بن محمد النويري، وأبي النعيم رضوان بن محمد العقبي'));
  assert.ok(!singleResult.isnad.includes('عن أبو'));
  assert.equal(singleResult.isnad.split('عن الإمام الداني').length-1,1,'common continuation appears once');
  assert.equal(JSON.stringify(singleSource),originalTen);
@@ -213,7 +215,7 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
   let offset=-1;
   for(const branch of result.branches){
    const name=names[ids.indexOf(branch.sourceId)];
-   const position=result.chain.indexOf(name);
+   const position=result.chain.indexOf(name.replaceAll('ْ',''));
    assert.ok(position>offset);
    offset=position;
    assert.ok(branch.paths.length&&branch.paths.every(p=>p.some(n=>branch.names[n]===name)));
@@ -243,7 +245,7 @@ async function exerciseOrderedSanads({ createDraft, reserve, publish } = {}){
  admin=false;
  await assert.rejects(()=>preview(ids),/Permission denied/);
  admin=true;
- assert.match((await preview([guestId,ids[0]])).chain,/شيخ رابع.*الشيخ أَحْمَد/su);
+ assert.match((await preview([guestId,ids[0]])).chain,/شيخ رابع.*الشيخ أَحمَد/su);
  guest.libraryKubra=true;
  const kubra=await preview(ids.slice(0,2),'1031');
  assertOrder(kubra,ids.slice(0,2));

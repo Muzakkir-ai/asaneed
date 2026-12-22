@@ -1,4 +1,4 @@
-import {bridgeIdentityText} from './ansariWording';
+import {bridgeIdentityText,bridgeGenitive} from './ansariWording';
 import {renderSanadSequence} from './branchedSanad';
 import {contextualOnwardIds,type OnwardContext} from './verifiedOnwardSources';
 import {preparedSanadText,prepareSavedSanadPeople} from './preparedSanadPeople';
@@ -149,7 +149,7 @@ export function savedSharedBridgeDiagram(source:string,ids:string[],bridges:Revi
  const match=options.find(option=>option.id===(continuationId||automaticId));
  if(!match)return {options:options.map(option=>option.id),diagram:null};
  const {joined,paths}=match;
- const names=Object.fromEntries([...paths.flat(),...graph.nodes].map(node=>[node.id,node.name]));
+ const names=Object.fromEntries([...paths.flat().map(node=>[node.id,bridgeGenitive(node.name)]),...graph.nodes.map(node=>[node.id,node.name])]);
  const issuerId=issuer?'shaykh:'+issuer.id:null;
  if(issuerId&&issuer)names[issuerId]=issuer.name;
  return {options:options.map(option=>option.id),diagram:{sourceId:match.id,names,paths:joined.map(path=>issuerId?[...path].reverse().concat(issuerId):[...path].reverse()),preparation:personal,personalText:preparedSanadText({...personal,suffix:''})}};

@@ -24,3 +24,15 @@ export function approvedBridgePrefix(chain:string,body:string){
  const prefix=chain.slice(0,pos).trim().replace(/[،.]+$/u,'');
  if(/إبراهيم العُبَيدِي$/u.test(prefix))return {prefix,junction:'ubaydi' as const};
 }
+
+
+// Keep archived identity evidence unchanged. These labels follow عن in the reviewed bridge.
+const genitives=new Map<string,string>([
+ ['أبو العباس أحمد بن أبي بكر القَلقِيلِيُّ','أَبِي العَبَّاسِ أَحمَدَ بنِ أَبِي بَكرٍ القَلقِيلِيِّ'],
+ ['أبو الحسن طاھر بن محمد النُّوَيرِيُّ','أَبِي الحَسَنِ طَاهِرِ بنِ مُحَمَّدٍ النُّوَيرِيِّ'],
+ ['أبو النَّعِيم رضوان بن محمد العُقبِيُّ','أَبِي النَّعِيمِ رِضوَانَ بنِ مُحَمَّدٍ العُقبِيِّ'],
+ ['أبو العباس أحمد بن أسد الأُميُوطِيُّ','أَبِي العَبَّاسِ أَحمَدَ بنِ أَسَدٍ الأُمِيُوطِيِّ'],
+]);
+export function bridgeGenitive(name:string){
+ return genitives.get(name.replace(/^أبي /u,'أبو '))??name;
+}

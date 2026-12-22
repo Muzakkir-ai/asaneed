@@ -1,3 +1,4 @@
+import {bridgeGenitive} from './ansariWording';
 import type {SanadBranch} from './orderedSanads';
 import {sanadPathLayout,type SanadPathBlock} from './sanadPathLayout';
 
@@ -9,7 +10,7 @@ export function mergeOrderedSanadText(texts:string[],branches:Pick<SanadBranch,'
  const routes:{ids:string[];tail:string}[]=[],names=new Map<string,string>();
  const normalize=(s:string)=>s.normalize('NFKC').replace(/[\u064b-\u065f\u0670\u0640\u06d6-\u06ed]/gu,'')
   .replace(/[أإآٱ]/gu,'ا').replace(/ى/gu,'ي').replace(/\s+/gu,' ').trim();
- const comparable=(s:string)=>normalize(s).replace(/^(?:ابو|ابي|ابا)(?=\s)/u,'ابو').replace(/[.،؛\s]+$/u,'')
+ const comparable=(s:string)=>normalize(bridgeGenitive(s)).replace(/^(?:ابو|ابي|ابا)(?=\s)/u,'ابو').replace(/[.،؛\s]+$/u,'')
   .replace(/^(?:(?:الشيخ|الشيخة|المقرئ|الإمام|الامام|السيد)\s+)+/u,'');
  let opening:string|undefined;
  for(let i=0;i<texts.length;i++){
@@ -126,7 +127,7 @@ export function mergeOrderedSanadText(texts:string[],branches:Pick<SanadBranch,'
  if(!joins.includes(terminal))joins.push(terminal);
  const mentioned=new Set<string>();
  let text='',previousMeeting:string|undefined;
- const literalPerson=(id:string)=>(names.get(id)||'').replace(/[،.\s]+$/u,'').replace(/^أ[\u064b-\u065f]*ب[\u064b-\u065f]*و[\u064b-\u065f]*(?=\s)/u,'أبي');
+ const literalPerson=(id:string)=>bridgeGenitive(names.get(id)||'').replace(/[،.\s]+$/u,'').replace(/^أ[\u064b-\u065f]*ب[\u064b-\u065f]*و[\u064b-\u065f]*(?=\s)/u,'أبي');
  const person=(id:string)=>groups.find(g=>g.token===id)?.teachers.map(literalPerson).join('، و')??literalPerson(id);
  const subject=(id:string)=>person(id).replace(/^أَبِي(?=\s)/u,'أَبُو').replace(/^أبي(?=\s)/u,'أبو');
  const alternateIntro=()=> 'وقد أخذت أيضًا عن ';
@@ -229,6 +230,21 @@ export function mergeOrderedSanadText(texts:string[],branches:Pick<SanadBranch,'
   previousMeeting=meeting;
   for(const path of partials)path.forEach(id=>mentioned.add(id));
   mentioned.add(meeting);
+ }
+ // Only elide the first Jazari when the identical Umyuti node occurs
+ // in the subsequent four-teacher group with the very same onward edge.
+ for(const group of groups){
+  const [shared]=group.teachers;
+  if(group.teachers.length!==4||comparable(person(shared))!=='ابو العباس احمد بن اسد الاميوطي'||
+     !comparable(person(group.onward)).endsWith('محمد بن محمد الجزري'))continue;
+  const jazari=person(group.onward);
+  const first='عن '+person(shared)+'، عن '+jazari+' (ح) وقرأ ';
+  const later='عن '+person(group.student)+'، عن '+person(group.token)+'، عن '+jazari;
+  const start=text.indexOf(first),end=text.indexOf(later,start+first.length);
+  if(start<0||end<0||text.slice(start+first.length,end).includes('(ح)'))continue;
+  const between=text.slice(start+first.length,end).replace('عبد الرحمن بن شحاذة اليَمَنِيِّ أيضًا','عبد الرحمن بن شحاذة اليَمَنِيُّ أيضًا');
+  text=text.slice(0,start)+'عن '+person(shared)+' (ح). وقرأ '+between+
+   'عن '+person(group.student)+'، عن '+person(group.token)+'، وهم قرأوا على '+jazari+text.slice(end+later.length);
  }
  text+=suffix||'.';
  return text&&text.length<=30000?text:null;
