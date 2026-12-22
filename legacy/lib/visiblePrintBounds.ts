@@ -34,6 +34,28 @@ function runs(root:Element,ctx:CanvasRenderingContext2D|null){
  return boxes;
 }
 
+// Keep the standard 12 mm frame exclusion in addition to the stamp space.
+export const stampClearanceMm=44;
+export function stampSpaceMm(page:Box,body:HTMLElement,footer:HTMLElement,boxes?:Box[]){
+ const column=footer.querySelector('.certificate-footer-right')?.getBoundingClientRect();
+ if(!column?.width)return 0;
+ // A printed registration line occupies part of the otherwise free right column.
+ const registration=footer.querySelector('.certificate-footer-number-only .certificate-registration-number');
+ const limit=registration?.getBoundingClientRect().top;
+ return columnClearanceMm(page,column,boxes??runs(body,null),limit);
+}
+export function columnClearanceMm(page:Box,column:Box,boxes:Box[],limit?:number){
+ const center=(column.left+column.right)/2;
+ const radius=22*(page.right-page.left)/297;
+ // Only lines crossing the right-hand stamp can limit its clearance.
+ let bodyBottom=page.top;
+ for(const r of boxes){
+  if(r.right>center-radius&&r.left<center+radius)bodyBottom=Math.max(bodyBottom,r.bottom);
+ }
+ const mm=(page.right-page.left)/297;
+ return (Math.min(page.bottom-12*mm,limit??Infinity)-bodyBottom)/mm;
+}
+
 export function printWarnings(page:Box,body:Box[],footer:Box[],header:Box[],ending?:[Box[],Box[]]){
  const mm=(page.right-page.left)/297;
  const warnings:string[]=[];
@@ -67,12 +89,17 @@ export function printWarnings(page:Box,body:Box[],footer:Box[],header:Box[],endi
  return warnings;
 }
 
-export function measurePrintWarnings(page:HTMLElement,body:HTMLElement,footer:HTMLElement,header:HTMLElement|null,ending:HTMLElement|null){
+export function measurePrintWarnings(page:HTMLElement,body:HTMLElement,footer:HTMLElement,header:HTMLElement|null,ending:HTMLElement|null,reserveStamp=false){
  const ctx=document.createElement('canvas').getContext('2d');
  const read=(el:Element)=>runs(el,ctx);
  const p=page.getBoundingClientRect();
- const issues=printWarnings(p,read(body),read(footer),header?read(header):[],
+ const bodyRuns=read(body);
+ const issues=printWarnings(p,bodyRuns,read(footer),header?read(header):[],
   ending?.previousElementSibling?[read(ending.previousElementSibling),read(ending)]:undefined);
+ if(reserveStamp){
+  const space=stampSpaceMm(p,body,footer,bodyRuns);
+  if(space<stampClearanceMm)issues.push('المساحة المتاحة للختم جهة اليمين '+space.toFixed(1)+' مم، المطلوب ٤٤ مم على الأقل.');
+ }
  if(header){
   const parts=Array.from(header.querySelectorAll('.certificate-basmalah-svg,.certificate-ijazah-svg,.certificate-reading-svg-line,.certificate-reading-label'));
   for(let i=1;i<parts.length;i++){

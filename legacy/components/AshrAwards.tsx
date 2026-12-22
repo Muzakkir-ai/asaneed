@@ -1,3 +1,4 @@
+import {fitAshrStamp} from '../lib/fitAshrStamp';
 import {vectorPage} from '../lib/vectorPage';
 import {inspectAward} from '../lib/bulkAshr';
 import {PDFDocument} from 'pdf-lib';
@@ -41,6 +42,7 @@ export default function AshrAwards({close}:{close:()=>void}){
     if(!faces.length)throw Error();
    }
    await Promise.all(Array.from(doc.images).map(i=>i.decode()));
+   if(!fitAshrStamp(doc)){setError('لا تتوفر مساحة ٤٤ مم للختم أسفل الدعاء.');return;}
    const box=(selector:string)=>doc.querySelector(selector)!.getBoundingClientRect();
    if(box('#body').bottom+4>=box('.certificate-footer-head td').bottom-15||box('.certificate-footer').bottom>box('#paper').bottom-32){
     setError('تجاوز النص مساحة الطباعة. راجع السند قبل الإصدار.');return;

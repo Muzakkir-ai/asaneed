@@ -23,7 +23,7 @@ import {sakkalPrintNodes} from '../lib/sakkalPrintNodes';
 import CertificateViewport from './CertificateViewport';
 import {certificateBalance} from '../lib/certificateBalance';
 import {certificateFooterLift} from '../lib/certificateFooterLift';
-import {measurePrintWarnings} from '../lib/visiblePrintBounds';
+import {measurePrintWarnings,stampSpaceMm,stampClearanceMm} from '../lib/visiblePrintBounds';
 import type {Artwork} from '../lib/artworkCatalog';
 import RegistrationNumber from './RegistrationNumber';
 import { useEffect, useRef, useState, useImperativeHandle } from 'react';
@@ -396,6 +396,8 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const overflowDiagnostic=useRef('');
   // Measure the saved text with the current renderer on every export.
   const autoFitApplicable=!matnDocument&&!!sanadBody?.trim();
+  const reserveStamp=autoFitApplicable;
+  const stampLineStep=useRef(0);
   const sanadFitStep=useRef(0);
   // Keep authored draft compression preferences.
   const [reduceGaps,setReduceGaps]=useState(isDraft||correctedRevision);
@@ -406,9 +408,20 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const fitCertificate=()=>{
     const page=printArea.current,body=bodyArea.current,footer=footerArea.current;
     if(!page||!body||!footer)return;
+    // Every four 1% leading adjustments reduce the 9.5 pt base by 0.2 pt.
+    const updateFont=()=>{
+      const reduction=Math.floor(stampLineStep.current/4)*0.2;
+      body.style.setProperty('--sanad-auto-font',String(1+sanadFitStep.current*0.008-reduction/9.5));
+    };
+    const applyStamp=(step:number)=>{
+      stampLineStep.current=step;
+      updateFont();
+      body.style.setProperty('--stamp-leading',String(1-step/100));
+    };
+    applyStamp(0);
     const apply=(step:number)=>{
       sanadFitStep.current=step;
-      body.style.setProperty('--sanad-auto-font',String(1+step*0.008));
+      updateFont();
       body.style.setProperty('--sanad-auto-line',String(1+step*0.025));
       body.dataset.sanadAutofitStep=String(step);
     };
@@ -436,7 +449,8 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     if(!mm)return;
     const gap=()=> (footer.getBoundingClientRect().top-body.getBoundingClientRect().bottom)/mm;
     const layout=contentLayout.current??page;
-    const tooTall=()=>gap()<0||layout.scrollHeight>layout.clientHeight+2;
+    const stampFits=()=>!reserveStamp||stampSpaceMm(p,body,footer)>=stampClearanceMm+0.3;
+    const tooTall=()=>!stampFits()||gap()<0||layout.scrollHeight>layout.clientHeight+2;
     if((reduceGaps||(!isDraft&&!matnDocument))&&tooTall()){
       if(body.querySelector('[data-section-gap]')){
         for(let step=1;step<=10;step++){
@@ -447,7 +461,13 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       // Keep the largest usable gaps. The full safety check still runs below.
       for(let step=1;step<=10;step++){
         applyGaps(step);
-        if(!tooTall())break;
+        if(!tooTall())return;
+      }
+      if(autoFitApplicable&&!stampFits()){
+        for(let step=1;step<=12;step++){
+          applyStamp(step);
+          if(!tooTall())break;
+        }
       }
       return;
     }
@@ -459,7 +479,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     for(let step=1;step<=10;step++){
       apply(step);
       const remaining=gap(),b=body.getBoundingClientRect();
-      if(remaining<5||b.left<p.left-mm||b.right>p.right+mm||layout.scrollWidth>layout.clientWidth+2||layout.scrollHeight>layout.clientHeight+2)break;
+      if(!stampFits()||remaining<5||b.left<p.left-mm||b.right>p.right+mm||layout.scrollWidth>layout.clientWidth+2||layout.scrollHeight>layout.clientHeight+2)break;
       best=step;
       if(remaining<=7)break;
     }
@@ -471,7 +491,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     fitCertificate();
     const ending=body?.querySelector<HTMLElement>('[data-matn-section="conclusion"], .certificate-conclusion');
     const movedUp=(matnDocument?(resolvedHeading.conclusionOffsetMm??0):(typography.conclusion.offsetMm??0))<0;
-    const issues=body?measurePrintWarnings(page,body,footer,header,movedUp&&ending?ending:null):['تعذّر قياس نص الشهادة.'];
+    const issues=body?measurePrintWarnings(page,body,footer,header,movedUp&&ending?ending:null,reserveStamp):['تعذّر قياس نص الشهادة.'];
     overflowDiagnostic.current=issues.join(' ');
     setWarningText(overflowDiagnostic.current);
     setLayoutChecked(true);
@@ -642,7 +662,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     }catch(e){console.error(e);if(isDraft){setDraftData(null);setPrintPermission('blocked');setPrintMessage(e instanceof Error?e.message:'تعذرت معاينة هذه المسودة');}toast.error('تعذّر فتح نافذة الطباعة');}
     finally{printArea.current?.classList.remove('certificate-export-original-paper');setExporting(false);}
   };
-  const areaStyle=(area:Area):React.CSSProperties=>{const t=typography[area],scale=(t.scalePercent??100)/100,fit=autoFitApplicable&&(area==='sanad'||area==='conclusion');return {fontFamily:`'${t.font}', serif`,fontWeight:t.font==='Sakkal Kitab'?700:undefined,fontSynthesis:t.font==='Sakkal Kitab'?'none':undefined,fontSize:fit?`calc(${(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt * var(--sanad-auto-font, 1))`:`${(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`,lineHeight:fit?(t.lineSpacing?`calc(${t.lineSpacing} * var(--sanad-auto-line, 1))`:area==='sanad'?`calc(${16*scale}pt * var(--sanad-auto-line, 1))`:undefined):t.lineSpacing??(area==='sanad'?`${16*scale}pt`:undefined),color:resolvedColor(t.color,borderColor,accentColor),textAlign:(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),textAlignLast:t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),textIndent:t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined,'--certificate-text-scale':fit?`calc(${scale} * var(--sanad-auto-font, 1))`:scale,'--certificate-paragraph-gap':t.paragraphSpacing!==undefined?`${t.paragraphSpacing}pt`:undefined,'--certificate-alignment':(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),'--certificate-last-alignment':t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),'--certificate-line-height':t.lineSpacing?`${t.lineSpacing*(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`:undefined,'--certificate-first-indent':t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined} as React.CSSProperties;};
+  const areaStyle=(area:Area):React.CSSProperties=>{const t=typography[area],scale=(t.scalePercent??100)/100,fit=autoFitApplicable&&(area==='sanad'||area==='conclusion');return {fontFamily:`'${t.font}', serif`,fontWeight:t.font==='Sakkal Kitab'?700:undefined,fontSynthesis:t.font==='Sakkal Kitab'?'none':undefined,fontSize:fit?`calc(${(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt * var(--sanad-auto-font, 1))`:`${(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`,lineHeight:fit?(t.lineSpacing?`calc(${t.lineSpacing} * var(--sanad-auto-line, 1) * var(--stamp-leading, 1))`:area==='sanad'?`calc(${16*scale}pt * var(--sanad-auto-line, 1) * var(--stamp-leading, 1))`:undefined):t.lineSpacing??(area==='sanad'?`${16*scale}pt`:undefined),color:resolvedColor(t.color,borderColor,accentColor),textAlign:(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),textAlignLast:t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),textIndent:t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined,'--certificate-text-scale':fit?`calc(${scale} * var(--sanad-auto-font, 1))`:scale,'--certificate-paragraph-gap':t.paragraphSpacing!==undefined?`${t.paragraphSpacing}pt`:undefined,'--certificate-alignment':(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),'--certificate-last-alignment':t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),'--certificate-line-height':t.lineSpacing?`${t.lineSpacing*(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`:undefined,'--certificate-first-indent':t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined} as React.CSSProperties;};
   const printSettings=()=>{const next={...typography};for(const area of ['sanad','conclusion'] as const)next[area]={...next[area],alignment:'justify',lastLineAlignment:modernQiraat?(area==='conclusion'?'center':'right'):next[area].lastLineAlignment??(next[area].alignment==='center'||area==='conclusion'?'center':'right')};if(matnDocument){const {svgHeightPt,headingGapMm,scalePercent,...reading}=next.reading;next.reading=reading;}return {...(issuerNumber==='03'?{issuerThirdLine}:{}),borderColor,accentColor,headingOffsetMm,footerOffsetMm,signatureOffsetMm,contentScalePercent,...(reduceGaps&&sectionFitStep.current?{sectionFitStep:sectionFitStep.current}:{}),...(reduceGaps?{paragraphFitStep:paragraphFitStep.current}:{}),...(autoFitApplicable?{sanadAutoFitStep:sanadFitStep.current}:{}),typography:next,phrases:styledPhrases,...(!matnDocument?{qiraatHeading:qiraatHeading??null}:{}),...(matnDocument?{matnHeading:headingOverride===undefined?(typography.reading.svgHeightPt!==undefined||typography.reading.headingGapMm!==undefined||typography.reading.scalePercent!==undefined?resolvedHeading:null):headingOverride}:{})};};
   const saveFormat=async()=>{
     if(!isDraft||readOnly||previewPalette||savingFormat)return;
@@ -842,6 +862,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
               <label className="flex items-center gap-2 rounded-lg border p-3 text-sm">
                 <input type="checkbox" checked={reduceGaps} onChange={e=>setReduceGaps(e.target.checked)}/>
                 تقليل المسافة بين الفقرات تلقائيًا عند تجاوز مساحة الطباعة
+                {autoFitApplicable&&'، ثم تقليل تباعد الأسطر وحجم خط السند بمقدار ٠٫٢ نقطة في كل مرة حتى ٠٫٦ نقطة عند الحاجة لترك ٤٤ مم للختم.'}
               </label>}
             {activeArea==='reading'&&!matnDocument&&
              <details className="w-full rounded-md border p-2">

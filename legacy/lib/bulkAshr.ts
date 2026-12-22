@@ -1,3 +1,4 @@
+import {fitAshrStamp} from '../lib/fitAshrStamp';
 import {vectorPage} from './vectorPage';
 import type {Cert} from '../App';
 
@@ -43,6 +44,7 @@ export async function inspectAward(issuer:string,student:string,capture:boolean,
    if(!(await doc.fonts.load((name==='Sakkal Kitab'?'700':'400')+' 12px "'+name+'"')).length)throw Error('تعذّر تحميل الخطوط');
   }
   await Promise.all(Array.from(doc.images,i=>i.decode()));
+  if(!fitAshrStamp(doc))throw Error('لا تتوفر مساحة ٤٤ مم للختم أسفل الدعاء.');
   const bottom=(selector:string)=>doc.querySelector(selector)!.getBoundingClientRect().bottom;
   if(bottom('#body')+4>=bottom('.certificate-footer-head td')-15||bottom('.certificate-footer')>bottom('#paper')-32)throw Error('تجاوز النص مساحة الطباعة');
   if(capture)return vector?await vectorPage(paper):await captureAward(doc,paper);
