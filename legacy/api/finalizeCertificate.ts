@@ -1,5 +1,6 @@
 import {matnHeadingSchema} from '../lib/matnPresentation';
 import {qiraatHeadingSchema} from '../lib/qiraatHeadingSettings';
+import {footerArtwork} from '../lib/issuerFooterChoice';
 import {artworkListSchema} from '../lib/artworkCatalog';
 import {cdnBase} from '../lib/assets';
 import {ensureCertificateRegistration} from '../lib/certificateRegistration';
@@ -14,7 +15,7 @@ import {getDraftSanadForCertificate,collectSnapshotFormatting} from '../lib/cert
 const font=z.enum(['KSA Regular','Sakkal Kitab','Majalla','Bahij Muna','Amiri']);
 const color=z.enum(['primary','secondary','charcoal']);
 const typography=z.object({font,size:z.number().min(6).max(30),color,headingGapMm:z.number().min(0).max(20).optional(),lastLineAlignment:z.enum(['right','center']).optional(),svgHeightPt:z.number().min(5).max(100).optional(),scalePercent:z.number().min(50).max(150).optional(),lineSpacing:z.number().min(1).max(3).optional(),paragraphSpacing:z.number().min(0).max(30).optional(),firstLineIndent:z.number().min(0).max(25).optional(),offsetMm:z.number().min(-15).max(15).optional(),alignment:z.enum(['right','center','justify']).optional()});
-const style=z.object({contentScalePercent:z.number().min(50).max(150).optional(),sectionFitStep:z.number().int().min(0).max(10).optional(),paragraphFitStep:z.number().int().min(0).max(10).optional(),sanadAutoFitStep:z.number().int().min(0).max(10).optional(),matnHeading:matnHeadingSchema.nullable().optional(),qiraatHeading:qiraatHeadingSchema.nullable().optional(),headingOffsetMm:z.number().min(-12).max(12).optional(),footerOffsetMm:z.number().min(-15).max(4).optional(),signatureOffsetMm:z.number().min(-2).max(0).optional(),borderColor:z.string().regex(/^#[0-9a-fA-F]{6}$/),accentColor:z.string().regex(/^#[0-9a-fA-F]{6}$/),typography:z.object({reading:typography,sanad:typography,conclusion:typography,shaykh:typography}),phrases:z.array(z.object({text:z.string().min(1).max(300),font,size:z.number().min(6).max(30),color})).max(80)});
+const style=z.object({issuerThirdLine:z.enum(['kahf','dua']).optional(),contentScalePercent:z.number().min(50).max(150).optional(),sectionFitStep:z.number().int().min(0).max(10).optional(),paragraphFitStep:z.number().int().min(0).max(10).optional(),sanadAutoFitStep:z.number().int().min(0).max(10).optional(),matnHeading:matnHeadingSchema.nullable().optional(),qiraatHeading:qiraatHeadingSchema.nullable().optional(),headingOffsetMm:z.number().min(-12).max(12).optional(),footerOffsetMm:z.number().min(-15).max(4).optional(),signatureOffsetMm:z.number().min(-2).max(0).optional(),borderColor:z.string().regex(/^#[0-9a-fA-F]{6}$/),accentColor:z.string().regex(/^#[0-9a-fA-F]{6}$/),typography:z.object({reading:typography,sanad:typography,conclusion:typography,shaykh:typography}),phrases:z.array(z.object({text:z.string().min(1).max(300),font,size:z.number().min(6).max(30),color})).max(80)});
 const first=(v?:string|string[])=>Array.isArray(v)?v[0]:v;
 
 export const finalizationInputSchema=z.object({certificateId:z.string(),settings:style,expectedChain:z.string().min(1).optional()});
@@ -65,7 +66,7 @@ export async function prepareFinalization(input:z.infer<typeof finalizationInput
   const verificationToken=cert.verificationToken||crypto.randomUUID();
   const {records:sources}=await zite.assetSources.findAll({filters:{key:'default'},limit:1});
   const source=sources[0];
-  const artworkSnapshot={base:source?cdnBase(source.gitHubRepository||'',source.revision||source.branch||'main'):'',artwork:artworkListSchema.catch([]).parse(source?.artwork||[]),issuerNumber:registrationNumber.slice(2,4)};
+  const artworkSnapshot={base:source?cdnBase(source.gitHubRepository||'',source.revision||source.branch||'main'):'',artwork:footerArtwork(artworkListSchema.catch([]).parse(source?.artwork||[]),registrationNumber.slice(2,4),input.settings.issuerThirdLine),issuerNumber:registrationNumber.slice(2,4)};
   const formatting=JSON.stringify({sanadEmphasisVersion:1,...(!current.matnDocument?{qiraatFormattingVersion:2}:{}),hasConclusion:current.hasConclusion,headerPosition:'fixed',footerWidthLinked:true,matnDocument:current.matnDocument,matnHeadingArtwork:!!current.matnDocument,transmission:current.transmission,orderedSanads:current.orderedSanads,routeEmphasis:current.routeEmphasis,artworkSnapshot,phrases:current.phrases||[],settings:input.settings,footerProfile,issuerDisplayName,sanadIssuerName:guest?undefined:profile?.sanadIssuerName?.trim(),registrationNumber,verificationToken,printMode:'number'});
   const heading=chain.match(/^【بيان القراءة:([^】]+)】/)?.[1]||'';
   return {alreadyFinal:false as const,certificateId:cert.id,registrationNumber,snapshot:{chain,heading,formatting}};

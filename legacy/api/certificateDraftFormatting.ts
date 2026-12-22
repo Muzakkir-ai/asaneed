@@ -15,7 +15,7 @@ const typography=z.object({
  paragraphSpacing:z.number().min(0).max(30).optional(),firstLineIndent:z.number().min(0).max(25).optional(),
  offsetMm:z.number().min(-15).max(15).optional(),alignment:z.enum(['right','center','justify']).optional(),
 });
-const style=z.object({reduceGaps:z.boolean().optional(),contentScalePercent:z.number().min(50).max(150).optional(),sectionFitStep:z.number().int().min(0).max(10).optional(),paragraphFitStep:z.number().int().min(0).max(10).optional(),sanadAutoFitStep:z.number().int().min(0).max(10).optional(),
+const style=z.object({issuerThirdLine:z.enum(['kahf','dua']).optional(),reduceGaps:z.boolean().optional(),contentScalePercent:z.number().min(50).max(150).optional(),sectionFitStep:z.number().int().min(0).max(10).optional(),paragraphFitStep:z.number().int().min(0).max(10).optional(),sanadAutoFitStep:z.number().int().min(0).max(10).optional(),
  matnHeading:matnHeadingSchema.nullable().optional(),qiraatHeading:qiraatHeadingSchema.nullable().optional(),headingOffsetMm:z.number().min(-12).max(12).optional(),footerOffsetMm:z.number().min(-15).max(4).optional(),signatureOffsetMm:z.number().min(-2).max(0).optional(),borderColor:z.string().regex(/^#[0-9a-fA-F]{6}$/),
  accentColor:z.string().regex(/^#[0-9a-fA-F]{6}$/),
  typography:z.object({reading:typography,sanad:typography,conclusion:typography,shaykh:typography}),

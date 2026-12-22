@@ -1,6 +1,6 @@
 import {z} from 'zod';
 
-export const artworkSchema=z.object({kind:z.enum(['mashaykh','books','turuq','borders']),number:z.string().regex(/^\d{2,4}$/),line:z.enum(['name','line-02','line-03','heading','frame']),path:z.string().regex(/^svg\/(mashaykh|books|turuq|borders)\/\d{2,4}\/(name|line-02|line-03|heading|frame)\.svg$/),width:z.number().positive(),height:z.number().positive(),label:z.string().max(250).default('')});
+export const artworkSchema=z.object({kind:z.enum(['mashaykh','books','turuq','borders']),number:z.string().regex(/^\d{2,4}$/),line:z.enum(['name','line-02','line-03','heading','frame']),path:z.literal('svg/mashaykh/03/dua.svg').or(z.string().regex(/^svg\/(mashaykh|books|turuq|borders)\/\d{2,4}\/(name|line-02|line-03|heading|frame)\.svg$/)),width:z.number().positive(),height:z.number().positive(),label:z.string().max(250).default('')});
 export type Artwork=z.infer<typeof artworkSchema>;
 export const artworkListSchema=z.array(artworkSchema).max(500);
 export function numberedArtworkPath(path:string){

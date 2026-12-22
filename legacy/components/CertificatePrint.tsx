@@ -1,4 +1,5 @@
 import {issuerWording} from '../lib/ansariWording';
+import {footerArtwork} from '../lib/issuerFooterChoice';
 import {studioBase} from '../lib/assetPaths';
 import { QARI_ZAKA_SIGNATURE, QARI_ZAKA_SIGNATURE_BASE, readIssuerSignature } from '../lib/issuerSignature';
 import PrintSafeIssuerArtwork,{type ArtworkStatus} from './PrintSafeIssuerArtwork';
@@ -329,7 +330,8 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const activeArtwork=isDraft?currentArtwork():(snapshotArtwork?.artwork||[]);
   const activeArtworkBase=isDraft?currentArtworkBase():studioBase(snapshotArtwork?.base||'');
   const issuerNumber=isDraft?(cert.registrationNumber||'').slice(2,4):snapshotArtwork?.issuerNumber||'';
-  const issuerArtwork=activeArtwork.filter(a=>a.kind==='mashaykh'&&a.number===issuerNumber).sort((a,b)=>['name','line-02','line-03'].indexOf(a.line)-['name','line-02','line-03'].indexOf(b.line));
+  const [issuerThirdLine,setIssuerThirdLine]=useState<'kahf'|'dua'>('kahf');
+  const issuerArtwork=(isDraft?footerArtwork(activeArtwork,issuerNumber,issuerThirdLine):activeArtwork).filter(a=>a.kind==='mashaykh'&&a.number===issuerNumber).sort((a,b)=>['name','line-02','line-03'].indexOf(a.line)-['name','line-02','line-03'].indexOf(b.line));
   const [issuerArtStatus,setIssuerArtStatus]=useState<ArtworkStatus>('loading'),[issuerArtRetry,setIssuerArtRetry]=useState(0);
   const hasNumberedArtwork=issuerArtwork.some(a=>a.line==='name');
   const hasIssuerSignature=readIssuerSignature((isDraft||snapshotDetails?.footerProfile)?footerProfile.footerLineStyles:'')===QARI_ZAKA_SIGNATURE;const [signatureStatus,setSignatureStatus]=useState<ArtworkStatus>('loading'),[signatureRetry,setSignatureRetry]=useState(0);const preparingIssuerArtwork=(hasNumberedArtwork&&issuerArtStatus!=='ready')||(hasIssuerSignature&&signatureStatus!=='ready');
@@ -473,6 +475,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   // Reapply formatting explicitly on Restore even when the source JSON is
   // identical to its previously loaded value (local unsaved edits may exist).
   const loadFormatting=(raw:string|undefined)=>{
+    setIssuerThirdLine('kahf');
     setReduceGaps(isDraft);
     setHeadingOverride(undefined);setQiraatHeading(undefined);setTypography(defaults);setStyledPhrases([]);setSharedPhrases([]);
     setHeadingOffsetMm(0);setFooterOffsetMm(0);setContentScalePercent(100);setSignatureOffsetMm(isDraft?-1:0);
@@ -482,6 +485,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       const saved=JSON.parse(raw);
       if(Array.isArray(saved.phrases))setSharedPhrases(saved.phrases);
       if(saved.settings){
+        if(saved.settings.issuerThirdLine==='dua')setIssuerThirdLine('dua');
         setReduceGaps(isDraft?saved.settings.reduceGaps!==false:Number.isInteger(saved.settings.paragraphFitStep));
         setHeadingOverride(saved.settings.matnHeading);
         setQiraatHeading(saved.settings.qiraatHeading);
@@ -629,7 +633,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
     finally{printArea.current?.classList.remove('certificate-export-original-paper');setExporting(false);}
   };
   const areaStyle=(area:Area):React.CSSProperties=>{const t=typography[area],scale=(t.scalePercent??100)/100,fit=autoFitApplicable&&(area==='sanad'||area==='conclusion');return {fontFamily:`'${t.font}', serif`,fontWeight:t.font==='Sakkal Kitab'?700:undefined,fontSynthesis:t.font==='Sakkal Kitab'?'none':undefined,fontSize:fit?`calc(${(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt * var(--sanad-auto-font, 1))`:`${(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`,lineHeight:fit?(t.lineSpacing?`calc(${t.lineSpacing} * var(--sanad-auto-line, 1))`:area==='sanad'?`calc(${16*scale}pt * var(--sanad-auto-line, 1))`:undefined):t.lineSpacing??(area==='sanad'?`${16*scale}pt`:undefined),color:resolvedColor(t.color,borderColor,accentColor),textAlign:(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),textAlignLast:t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),textIndent:t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined,'--certificate-text-scale':fit?`calc(${scale} * var(--sanad-auto-font, 1))`:scale,'--certificate-paragraph-gap':t.paragraphSpacing!==undefined?`${t.paragraphSpacing}pt`:undefined,'--certificate-alignment':(isDraft||t.lastLineAlignment)?'justify':t.alignment??(area==='conclusion'?'center':undefined),'--certificate-last-alignment':t.lastLineAlignment??(isDraft?(t.alignment==='center'||area==='conclusion'?'center':'right'):undefined),'--certificate-line-height':t.lineSpacing?`${t.lineSpacing*(area==='sanad'?9.5:+(t.size*1.1).toFixed(2))*scale}pt`:undefined,'--certificate-first-indent':t.firstLineIndent!==undefined?`${t.firstLineIndent}mm`:undefined} as React.CSSProperties;};
-  const printSettings=()=>{const next={...typography};for(const area of ['sanad','conclusion'] as const)next[area]={...next[area],alignment:'justify',lastLineAlignment:modernQiraat?(area==='conclusion'?'center':'right'):next[area].lastLineAlignment??(next[area].alignment==='center'||area==='conclusion'?'center':'right')};if(matnDocument){const {svgHeightPt,headingGapMm,scalePercent,...reading}=next.reading;next.reading=reading;}return {borderColor,accentColor,headingOffsetMm,footerOffsetMm,signatureOffsetMm,contentScalePercent,...(reduceGaps&&sectionFitStep.current?{sectionFitStep:sectionFitStep.current}:{}),...(reduceGaps?{paragraphFitStep:paragraphFitStep.current}:{}),...(autoFitApplicable?{sanadAutoFitStep:sanadFitStep.current}:{}),typography:next,phrases:styledPhrases,...(!matnDocument?{qiraatHeading:qiraatHeading??null}:{}),...(matnDocument?{matnHeading:headingOverride===undefined?(typography.reading.svgHeightPt!==undefined||typography.reading.headingGapMm!==undefined||typography.reading.scalePercent!==undefined?resolvedHeading:null):headingOverride}:{})};};
+  const printSettings=()=>{const next={...typography};for(const area of ['sanad','conclusion'] as const)next[area]={...next[area],alignment:'justify',lastLineAlignment:modernQiraat?(area==='conclusion'?'center':'right'):next[area].lastLineAlignment??(next[area].alignment==='center'||area==='conclusion'?'center':'right')};if(matnDocument){const {svgHeightPt,headingGapMm,scalePercent,...reading}=next.reading;next.reading=reading;}return {...(issuerNumber==='03'?{issuerThirdLine}:{}),borderColor,accentColor,headingOffsetMm,footerOffsetMm,signatureOffsetMm,contentScalePercent,...(reduceGaps&&sectionFitStep.current?{sectionFitStep:sectionFitStep.current}:{}),...(reduceGaps?{paragraphFitStep:paragraphFitStep.current}:{}),...(autoFitApplicable?{sanadAutoFitStep:sanadFitStep.current}:{}),typography:next,phrases:styledPhrases,...(!matnDocument?{qiraatHeading:qiraatHeading??null}:{}),...(matnDocument?{matnHeading:headingOverride===undefined?(typography.reading.svgHeightPt!==undefined||typography.reading.headingGapMm!==undefined||typography.reading.scalePercent!==undefined?resolvedHeading:null):headingOverride}:{})};};
   const saveFormat=async()=>{
     if(!isDraft||readOnly||previewPalette||savingFormat)return;
     if(measureOverflow()){toast.error('أصلح تداخل النص أو التذييل قبل حفظ التنسيق');return;}
@@ -740,6 +744,14 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
       {isDraft&&<details className="certificate-settings-panel no-print container mx-auto px-4 mb-4" dir="rtl">
         <summary className="cursor-pointer font-semibold">تنسيق الشهادة</summary>
         <fieldset disabled={readOnly||!!previewPalette||savingFormat} className="mt-3 space-y-4 rounded-xl border bg-background p-4">
+          {isDraft&&issuerNumber==='03'&&<label className="flex flex-wrap items-center gap-2 text-sm font-medium">
+            السطر الثالث للمجيز
+            <select className="rounded border bg-background p-2" value={issuerThirdLine}
+              onChange={event=>setIssuerThirdLine(event.target.value==='dua'?'dua':'kahf')}>
+              <option value="kahf">المدرّس بجامع الكهف بمدينة الرياض</option>
+              <option value="dua">الدعاء</option>
+            </select>
+          </label>}
           <div className="flex flex-wrap items-center gap-3">
             <label className="text-sm font-medium">الحجم العام ٪
               <input aria-label="حجم النص والرسوم ٪" type="number" min={50} max={150} step={1}

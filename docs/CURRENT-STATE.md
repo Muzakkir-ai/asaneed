@@ -1,3 +1,9 @@
+## Third-line choices — 22 December 2026
+
+Issuer 03 defaults to Kahf at 88% of name width and can select Dua at 68% in draft formatting. Both single and batch finalization freeze the selected asset. Issuer 04 uses the teaching line at 95% from the live catalog. Issuer 05 is unchanged. Fonts revision 6c6155bda17bf5dbdbfcf2631e61275b3dae874e includes the alternate 03/dua.svg. Keep this file available at future revisions. Footer-only revisions retain issued wording and settings.
+
+The issuer-footer-choice test covers selection, path restrictions, issuer isolation, and preservation of text during refresh. Live UI and physical print output not tested.
+
 ## Received teacher introduction — 22 December 2026
 
 Migration 20261222010535 is live. Standard linked certificates with an empty transmission may use the unique فأخبرته أني قرأت على الشيخ introduction followed by the complete saved bridge. The original prefix is checked against the immutable certificate before converting the introduction to عن. Receipt remains idempotent. Tested double delivery in rollback, verified both eligible saved holdings after delivery, and ran the ordered-sanads fixtures. No authenticated live issuance was performed.
