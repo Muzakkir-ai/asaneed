@@ -1,4 +1,4 @@
-import {sharedIssuerPunctuation} from '../lib/issuerLicense';
+import {sanadNarrators,sharedIssuerPunctuation} from '../lib/issuerLicense';
 import {issuedDetails} from '../lib/issuedAmendment';
 import {applyCertificateRenderRevision} from '../lib/certificateRenderRevision';
 import {issuerAccountIdentity} from '../lib/issuerAccount';
@@ -54,6 +54,10 @@ async function readKind(kind:string):Promise<RecordRow[]>{
  if(kind==='certificateRegistrations')return (await coreCertificates()).filter(c=>c.registrationNumber).map(c=>({id:c.id,reservationKey:c.id,certificateId:c.id,issuerKey:'guest:'+c.additionalShaykh,year:c.completionDate.slice(0,4),riwayahCode:c.registrationNumber.slice(5,7),registrationNumber:c.registrationNumber,sequenceOrder:Number(c.registrationNumber.slice(-2)),reservationOrder:Number(c.registrationNumber.slice(-2))}));
  if(kind==='legacyUserDirectory'){if(context().account.role!=='admin')return [];const records=checked(await client.rpc('read_legacy_library',{source_name:'Legacy User Directory',page_number:0}));return records.records.map((r:any)=>({id:r.source_id,name:r.payload.Name??'',email:r.payload.Email??'',originalUserId:r.payload['Original User ID']??'',firstName:r.payload['First Name']??'',lastName:r.payload['Last Name']??''}));}
  const raw=await workspaceRows(kind);let rows:RecordRow[]=raw.map(r=>({...r.payload,id:r.id}));
+ if(kind==='sanadSections'||kind==='additionalShaykhReadingSanads'){
+  const field=kind==='sanadSections'?'body':'sanadText';
+  rows=rows.map(row=>typeof row[field]==='string'?{...row,[field]:sanadNarrators(row[field])}:row);
+ }
  if(kind==='certificateSnapshots'){
   const certs=await coreCertificates();const frozen=await table('certificate_snapshots');const list:RecordRow[]=[];
   // Only already visible original snapshots may receive a render revision. RLS also validates the original hash.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {issuerLicense,sharedIssuerPunctuation} from '../legacy/lib/issuerLicense';
+import {issuingName,issuerLicense,sharedIssuerPunctuation} from '../legacy/lib/issuerLicense';
 const base='أما بعد! فيقول راجي عفو ربّه الكريم mujeez: لما فتح الله على mujaaz، واستجازني، فَأَجَزتُهُ بَعدَ مَا رَأَيتُهُ أَهلًا لِذَلِكَ بِأَن يَقرَأَ وَيُقرِئَ فِي أَيِّ مَكَانٍ شَاءَ -بِالشُّرُوطِ المُعتَبَرَةِ عِندَ عُلَمَاءِ الأَثَرِ-، كما أخذته عن شيخي';
 for(const code of ['03','04']){
  const personal=issuerLicense(base,code);
@@ -22,3 +22,11 @@ for(const spelling of ['راجي','راجى']){
 }
 const unrelated='عن mujeez عن mujaaz، فيقول الراوي mujeez -غفر الله ذنوبه-:';
 assert.equal(sharedIssuerPunctuation(unrelated),unrelated);
+
+for(const teacher of ['ذكاء الله بن راغب محمد سليمان','ذَكَاءُ الله رَاغِب بن مُحَمَّد سُلَيمَان']){
+ const old='عن الشيخ '+teacher+'، عن الشيخ المقرئ أحمد الله الكريم القاسمي بن معارف الله الكريم';
+ const current='عن الشيخ المقرئ '+teacher+'، عن الشيخ المقرئ أحمد الله الكريم بن معارف الله الكريم القاسمي';
+ assert.equal(issuerLicense(old,'05'),current);
+ assert.equal(issuerLicense(current,'05'),current);
+}
+assert.equal(issuingName('محمد شرف بن محمد غوث'),'مُحَمَّدُ شَرَفٍ بْنُ مُحَمَّدِ غَوْثٍ');

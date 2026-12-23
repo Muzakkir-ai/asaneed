@@ -1,7 +1,18 @@
+export const ahmadName='أحمد الله الكريم بن معارف الله الكريم القاسمي';
+
+export function sanadNarrators(text:string){
+ return text.replaceAll('أحمد الله الكريم القاسمي بن معارف الله الكريم',ahmadName)
+  .replace(/الشيخ (?=ذ\p{M}*ك\p{M}*ا\p{M}*ء\p{M}* الله (?:بن راغب|رَاغِب بن|راغب بن) )/gu,'الشيخ المقرئ ');
+}
+
+export function issuingName(name:string){
+ return name.trim()==='محمد شرف بن محمد غوث'?'مُحَمَّدُ شَرَفٍ بْنُ مُحَمَّدِ غَوْثٍ':name;
+}
+
 // Match the shared كلمات الإجازة opening in older copies without touching
 // narrator names, student placeholders or the separate matn wording.
 export function sharedIssuerPunctuation(text:string){
- return text.replace(/(فيقول راج[يى] عفو ربّه الكريم mujeez)(?=\s+لما فتح)/u,'$1:');
+ return sanadNarrators(text).replace(/(فيقول راج[يى] عفو ربّه الكريم mujeez)(?=\s+لما فتح)/u,'$1:');
 }
 
 /** Only the issuing profile selects the personal Qur'an wording. */

@@ -174,8 +174,8 @@ export function buildNarratorDirectory(sections:SourceSection[]):NarratorDirecto
  // branch markers for a direct link between unrelated shuyukh.
  const zakaSource='إسناد الشيخ ذكاء الله إلى إبراهيم العُبيدي — مرجع مستقل';
  if(sourceMap.has(zakaSource)){
-  const zaka='الشيخ ذكاء الله بن راغب محمد سليمان';
-  const qasimi='الشيخ المقرئ أحمد الله الكريم القاسمي بن معارف الله الكريم';
+  const zaka='الشيخ المقرئ ذكاء الله بن راغب محمد سليمان';
+  const qasimi='الشيخ المقرئ أحمد الله الكريم بن معارف الله الكريم القاسمي';
   const kamil='الشيخ محمد كامل بن نعمت علي خان';
   const bashir='الشيخ عبد الرحمن بن بشير خان المكي';
   const tahanawi='الشيخ عبد الله التهانوي';

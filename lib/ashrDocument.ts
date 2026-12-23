@@ -1,3 +1,4 @@
+import {ahmadName,issuingName,sanadNarrators} from '../legacy/lib/issuerLicense';
 import {currentLicenseText} from '../legacy/lib/ijazahWordingRanges';
 import {zakaNisba} from '../legacy/lib/zakaNisba';
 import {certificatePersonalName,styledName} from '../legacy/lib/sakkalName';
@@ -45,15 +46,15 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
     '$1أَبِي حَفصٍ عُمَرَ بنِ الخَطَّابِ، وَأَبِي عَبدِ اللهِ عُثمَانَ بنِ عَفَّانَ، وَأَبِي الحَسَنِ عَلِيِّ بنِ أَبِي طَالِبٍ، وَأَبِي عَبدِ الرَّحمَنِ عَبدِ اللهِ بنِ مَسعُودٍ، وَأَبِي المُنذِرِ أُبَيِّ بنِ كَعبٍ، وَأَبِي مُوسَى عَبدِ اللهِ بنِ قَيسٍ الأَشعَرِيِّ، وَأَبِي الدَّردَاءِ عُوَيمِرِ بنِ زَيدٍ الأَنصَارِيِّ، وَأَبِي سَعِيدٍ زَيدِ بنِ ثَابِتٍ الأَنصَارِيِّ')
    .replace('{{preview}}',issued?'':'<div id="draft">معاينة قبل الاعتماد</div>');
  if(row.issuer_code==='01'){
-  html=html.replace('سُلَيمَانَ</span></strong>', 'سُلَيمَانَ</span> القَاسِمِيّ</strong>');
-  if(!row.source_chain.includes('أحمد الله الكريم القاسمي')||!row.source_chain.includes('إبراهيم بن سعد المصري'))throw Error('راجع سند المجيز');
+  html=sanadNarrators(html).replace('سُلَيمَانَ</span></strong>', 'سُلَيمَانَ</span> القَاسِمِيّ</strong>');
+  if(!sanadNarrators(row.source_chain).includes(ahmadName)||!row.source_chain.includes('إبراهيم بن سعد المصري'))throw Error('راجع سند المجيز');
  }else{
   const prefix=row.source_chain.match(/(?:كما أخذته عن |فأخبرته أني قرأت على )([\s\S]*?الجَزَرِيِّ)/u)?.[1];
   if(!prefix||/[【】]/.test(prefix))throw Error('راجع سند المجيز إلى ابن الجزري');
-  const chain=escapeText(zakaNisba('عن '+prefix)).replace(/(عن\s+)([^،؛\n.]{2,180}?)\s*\(ح\)/gu,'$1<span class="certificate-route-narrator">$2&nbsp;<span class="certificate-route-switch">(ح)</span></span>')
+  const chain=escapeText(zakaNisba(sanadNarrators('عن '+prefix))).replace(/(عن\s+)([^،؛\n.]{2,180}?)\s*\(ح\)/gu,'$1<span class="certificate-route-narrator">$2&nbsp;<span class="certificate-route-switch">(ح)</span></span>')
    .replace(/إِمَامِ المُقرِئِينَ .*?الجَزَرِيِّ$/u,'<span class="imam jazari">$&</span>');
   const name=printName(row.issuer_name);
-  html=html.replace(/<strong class="zaka">.*?<\/strong>/u,()=>'<strong>'+name+'</strong>')
+  html=html.replace(/<strong class="zaka">.*?<\/strong>/u,()=>'<strong>'+printName(issuingName(row.issuer_name))+'</strong>')
    .replace(/<span class="isnad">[\s\S]*?<span class="imam jazari">.*?<\/span>/u,()=>'<span class="isnad">'+chain)
    .replace(/<div class="certificate-numbered-artwork">.*?<\/div>/u,()=>'<div style="text-align:center;font:700 15pt Sakkal Kitab;color:#78521A">'+name+'</div>')
    .replace(/<div style="display:flex;justify-content:center;margin-top:2mm">.*?<\/div>/u,'<div style="height:9.5mm"></div>');
