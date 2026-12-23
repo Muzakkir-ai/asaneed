@@ -1,3 +1,4 @@
+import {sharedIssuerPunctuation} from '../lib/issuerLicense';
 import {issuedDetails} from '../lib/issuedAmendment';
 import {applyCertificateRenderRevision} from '../lib/certificateRenderRevision';
 import {issuerAccountIdentity} from '../lib/issuerAccount';
@@ -44,8 +45,8 @@ async function readKind(kind:string):Promise<RecordRow[]>{
  if(kind==='qiraat')return (await table('qiraat')).map(r=>({id:r.id,name:r.display_name,description:'',asaneed:[]}));
  if(kind==='additionalShaykhs')return (await table('issuers')).filter(i=>!i.print_profile?.personalAccount||i.print_profile?.loginLinked===true).map(r=>({...r.print_profile,id:r.id,issuerCode:r.issuer_code,name:r.display_name,qualification:r.print_profile?.qualification??r.print_profile?.scientificQualification??'',readingsJson:r.print_profile?.readingsJson??'[]'}));
  if(kind==='asaneed'){
- const [issuers,users]=await Promise.all([table('issuers'),load('appUsers')]);const core=(await table('sanads')).map(r=>({...r.body?.editor,id:r.id,title:r.title,chain:r.body?.chain??'',...issuerAccountIdentity(issuers.find(i=>i.id===r.issuer_id),r.created_at,r.body?.editor?.additionalShaykh,user.id,users),qiraah:r.qiraah_id?[r.qiraah_id]:[],certificates:[],_core:r}));
- const extra=await workspaceRows(kind);return [...core,...extra.filter(r=>!core.some(c=>c.id===r.id)).map(r=>({...r.payload,id:r.id}))];
+ const [issuers,users]=await Promise.all([table('issuers'),load('appUsers')]);const core=(await table('sanads')).map(r=>({...r.body?.editor,id:r.id,title:r.title,chain:sharedIssuerPunctuation(r.body?.chain??''),...issuerAccountIdentity(issuers.find(i=>i.id===r.issuer_id),r.created_at,r.body?.editor?.additionalShaykh,user.id,users),qiraah:r.qiraah_id?[r.qiraah_id]:[],certificates:[],_core:r}));
+ const extra=await workspaceRows(kind);return [...core,...extra.filter(r=>!core.some(c=>c.id===r.id)).map(r=>({...r.payload,id:r.id,chain:sharedIssuerPunctuation(r.payload.chain??"")}))];
  }
  if(kind==='appUsers')return (checked(await client.rpc('list_application_accounts')) as any[]).filter(a=>!context().scope||context().scope?.system||context().account.role==='admin'&&!context().scope?.inspection||a.id===context().scope?.accountId).map(a=>({id:a.id,name:a.display_name,email:a.email??'',authUserId:a.auth_user_id??'',stableId:a.id,legacyUserId:a.legacy_auth_id??'',role:{admin:'Admin',shaykh:'Shaykh',student:'Student'}[a.role as 'admin'|'shaykh'|'student'],active:a.active}));
  if(kind==='appAdmins')return (await load('appUsers')).filter(a=>a.role==='Admin').map(a=>({...a,email:a.authUserId===user.id?user.email:'',active:a.active}));

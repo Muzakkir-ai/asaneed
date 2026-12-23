@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {issuerLicense} from '../legacy/lib/issuerLicense';
-const base='أما بعد! فيقول راجي عفو ربّه الكريم mujeez لما فتح الله على mujaaz، واستجازني، فَأَجَزتُهُ بَعدَ مَا رَأَيتُهُ أَهلًا لِذَلِكَ بِأَن يَقرَأَ وَيُقرِئَ فِي أَيِّ مَكَانٍ شَاءَ -بِالشُّرُوطِ المُعتَبَرَةِ عِندَ عُلَمَاءِ الأَثَرِ-، كما أخذته عن شيخي';
+import {issuerLicense,sharedIssuerPunctuation} from '../legacy/lib/issuerLicense';
+const base='أما بعد! فيقول راجي عفو ربّه الكريم mujeez: لما فتح الله على mujaaz، واستجازني، فَأَجَزتُهُ بَعدَ مَا رَأَيتُهُ أَهلًا لِذَلِكَ بِأَن يَقرَأَ وَيُقرِئَ فِي أَيِّ مَكَانٍ شَاءَ -بِالشُّرُوطِ المُعتَبَرَةِ عِندَ عُلَمَاءِ الأَثَرِ-، كما أخذته عن شيخي';
 for(const code of ['03','04']){
  const personal=issuerLicense(base,code);
  assert.ok(personal.includes('العبد الفقير'));
@@ -11,3 +11,14 @@ for(const code of ['03','04']){
 assert.equal(issuerLicense(base,''),base);
 assert.equal(issuerLicense('إجازة في المقدمة الجزرية','04'),'إجازة في المقدمة الجزرية');
 
+
+for(const spelling of ['راجي','راجى']){
+ const expected=base.replace('راجي',spelling);
+ const old=expected.replace('mujeez:', 'mujeez');
+ assert.equal(sharedIssuerPunctuation(old),expected);
+ assert.equal(sharedIssuerPunctuation(expected),expected);
+ assert.equal(issuerLicense(old,'01'),expected);
+ assert.equal(issuerLicense(old.split('، واستجازني')[0],'02'),expected.split('، واستجازني')[0]);
+}
+const unrelated='عن mujeez عن mujaaz، فيقول الراوي mujeez -غفر الله ذنوبه-:';
+assert.equal(sharedIssuerPunctuation(unrelated),unrelated);
