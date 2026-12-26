@@ -920,10 +920,10 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
             <div ref={footerArea} className={`certificate-footer mt-auto ${matnDocument&&linkedFooter?'certificate-footer-linked':''}${modernSanadEmphasis?' certificate-modern-footer':''}`} dir="rtl" style={matnDocument&&linkedFooter?{width:`${resolvedHeading.bodyWidthMm??265}mm`,maxWidth:'100%',marginInline:'auto','--footer-date-inset':`${8*(resolvedHeading.bodyWidthMm??265)/265}mm`} as React.CSSProperties:undefined}>
               <table className={marks?'certificate-footer-table certificate-guest-marks':'certificate-footer-table'} role="presentation"><colgroup><col style={{width:'33.333333%'}}/><col style={{width:'33.333334%'}}/><col style={{width:'33.333333%'}}/></colgroup>
                 <tbody>
-                  <tr className="certificate-footer-head">
+                  <tr className="certificate-footer-head" style={marks?{transform:"translateY(-6mm)"}:undefined}>
                     <td className="certificate-footer-heading certificate-footer-right certificate-footer-verification-title"></td>
                     <td className="certificate-footer-heading certificate-footer-center">المجيز</td>
-                    <td className="certificate-footer-heading certificate-footer-left" style={marks?{transform:"translateY(-6mm)"}:undefined}>توقيع المجيز</td>
+                    <td className="certificate-footer-heading certificate-footer-left">توقيع المجيز</td>
                   </tr>
                   <tr className="certificate-footer-details">
                     <td className={`certificate-footer-right certificate-footer-qr-cell ${printMode==='number'?'certificate-footer-number-only':''}`}>
