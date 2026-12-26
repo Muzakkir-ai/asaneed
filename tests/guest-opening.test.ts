@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {guestOpening} from '../legacy/lib/guestOpening';
+const shared={sectionType:'wording',id:'one',title:'',body:'قديم {{القراءة/الرواية}}، ثم تتمة الإجازة'};
+const profile={quranIntro:'مقدمة',quranLead:'فيقول mujeez إن mujaaz قرأ'};
+const intro={...shared,sectionType:'introduction',body:'الحمد لله'};
+assert.equal(guestOpening(shared,profile).body,'فيقول mujeez إن mujaaz قرأ {{القراءة/الرواية}}، ثم تتمة الإجازة');
+assert.equal(guestOpening(intro,profile).body,'مقدمة');
+assert.equal(guestOpening(shared,{}),shared);
+assert.equal(guestOpening(intro,{}),intro);
+assert.throws(()=>guestOpening({...shared,body:'بلا موضع'},profile));
+assert.equal(shared.body,'قديم {{القراءة/الرواية}}، ثم تتمة الإجازة');

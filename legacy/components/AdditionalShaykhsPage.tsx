@@ -19,7 +19,7 @@ import SavedRoutePicker from './SavedRoutePicker';
 import BookTariqBuilder from './BookTariqBuilder';
 import {ijazahCoverage,compactReadingCount} from '../lib/ijazahCoverage';
 import {useEffect,useRef,useState} from 'react';
-import {additionalShaykhs,additionalReadingSanads,mutoonTemplates,contentManagement,type AdditionalShaykhsOutputType} from '../lib/api';
+import {studentDirectory,additionalShaykhs,additionalReadingSanads,mutoonTemplates,contentManagement,type AdditionalShaykhsOutputType} from '../lib/api';
 import MatnFormatting,{MatnPreview,parseMatnFormat} from './MatnFormatting';
 import {QURRA,displayRawi,shortReadingLabel,shortQariName} from '../lib/qurra';
 import {Button} from '@project/components/ui/button';
@@ -33,15 +33,22 @@ type Reading={qariId:string;rawi:string;tariqNumber?:string;tariqName?:string;va
 type Matn={id?:string;catalogId?:string;name:string;category:string;sanadText:string;wordingText:string;introductionId:string;conclusionId:string;sanadFormatting:string};
 type Template={id:string;name:string;kind:string;body:string;formatting:string};
 const emptyMatn=():Matn=>({name:'',category:'',sanadText:'',wordingText:'',introductionId:'',conclusionId:'',sanadFormatting:'[]'});
-const blank={kubraSanadMode:'shared' as Sheikh['kubraSanadMode'],individualSughra:false,sharedSughraSanad:false,libraryKubra:false,email:'',mutoon:[] as Matn[],name:'',qualification:'',teachingRole:'',madrasaName:'',madrasaPlace:'',personalChain:'',junction:'ubaydi' as 'ubaydi'|'jazari',readings:[] as Reading[]};
+const blank={studentIds:[] as string[],quranIntro:'',quranLead:'',meetingNarrator:'',kubraSanadMode:'shared' as Sheikh['kubraSanadMode'],individualSughra:false,sharedSughraSanad:false,libraryKubra:false,email:'',mutoon:[] as Matn[],name:'',qualification:'',teachingRole:'',madrasaName:'',madrasaPlace:'',personalChain:'',junction:'ubaydi' as 'ubaydi'|'jazari',readings:[] as Reading[]};
 export default function AdditionalShaykhsPage({onSaved,issuers=[]}:{onSaved:(issuerId?:string)=>void;issuers?:{id:string;number?:string}[]}){
  const [loading,setLoading]=useState(true),[loadError,setLoadError]=useState('');
  const [items,setItems]=useState<Sheikh[]>([]);
  const [selected,setSelected]=useState('');
  const [viewing,setViewing]=useState<Sheikh|null>(null);
  const [form,setForm]=useState(blank);
- const [saving,setSaving]=useState(false);
  const [editingOpen,setEditingOpen]=useState(false);
+ const [directory,setDirectory]=useState<{id:string;label:string}[]>([]);
+ useEffect(()=>{
+  if(!editingOpen||!selected)return;
+  let active=true;
+  studentDirectory({}).then(result=>{if(active)setDirectory(result.entries)}).catch(()=>{if(active)toast.error('تعذر تحميل الطلاب')});
+  return ()=>{active=false};
+ },[selected,editingOpen]);
+ const [saving,setSaving]=useState(false);
  const [readingOpen,setReadingOpen]=useState(false);
  const [routePeople,setRoutePeople]=useState<BuilderPerson[]>([]),[routeBooks,setRouteBooks]=useState<BuilderBook[]>([]);
  const [routeChoices,setRouteChoices]=useState<BuilderChain[]>([]);
@@ -141,6 +148,7 @@ export default function AdditionalShaykhsPage({onSaved,issuers=[]}:{onSaved:(iss
  useEffect(()=>{void load();contentManagement({action:'list'}).then(r=>setCatalog(r.catalog.filter(item=>item.status==='published'))).catch(()=>toast.error('تعذر تحميل فهرس المتون'));mutoonTemplates({action:'list'}).then(r=>setTemplates(r.templates)).catch(()=>{});},[]);
  const setField=(key:keyof typeof blank,value:any)=>setForm(x=>({...x,[key]:value}));
  const select=(s?:Sheikh,loadSanads=true)=>{readingRequest.current++;setSelected(s?.id||'');setForm(s?{
+  quranIntro:s.quranIntro||'',quranLead:s.quranLead||'',studentIds:s.studentIds||[],meetingNarrator:s.meetingNarrator||'',
   kubraSanadMode:s.kubraSanadMode,individualSughra:s.individualSughra,sharedSughraSanad:s.sharedSughraSanad,libraryKubra:!!s.libraryKubra,email:s.email,mutoon:s.mutoon,name:s.name,qualification:s.qualification,teachingRole:s.teachingRole,
   madrasaName:s.madrasaName,madrasaPlace:s.madrasaPlace,personalChain:s.personalChain,
   junction:s.junction,readings:s.readings}:blank);setSection('profile');setMatnOpen(false);setEditingOpen(true);setSavedReadingSanads([]);if(s&&loadSanads)void loadReadingSanads(s.id);};
@@ -182,7 +190,7 @@ export default function AdditionalShaykhsPage({onSaved,issuers=[]}:{onSaved:(iss
  });
  const save=async()=>{
   if(matnOpen){await saveMatn();return;}
-  setSaving(true);try{const result=await additionalShaykhs({action:'save',id:selected||undefined,...form,personalChain:undefined,junction:undefined});toast.success('حُفظ الشيخ وأسانيده وإجازاته');setItems(result.sheikhs);setViewing(current=>current?result.sheikhs.find(item=>item.id===current.id)||current:null);const savedId=selected||result.sheikhs.find(s=>s.name===form.name.trim())?.id;onSaved(savedId);setEditingOpen(false);}
+  setSaving(true);try{const result=await additionalShaykhs({action:'save',id:selected||undefined,...form,personalChain:form.personalChain&&!items.find(x=>x.id===selected)?.personalChain?form.personalChain:undefined,junction:undefined});toast.success('حُفظ الشيخ وأسانيده وإجازاته');setItems(result.sheikhs);setViewing(current=>current?result.sheikhs.find(item=>item.id===current.id)||current:null);const savedId=selected||result.sheikhs.find(s=>s.name===form.name.trim())?.id;onSaved(savedId);setEditingOpen(false);}
   catch(e){toast.error(e instanceof Error?e.message:'تعذر الحفظ');}finally{setSaving(false);}
  };
  const saveMatn=async()=>{
@@ -231,8 +239,21 @@ export default function AdditionalShaykhsPage({onSaved,issuers=[]}:{onSaved:(iss
     {editor('الصفة التدريسية (مثلاً: المدرس في)','teachingRole')}
     {editor('المدرسة / المعهد','madrasaName')}
     {editor('مكان المدرسة','madrasaPlace')}
-
    </div>
+   {selected&&<details className="rounded-xl border p-4">
+    <summary className="cursor-pointer font-semibold">نص إجازة القرآن وطلاب الشيخ</summary>
+    <div className="mt-4 space-y-4">
+     <p className="text-sm">اترك النص فارغًا لاستخدام النصوص المشتركة. يضاف اسم الرواية والطريق تلقائيًا.</p>
+     <label className="block">المقدمة الخاصة بالشيخ<textarea className="block w-full rounded border bg-background p-2" rows={4} value={form.quranIntro} onChange={e=>setField('quranIntro',e.target.value)}/></label>
+     <label className="block">مطلع الإجازة قبل الرواية<textarea className="block w-full rounded border bg-background p-2" rows={4} value={form.quranLead} onChange={e=>setField('quranLead',e.target.value)}/></label>
+     <p className="text-sm">اكتب mujeez لاسم الشيخ وmujaaz لاسم الطالب.</p>
+     {!items.find(x=>x.id===selected)?.personalChain&&<label className="block">السند المنقول من الإجازة إلى إبراهيم العبيدي<textarea className="block w-full rounded border bg-background p-2" rows={5} value={form.personalChain} onChange={e=>setField('personalChain',e.target.value)}/></label>}
+     <label className="block">اسم الراوي عند التقاء السندين<Input value={form.meetingNarrator} onChange={e=>setField('meetingNarrator',e.target.value)}/></label>
+     <fieldset className="space-y-2"><legend>طلاب الشيخ</legend>
+      {directory.map(student=><label className="flex items-center gap-2" key={student.id}><input type="checkbox" checked={form.studentIds.includes(student.id)} onChange={e=>setField('studentIds',e.target.checked?[...form.studentIds,student.id]:form.studentIds.filter(id=>id!==student.id))}/>{student.label}</label>)}
+     </fieldset>
+    </div>
+   </details>}
   </>}
   {section==='profile'&&selected&&<AccountSetupPanel key={selected} issuerId={selected} name={form.name} email={form.email}/>}
   {section==='qiraat'&&<div className="editor-workspace space-y-3">

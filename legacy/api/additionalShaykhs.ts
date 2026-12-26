@@ -1,3 +1,4 @@
+import {guestOpening} from '../lib/guestOpening';
 import {issuerWording} from '../lib/ansariWording';
 import {sanadNarratorCount} from '../lib/sanadNarratorCount';
 import {assembleOrderedSanads} from '../lib/assembleOrderedSanads';
@@ -24,7 +25,13 @@ import {reachesJunction} from '../lib/personalSanadValidation';
 const choice=z.object({qariId:z.string(),rawi:z.string()});
 const matn=z.object({id:z.string().uuid().optional(),catalogId:z.string().uuid().optional(),name:z.string().trim().min(1).max(200),category:z.string().trim().min(1).max(120),sanadText:z.string().min(1).max(60000).refine(v=>!!v.trim(),'Complete sanad required'),wordingText:z.string().max(30000).default(''),introductionId:z.string().default(''),conclusionId:z.string().default(''),sanadFormatting:z.string().default('')});
 const kubraSanadMode=z.enum(['shared','separate','individual']);
-const shaykh=z.object({savedReadings:z.array(choice.extend({id:z.string()})).default([]),continuationId:z.string().uuid().nullable().optional(),kubraContinuationId:z.string().uuid().nullable().optional(),kubraSanadMode:kubraSanadMode.default('shared'),individualSughra:z.boolean().default(false),kubraPersonalChain:z.string().default(''),kubraPersonalPersonIds:z.array(z.string()).default([]),kubraJunction:z.enum(['ubaydi','jazari']).default('ubaydi'),libraryKubra:z.boolean().default(false),variants:z.array(choice.extend({id:z.string(),name:z.string()})).default([]),sharedSughraSanad:z.boolean().default(false),personalPersonIds:z.array(z.string()).default([]),preparedShared:z.object({version:z.literal(1),tokens:z.array(z.object({before:z.string(),name:z.string()})),suffix:z.string(),reviewed:z.boolean()}).nullable().optional(),
+const profileFields={
+ quranIntro:z.string().trim().max(4000).optional(),
+ quranLead:z.string().trim().max(4000).optional(),
+ meetingNarrator:z.string().trim().max(220).optional(),
+ studentIds:z.array(z.string().uuid()).max(2000).optional()
+};
+const shaykh=z.object({...profileFields,savedReadings:z.array(choice.extend({id:z.string()})).default([]),continuationId:z.string().uuid().nullable().optional(),kubraContinuationId:z.string().uuid().nullable().optional(),kubraSanadMode:kubraSanadMode.default('shared'),individualSughra:z.boolean().default(false),kubraPersonalChain:z.string().default(''),kubraPersonalPersonIds:z.array(z.string()).default([]),kubraJunction:z.enum(['ubaydi','jazari']).default('ubaydi'),libraryKubra:z.boolean().default(false),variants:z.array(choice.extend({id:z.string(),name:z.string()})).default([]),sharedSughraSanad:z.boolean().default(false),personalPersonIds:z.array(z.string()).default([]),preparedShared:z.object({version:z.literal(1),tokens:z.array(z.object({before:z.string(),name:z.string()})),suffix:z.string(),reviewed:z.boolean()}).nullable().optional(),
  id:z.string(),name:z.string(),qualification:z.string(),teachingRole:z.string(),
  madrasaName:z.string(),madrasaPlace:z.string(),personalChain:z.string(),
  routes:z.array(z.object({qariId:z.string(),rawi:z.string(),tariqNumber:z.string(),tariqName:z.string(),automatic:z.boolean().optional()})),junction:z.enum(['ubaydi','jazari']),readings:z.array(choice),email:z.string(),mutoon:z.array(matn),
@@ -32,7 +39,7 @@ const shaykh=z.object({savedReadings:z.array(choice.extend({id:z.string()})).def
 export default createEndpoint({
  description:'Shared extra sheikh profiles and administrator-supervised sanad drafts',
  authenticated:true,
- inputSchema:z.object({
+ inputSchema:z.object({...profileFields,
    action:z.enum(['list','save','saveShared','issue']).default('list'),continuationId:z.string().uuid().nullable().optional(),id:z.string().optional(),
    name:z.string().optional(),qualification:z.string().optional(),teachingRole:z.string().optional(),
    madrasaName:z.string().optional(),madrasaPlace:z.string().optional(),
@@ -58,7 +65,7 @@ export default createEndpoint({
     const extension=extensionFor(x.id);let mutoon: z.infer<typeof matn>[]=[];try{mutoon=matn.array().parse(JSON.parse(extension?.mutoonJson||'[]'));}catch{}
     const libraryKubra=usesLibraryKubra(x);
     const variants=routeRecords.filter(r=>r.shaykhId===x.id&&r.variantName).map(r=>({id:r.id,qariId:r.qariId||'',rawi:r.rawi||'',name:r.variantName!}));
-    return {savedReadings:routeRecords.filter(r=>r.shaykhId===x.id&&!r.variantName&&!r.tariqNumber&&r.sanadText?.trim()).map(r=>({id:r.id,qariId:r.qariId||'',rawi:r.rawi||''})),continuationId:x.continuationId,kubraContinuationId:x.kubraContinuationId,libraryKubra,variants,kubraSanadMode:x.kubraSanadMode,individualSughra:x.individualSughra,kubraPersonalChain:x.kubraPersonalChain,kubraPersonalPersonIds:x.kubraPersonalPersonIds,kubraJunction:x.kubraJunction,sharedSughraSanad:usesSharedSughra(x),personalPersonIds:x.personalPersonIds||[],preparedShared:x.prepareSharedNarratorBoxes?prepareSavedSanadPeople(x.personalChain||'',x.sharedPeopleReviewed===true):null,routes:[...(libraryKubra?automaticChoices:[]),...routeRecords.filter(r=>r.shaykhId===x.id&&r.tariqNumber&&r.tariqName).map(r=>({qariId:r.qariId||'',rawi:r.rawi||'',tariqNumber:r.tariqNumber||'',tariqName:r.tariqName||''})).filter(r=>!libraryKubra||!automatic.some(a=>a.tariqNumber===r.tariqNumber&&a.rawi===r.rawi&&a.qariId===r.qariId))],id:x.id,email:extension?.email||'',mutoon,name:x.name||'',qualification:x.qualification||'',teachingRole:x.teachingRole||'',
+    return {quranIntro:extension?.quranIntro,quranLead:extension?.quranLead,meetingNarrator:extension?.meetingNarrator,studentIds:extension?.studentIds,savedReadings:routeRecords.filter(r=>r.shaykhId===x.id&&!r.variantName&&!r.tariqNumber&&r.sanadText?.trim()).map(r=>({id:r.id,qariId:r.qariId||'',rawi:r.rawi||''})),continuationId:x.continuationId,kubraContinuationId:x.kubraContinuationId,libraryKubra,variants,kubraSanadMode:x.kubraSanadMode,individualSughra:x.individualSughra,kubraPersonalChain:x.kubraPersonalChain,kubraPersonalPersonIds:x.kubraPersonalPersonIds,kubraJunction:x.kubraJunction,sharedSughraSanad:usesSharedSughra(x),personalPersonIds:x.personalPersonIds||[],preparedShared:x.prepareSharedNarratorBoxes?prepareSavedSanadPeople(x.personalChain||'',x.sharedPeopleReviewed===true):null,routes:[...(libraryKubra?automaticChoices:[]),...routeRecords.filter(r=>r.shaykhId===x.id&&r.tariqNumber&&r.tariqName).map(r=>({qariId:r.qariId||'',rawi:r.rawi||'',tariqNumber:r.tariqNumber||'',tariqName:r.tariqName||''})).filter(r=>!libraryKubra||!automatic.some(a=>a.tariqNumber===r.tariqNumber&&a.rawi===r.rawi&&a.qariId===r.qariId))],id:x.id,email:extension?.email||'',mutoon,name:x.name||'',qualification:x.qualification||'',teachingRole:x.teachingRole||'',
       madrasaName:x.madrasaName||'',madrasaPlace:x.madrasaPlace||'',personalChain:x.personalChain||'',
       junction:(x.junction==='jazari'?'jazari':'ubaydi') as 'ubaydi'|'jazari',readings};
   };
@@ -80,13 +87,19 @@ export default createEndpoint({
   if(input.action==='save'){
    const existing=input.id?await zite.additionalShaykhs.findOne({id:input.id}).catch(()=>null):null;
    const name=(input.name||'').trim(),personalChain=issuerWording((input.personalChain??existing?.personalChain??'').trim(),existing?.issuerCode);
+   if(input.id&&!existing)throw Error('Unknown sheikh');
+   if(input.quranLead&&(!input.quranLead.includes('mujeez')||!input.quranLead.includes('mujaaz')||input.quranLead.includes('{{القراءة/الرواية}}')))throw Error('ضع mujeez وmujaaz في مطلع الإجازة دون نص الرواية');
+   if(input.meetingNarrator&&!personalChain.includes(input.meetingNarrator))throw Error('اسم راوِي الالتقاء غير موجود في السند');
+   if(input.studentIds?.length){
+    const students=await requestContext().client.from('students').select('id').in('id',input.studentIds);
+    if(students.error||students.data?.length!==input.studentIds.length)throw Error('راجع أسماء الطلاب المختارين');
+   }
    const readings=input.readings||[];
    if(name.length<3||name.length>220)throw new Error('Enter a valid sheikh name');
    if(existing?.continuationId!==undefined&&personalChain!==existing.personalChain)throw Error('حرر السند المرتبط بالتتمة من محرر السند الشخصي');
    if(existing?.continuationId===undefined&&personalChain&&(personalChain.length<25||personalChain.length>30000||!reachesJunction({personalChain,junction:input.junction||existing?.junction||'ubaydi'})))throw new Error('The general sanad must reach Ibn al-Jazari or Ibrahim al-Ubaydi');
    if(!readings.length&&!input.mutoon?.length&&!(input.libraryKubra??(existing&&usesLibraryKubra(existing))))throw new Error('Add a qiraat riwayah or a matn');
    if(readings.some(r=>!QURRA.some(q=>q.id===r.qariId&&q.rawis.some(v=>v===r.rawi))))throw new Error('Choose the ijazah riwayat');
-   if(input.id&&!existing)throw new Error('Unknown sheikh');
    const previousMutoon=existing?serialize(existing).mutoon:[];
    const mutoon=(input.mutoon??previousMutoon).map(m=>({...m,id:m.id||crypto.randomUUID()}));
    if(new Set(mutoon.map(m=>m.id)).size!==mutoon.length)throw Error('Duplicate matn identity');
@@ -112,7 +125,10 @@ export default createEndpoint({
     readingsJson:JSON.stringify([...new Map(readings.map(x=>[x.qariId+'|'+x.rawi,x])).values()]),
     personalChain,junction:input.junction||existing?.junction||'ubaydi',createdBy:existing?.createdBy||context.user.id};
    const saved=existing?await zite.additionalShaykhs.update({id:existing.id,record}):await zite.additionalShaykhs.create({record});
-   const extension=extensionFor(saved.id);const extRecord={name:name,shaykhId:saved.id,email:input.email?.trim().toLowerCase()||'',mutoonJson:JSON.stringify(mutoon)};
+   const extension=extensionFor(saved.id);const extRecord={
+    quranIntro:input.quranIntro??extension?.quranIntro,quranLead:input.quranLead??extension?.quranLead,
+    meetingNarrator:input.meetingNarrator??extension?.meetingNarrator,studentIds:input.studentIds??extension?.studentIds,
+    name:name,shaykhId:saved.id,email:input.email?.trim().toLowerCase()||'',mutoonJson:JSON.stringify(mutoon)};
    if(extension)await zite.additionalShaykhExtensions.update({id:extension.id,record:extRecord});
    else await zite.additionalShaykhExtensions.create({record:extRecord});
   }
@@ -189,7 +205,8 @@ export default createEndpoint({
     // Split only selected holdings. Internal branches belong to their source.
     return Promise.all((input.separateDrafts?sources.map(source=>[source]):[sources]).map(async group=>{
     const first=group[0];
-    const assembled=input.personalSanadIds?await assembleOrderedSanads(group,sections,library??undefined):await assembleHoldingIjazah(first.holding,sections,library??undefined);
+    const selectedSections=sections.map(section=>section.id===first.holding.introductionId||section.id===first.holding.wordingId?guestOpening(section,known):section);
+    const assembled=input.personalSanadIds?await assembleOrderedSanads(group,selectedSections,library??undefined):await assembleHoldingIjazah(first.holding,selectedSections,library??undefined);
     if(assembled.missing.length||!assembled.chain)throw new Error('Incomplete sanad: '+assembled.missing.join('، '));
     assembled.chain=issuerWording(assembled.chain,guest.issuerCode);
     const orderedSanads:OrderedSanadProvenance|undefined=input.personalSanadIds?{version:1,kind:'additional',qariId:imam.id,rawi,branches:group.map(s=>s.branch)}:undefined;
