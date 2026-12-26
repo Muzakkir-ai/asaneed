@@ -38,6 +38,18 @@ export function MatnPreview({fitParagraphs=false,headingArtworkNumber,headingSet
   {body:sanad,formats:formats.filter(f=>f.target!=='wording'),style:bodyStyle,gapMm:headingSettings?.sectionGapAfterWordingMm??0},
   {body:end,formats:sizedEnd,style:{...bodyStyle,textAlign:centerConclusion?'center' as const:'right' as const,...conclusionStyle},gapMm:(headingSettings?.sectionGapAfterSanadMm??0)+(headingSettings?.conclusionOffsetMm??0)}
  ];
+ // Older matn introductions end with the opening of the next paragraph.
+ // Move it only for print and keep saved rich-text offsets unchanged.
+ const opening=bare&&intro.match(/\s+أَ?م[َّ]*ا +بَ?عْ?دُ?[!:،]\s*$/u);
+ if(opening&&/^فيقول(?:\s|$)/u.test(wording)){
+  const before=intro.slice(0,opening.index);
+  const prefix='أمَّا بعدُ، ';
+  sections[0].body=before;
+  sections[0].formats=sizedIntro.filter(f=>f.start<before.length).map(f=>
+   f.end<=before.length?f:{...f,end:before.length,text:before.slice(f.start)});
+  sections[1].body=prefix+wording;
+  sections[1].formats=sections[1].formats.map(f=>({...f,start:f.start+prefix.length,end:f.end+prefix.length}));
+ }
  const breaks=headingSettings?.sectionBreaks;
  const grouped:typeof sections=[];
  if(breaks){for(let index=0;index<sections.length;index++){const part=sections[index];if(!part.body)continue;const separate=index===0||[breaks.afterIntro,breaks.afterWording,breaks.afterSanad][index-1];const previous=grouped.at(-1);if(previous&&!separate){const offset=previous.body.length+1;previous.formats=[...previous.formats,...part.formats.map(f=>({...f,start:f.start+offset,end:f.end+offset}))];previous.body+=' '+part.body;}else grouped.push({...part,formats:[...part.formats]});}}

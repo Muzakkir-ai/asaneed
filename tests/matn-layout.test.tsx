@@ -43,3 +43,14 @@ console.log('PASS: basmalah offset default/limits, saved per-section point sizes
 const sizedPrint=renderToStaticMarkup(<MatnPreview {...props} bare headingSettings={sectionSettings}/>);
 assert.ok(sizedPrint.includes('font-size:13pt'));assert.ok(sizedPrint.includes('font-size:11pt'));
 assert.ok(!sizedPrint.includes('data-matn-heading'),'print body leaves heading to its physical header renderer');
+
+for(const headingSettings of [undefined,{...layout,sectionBreaks:{afterIntro:true,afterWording:false,afterSanad:true}}]){
+ const doc=new JSDOM(renderToStaticMarkup(<MatnPreview bare headingSettings={headingSettings}
+  intro="الحمد لله. أما بعد:" wording="فيقول المجيز" sanad="السند"
+  introFormats={[{...props.formats[0],start:0,end:19,text:'الحمد لله. أما بعد:',bold:true}]}
+  formats={[{...props.formats[0],target:'wording',start:6,end:12,text:'المجيز',bold:true}]}/>)).window.document;
+ const sections=doc.querySelectorAll('.whitespace-pre-wrap');
+ assert.equal(sections[0].textContent,'الحمد لله.');
+ assert.ok(sections[1].firstElementChild.textContent.startsWith('أمَّا بعدُ، فيقول المجيز'));
+ assert.equal(sections[1].querySelector('span')?.textContent,'المجيز');
+}
