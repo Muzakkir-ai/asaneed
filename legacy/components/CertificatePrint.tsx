@@ -951,7 +951,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
                       </>}
                     </td>
                     <td className="certificate-footer-left certificate-footer-signature" style={marks?{position:"relative"}:undefined}>
-                    {marks&&<img alt="توقيع المجيز" src={webp(marks.signature)} style={{position:'absolute',left:'26%',transform:'translateX(-50%)',bottom:'6mm',width:marks.long?'29mm':'25mm',height:marks.long?'14.7mm':'22mm',objectFit:'contain',zIndex:1}}/>}
+                    {marks&&<img alt="توقيع المجيز" src={webp(marks.signature)} style={{position:'absolute',left:'25%',transform:'translateX(-50%)',bottom:'8.5mm',width:marks.long?'29mm':'25mm',height:marks.long?'14.7mm':'22mm',objectFit:'contain',zIndex:1}}/>}
                     {hasIssuerSignature&&<div role="img" aria-label="توقيع المجيز" style={{display:'flex',justifyContent:'center',position:'relative',top:`${signatureOffsetMm-2}mm`,marginTop:'2mm'}}><PrintSafeIssuerArtwork artwork={[{path:'svg/qari-zaka.svg',line:'name',width:55.28,height:21.8}]} heightMm={7.5} base={QARI_ZAKA_SIGNATURE_BASE} onStatus={setSignatureStatus} retry={signatureRetry}/></div>}
                       <div className="certificate-footer-dates"><FooterDateRow label="التــاريــخ:" date={hijriDate} suffix="هـ"/><FooterDateRow label="الــمـوافــق:" date={gregorianDate} suffix="م"/></div></td>
                   </tr>

@@ -861,6 +861,6 @@ select:not([multiple]):not([size]):dir(rtl){background-position:left 12px center
  text-align-last:center !important;
 }
 
-/* The signature floats beside its label. Only the name and dates size the details row. */
-.certificate-footer-table.certificate-guest-marks .certificate-footer-details {height:auto !important;}
+/* The signature floats beside its label. Leave signing space while the name and dates stay bottom aligned. */
+.certificate-footer-table.certificate-guest-marks .certificate-footer-details {height:17.5mm !important;}
 .certificate-footer-table.certificate-guest-marks .certificate-footer-head {height:100%;}
