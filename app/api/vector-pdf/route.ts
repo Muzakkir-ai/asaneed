@@ -45,7 +45,8 @@ export async function POST(request:Request){
   const executablePath=process.platform==='linux'?await binary.executablePath():chromium.executablePath();
   const env:Record<string,string>={};
   for(const name of ['PATH','HOME','TMPDIR','LD_LIBRARY_PATH','FONTCONFIG_PATH','LANG'])if(process.env[name])env[name]=process.env[name]!;
-  browser=await chromium.launch({executablePath,env,headless:true,args:['--disable-gpu','--disable-dev-shm-usage','--no-zygote','--host-resolver-rules=MAP * ~NOTFOUND']});
+  // Keep fractional Arabic advances when headless Linux paints the PDF.
+  browser=await chromium.launch({executablePath,env,headless:true,args:['--font-render-hinting=none','--disable-gpu','--disable-dev-shm-usage','--no-zygote','--host-resolver-rules=MAP * ~NOTFOUND']});
   stage='layout';
   const page=await renderPaper(browser,input,asset);
   stage='outline';

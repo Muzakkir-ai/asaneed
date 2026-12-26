@@ -41,7 +41,7 @@ export async function renderPaper(browser:Browser,input:unknown,asset:(revision:
  try{
   await page.route('**/*',route=>route.abort());
   const policy="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
-  await page.setContent('<!doctype html><html dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+'"><style>'+styles+'\n@page{size:A4 landscape;margin:0}html,body{margin:0!important;padding:0!important;background:white!important;width:297mm;height:210mm;overflow:hidden}body{-webkit-print-color-adjust:exact}.certificate-verse-bracket{font-family:"Traditional Arabic","CTraditional Arabic","KSA Regular",serif!important}</style></head><body class="zite-app">'+clean(html).replace(/^(<div[^>]*>)/,root=>root+frame)+'</body></html>',{timeout:20000});
+  await page.setContent('<!doctype html><html dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+'"><style>'+styles+'\n@page{size:A4 landscape;margin:0}html,body{margin:0!important;padding:0!important;background:white!important;width:297mm;height:210mm;overflow:hidden}body{-webkit-print-color-adjust:exact}body,body *{text-rendering:geometricPrecision!important}.certificate-verse-bracket{font-family:"Traditional Arabic","CTraditional Arabic","KSA Regular",serif!important}</style></head><body class="zite-app">'+clean(html).replace(/^(<div[^>]*>)/,root=>root+frame)+'</body></html>',{timeout:20000});
   // Draw only the two ornaments. The print server has no Windows fonts.
   if(/[﴿﴾]/u.test(html)){
    const font=fontkit.create(await asset('5529cd5fbcc14f77d4fa955202bd5d241bf07226','fonts/TraditionalArabic-Regular.ttf'));
