@@ -1,3 +1,4 @@
+import * as fontkit from '@pdf-lib/fontkit';
 import {parseFragment,serialize} from 'parse5';
 import type {Browser} from 'playwright-core';
 import {toneFrame,frameNames,frameRevision,type FrameName} from '../legacy/lib/certificateFrames';
@@ -41,6 +42,33 @@ export async function renderPaper(browser:Browser,input:unknown,asset:(revision:
   await page.route('**/*',route=>route.abort());
   const policy="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
   await page.setContent('<!doctype html><html dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+'"><style>'+styles+'\n@page{size:A4 landscape;margin:0}html,body{margin:0!important;padding:0!important;background:white!important;width:297mm;height:210mm;overflow:hidden}body{-webkit-print-color-adjust:exact}.certificate-verse-bracket{font-family:"Traditional Arabic","CTraditional Arabic","KSA Regular",serif!important}</style></head><body class="zite-app">'+clean(html).replace(/^(<div[^>]*>)/,root=>root+frame)+'</body></html>',{timeout:20000});
+  // Draw only the two ornaments. The print server has no Windows fonts.
+  if(/[﴿﴾]/u.test(html)){
+   const font=fontkit.create(await asset('5529cd5fbcc14f77d4fa955202bd5d241bf07226','fonts/TraditionalArabic-Regular.ttf'));
+   const marks=Array.from('﴿﴾',char=>{
+    const glyph=font.glyphForCodePoint(char.codePointAt(0)!);
+    if(!glyph.id)throw Error('Missing verse bracket');
+    return {char,width:glyph.advanceWidth/font.unitsPerEm,path:glyph.path.toSVG()};
+   });
+   await page.evaluate(async marks=>{
+    const images:HTMLImageElement[]=[];
+    for(const el of document.querySelectorAll<HTMLElement>('.certificate-verse-bracket, #paper bdi')){
+     for(const node of Array.from(el.childNodes)){
+      if(node.nodeType!==Node.TEXT_NODE)continue;
+      const mark=marks.find(m=>m.char===node.textContent);
+      if(!mark)continue;
+      const img=document.createElement('img');
+      const color=getComputedStyle(el).color;
+      const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -1536 1135 2176"><path transform="scale(1,-1)" fill="'+color+'" d="'+mark.path+'"/></svg>';
+      img.src='data:image/svg+xml;base64,'+btoa(svg);
+      img.style.cssText='display:inline-block;width:'+mark.width+'em;height:1.0625em;vertical-align:-0.3125em';
+      node.replaceWith(img);
+      images.push(img);
+     }
+    }
+    await Promise.all(images.map(img=>img.decode()));
+   },marks);
+  }
   await page.evaluate(async()=>{
    await document.fonts.ready;
    await Promise.all([...document.images].map(img=>img.decode()));
@@ -51,6 +79,12 @@ export async function renderPaper(browser:Browser,input:unknown,asset:(revision:
   // Computed heights from the preview go stale when Chromium wraps a line
   // differently. Keep blank spacers, typography and the footer unchanged.
   await page.evaluate(()=>{
+   // Serialized preview heights can be one line too short after PDF reflow.
+   for(const section of document.querySelectorAll<HTMLElement>('.certificate-composed-sanad .whitespace-pre-wrap')){
+    const reset=(box:HTMLElement)=>{box.style.blockSize='auto';box.style.height='auto'};
+    for(const line of section.querySelectorAll<HTMLElement>(':scope > div'))if(line.innerText.trim())reset(line);
+    for(let box:HTMLElement|null=section;box&&!box.classList.contains('certificate-composed-sanad');box=box.parentElement)reset(box);
+   }
    const paragraphs=document.querySelectorAll<HTMLElement>('.certificate-composed-sanad.certificate-qiraat-v2 > .certificate-sanad-paragraph,.certificate-composed-sanad.certificate-qiraat-v2 > .certificate-conclusion');
    for(const paragraph of paragraphs){
     if(!paragraph.innerText.trim())continue;

@@ -54,7 +54,7 @@ export function ashrDocument(template:string,row:AwardSource,issued:boolean){
   const chain=escapeText(zakaNisba(sanadNarrators('عن '+prefix))).replace(/(عن\s+)([^،؛\n.]{2,180}?)\s*\(ح\)/gu,'$1<span class="certificate-route-narrator">$2&nbsp;<span class="certificate-route-switch">(ح)</span></span>')
    .replace(/إِمَامِ المُقرِئِينَ .*?الجَزَرِيِّ$/u,'<span class="imam jazari">$&</span>');
   const name=printName(row.issuer_name);
-  html=html.replace(/<strong class="zaka">.*?<\/strong>/u,()=>'<strong>'+printName(issuingName(row.issuer_name))+'</strong>')
+  html=html.replace(/<strong class="zaka">.*?<\/strong>/u,()=>'<strong>'+printName(issuingName(row.issuer_name,row.issuer_code))+'</strong>')
    .replace(/<span class="isnad">[\s\S]*?<span class="imam jazari">.*?<\/span>/u,()=>'<span class="isnad">'+chain)
    .replace(/<div class="certificate-numbered-artwork">.*?<\/div>/u,()=>'<div style="text-align:center;font:700 15pt Sakkal Kitab;color:#78521A">'+name+'</div>')
    .replace(/<div style="display:flex;justify-content:center;margin-top:2mm">.*?<\/div>/u,'<div style="height:9.5mm"></div>');

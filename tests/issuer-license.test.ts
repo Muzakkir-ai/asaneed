@@ -30,3 +30,9 @@ for(const teacher of ['ذكاء الله بن راغب محمد سليمان','�
  assert.equal(issuerLicense(current,'05'),current);
 }
 assert.equal(issuingName('محمد شرف بن محمد غوث'),'مُحَمَّدُ شَرَفٍ بْنُ مُحَمَّدِ غَوْثٍ');
+
+const shortUmar='عُمَر مُحَمَّد قُرَيشِي';
+const fullUmar=shortUmar+' بن مُحَمَّد سِيَادَت قُرَيشِي';
+assert.equal(issuingName(shortUmar,'04'),fullUmar);
+assert.equal(issuingName(fullUmar,'04'),fullUmar);
+assert.equal(issuingName(shortUmar,'01'),shortUmar);
