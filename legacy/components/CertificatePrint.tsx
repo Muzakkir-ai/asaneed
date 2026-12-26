@@ -339,8 +339,11 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const [issuerThirdLine,setIssuerThirdLine]=useState<'kahf'|'dua'>('kahf');
   const issuerArtwork=(isDraft?footerArtwork(activeArtwork,issuerNumber,issuerThirdLine):activeArtwork).filter(a=>a.kind==='mashaykh'&&a.number===issuerNumber).sort((a,b)=>['name','line-02','line-03'].indexOf(a.line)-['name','line-02','line-03'].indexOf(b.line));
   const [issuerArtStatus,setIssuerArtStatus]=useState<ArtworkStatus>('loading'),[issuerArtRetry,setIssuerArtRetry]=useState(0);
-  const hasNumberedArtwork=issuerArtwork.some(a=>a.line==='name');
-  const hasIssuerSignature=readIssuerSignature((isDraft||snapshotDetails?.footerProfile)?footerProfile.footerLineStyles:'')===QARI_ZAKA_SIGNATURE;const [signatureStatus,setSignatureStatus]=useState<ArtworkStatus>('loading'),[signatureRetry,setSignatureRetry]=useState(0);
+  const marks=(isDraft||snapshotDetails?.footerProfile)?(footerProfile as PrintProfile & {guestMarks?:import('../lib/guestMarks').GuestMarks}).guestMarks:undefined;
+  const webp=(s:string)=>'data:image/webp;base64,'+s;
+  const nameArt=(s:string,width:number,height:number,color:string)=> <div style={{width:width+'mm',height:height+'mm',marginInline:'auto',backgroundColor:color,maskImage:'url("'+webp(s)+'")',maskSize:'contain',maskPosition:'center',maskRepeat:'no-repeat'}}/>;
+  const hasNumberedArtwork=!marks&&issuerArtwork.some(a=>a.line==='name');
+  const hasIssuerSignature=!marks&&readIssuerSignature((isDraft||snapshotDetails?.footerProfile)?footerProfile.footerLineStyles:'')===QARI_ZAKA_SIGNATURE;const [signatureStatus,setSignatureStatus]=useState<ArtworkStatus>('loading'),[signatureRetry,setSignatureRetry]=useState(0);
   const zakaullahArtwork=!!cert.additionalShaykh&&cert.additionalShaykh==='64dd31bc-7105-4732-8646-148f27fe7fca'&&!!assetBase();
   const footerLineStyle=(line:'name'|'qualification'|'teaching'|'place'):React.CSSProperties=>{
     let configured:Record<string,{bold?:boolean,size?:number}>={};
@@ -923,13 +926,17 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
                   <tr className="certificate-footer-details">
                     <td className={`certificate-footer-right certificate-footer-qr-cell ${printMode==='number'?'certificate-footer-number-only':''}`}>
                       <div className="certificate-footer-verification">
+                        {marks&&<img alt="الختم" src={webp(marks.stamp)} style={{display:'block',width:'40mm',height:'25.3mm',objectFit:'contain',marginBottom:'1mm'}}/>}
                         {printMode==='qr'&&<CertificateQR url={verificationUrl||historicalQrPlaceholderUrl} primary={borderColor} secondary={accentColor}/>}
                         {printMode!=='none'&&<span className="certificate-registration-number" dir="rtl">المسجل برقم: (<RegistrationNumber value={cert.registrationNumber||'—'}/>)</span>}
                         {printMode==='qr'&&!verificationUrl&&<span className="certificate-qr-preview-label">نموذج فقط — غير مُعتمد</span>}
                       </div>
                     </td>
                     <td className="certificate-footer-center certificate-footer-mujeez">
-                      {hasNumberedArtwork?<div className="certificate-numbered-artwork" role="img" aria-label={footerName}><PrintSafeIssuerArtwork artwork={issuerArtwork} base={activeArtworkBase} primary={borderColor} secondary={accentColor} onStatus={setIssuerArtStatus} retry={issuerArtRetry}/>
+                      {marks?<div role="img" aria-label={footerName} style={{display:'grid',gap:'1mm'}}>
+                        {nameArt(marks.name,marks.long?51:34,13.4,borderColor)}
+                        {nameArt(marks.line,marks.long?55:43,5.1,accentColor)}
+                      </div>:hasNumberedArtwork?<div className="certificate-numbered-artwork" role="img" aria-label={footerName}><PrintSafeIssuerArtwork artwork={issuerArtwork} base={activeArtworkBase} primary={borderColor} secondary={accentColor} onStatus={setIssuerArtStatus} retry={issuerArtRetry}/>
                         {!issuerArtwork.some(a=>a.line==='line-02')&&footerProfile.showScientificQualification&&footerProfile.scientificQualification?.trim()&&<div className="certificate-footer-qualification" style={footerLineStyle('qualification')}>{footerProfile.scientificQualification.trim()}</div>}
                         {!issuerArtwork.some(a=>a.line==='line-03')&&<>{(footerProfile.showTeachingRole&&footerProfile.teachingRole?.trim()||footerProfile.showMadrasaName&&footerProfile.madrasaName?.trim())&&<div className="certificate-footer-madrasa-line" style={footerLineStyle('teaching')}>{[footerProfile.showTeachingRole?footerProfile.teachingRole.trim():'',footerProfile.showMadrasaName?footerProfile.madrasaName.trim():''].filter(Boolean).join(' ')}</div>}{footerProfile.showMadrasaPlace&&footerProfile.madrasaPlace?.trim()&&<div className="certificate-footer-place" style={footerLineStyle('place')}>{footerProfile.madrasaPlace.trim()}</div>}</>}
                       </div>:zakaullahArtwork?<div className="certificate-zakaullah-artwork" role="img" aria-label={footerName}>
@@ -942,6 +949,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
                       </>}
                     </td>
                     <td className="certificate-footer-left certificate-footer-signature">
+                    {marks&&<img alt="توقيع المجيز" src={webp(marks.signature)} style={{display:'block',width:'37.5mm',height:'17.7mm',objectFit:'contain',margin:'0 auto 1mm'}}/>}
                     {hasIssuerSignature&&<div role="img" aria-label="توقيع المجيز" style={{display:'flex',justifyContent:'center',position:'relative',top:`${signatureOffsetMm-2}mm`,marginTop:'2mm'}}><PrintSafeIssuerArtwork artwork={[{path:'svg/qari-zaka.svg',line:'name',width:55.28,height:21.8}]} heightMm={7.5} base={QARI_ZAKA_SIGNATURE_BASE} onStatus={setSignatureStatus} retry={signatureRetry}/></div>}
                       <div className="certificate-footer-dates"><FooterDateRow label="التــاريــخ:" date={hijriDate} suffix="هـ"/><FooterDateRow label="الــمـوافــق:" date={gregorianDate} suffix="م"/></div></td>
                   </tr>

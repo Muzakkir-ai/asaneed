@@ -1,3 +1,4 @@
+import {guestMarks,marksSchema} from '../lib/guestMarks';
 import {isAppAdmin} from '../lib/admin';
 import {z} from 'zod';
 import {createEndpoint} from 'zitejs/backend';
@@ -6,7 +7,7 @@ import {getDraftSanadForCertificate,collectSnapshotFormatting} from '../lib/cert
 import {context as requestContext} from '../compat/context';
 
 const first=(v?:string|string[])=>Array.isArray(v)?v[0]:v;
-const footerProfileSchema=z.object({
+const footerProfileSchema=z.object({guestMarks:marksSchema.optional(),
  footerLineStyles:z.string(),scientificQualification:z.string(),showScientificQualification:z.boolean(),
  printedName:z.string(),teachingRole:z.string(),madrasaName:z.string(),madrasaPlace:z.string(),
  centerStampText:z.string(),showTeachingRole:z.boolean(),showMadrasaName:z.boolean(),showMadrasaPlace:z.boolean(),
@@ -61,7 +62,7 @@ export default createEndpoint({
   const issuerName=guest?.name?.trim()||profile?.printedName?.trim()||owner?.name?.trim()
     ||[owner?.firstName,owner?.lastName].filter(Boolean).join(' ').trim()||owner?.email||'';
   if(!issuerName)throw new Error('تعذر تحديد اسم المُجيز صاحب الشهادة');
-  const footerProfile={
+  const footerProfile={guestMarks:guestMarks(guest?.id),
    footerLineStyles:profile?.footerLineStyles||'',scientificQualification:guest?(guest.qualification||''):(profile?.scientificQualification||''),
    showScientificQualification:guest?true:(profile?.showScientificQualification??true),printedName:guest?(guest.name||''):(profile?.printedName||''),
    teachingRole:guest?(guest.teachingRole||''):(profile?.teachingRole||''),madrasaName:guest?(guest.madrasaName||''):(profile?.madrasaName||''),madrasaPlace:guest?(guest.madrasaPlace||''):(profile?.madrasaPlace||''),

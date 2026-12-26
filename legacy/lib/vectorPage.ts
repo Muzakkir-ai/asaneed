@@ -47,7 +47,7 @@ export async function vectorPage(node:HTMLElement){
    }
    const style=el.style;
    const url=(style.maskImage||style.webkitMaskImage||'').match(/^url\(["']?([^"')]+)["']?\)$/)?.[1];
-   if(!url)return;
+   if(!url||url.startsWith('data:image/webp;base64,'))return;
    const image=await coloredSvg(url,style.backgroundColor);
    const size=style.maskSize||style.webkitMaskSize||'contain',pos=style.maskPosition||style.webkitMaskPosition||'center';
    style.mask='none';style.webkitMask='none';

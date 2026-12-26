@@ -1,3 +1,4 @@
+import {guestMarks} from '../lib/guestMarks';
 import {matnHeadingSchema} from '../lib/matnPresentation';
 import {qiraatHeadingSchema} from '../lib/qiraatHeadingSettings';
 import {footerArtwork} from '../lib/issuerFooterChoice';
@@ -51,7 +52,7 @@ export async function prepareFinalization(input:z.infer<typeof finalizationInput
   const profile=profiles.find(p=>p.ownerId===(cert.additionalShaykh?'guest:'+cert.additionalShaykh:issuer));
   const guest=extras.find(x=>x.id===cert.additionalShaykh);
   if(cert.additionalShaykh&&!guest)throw new Error('بيانات المُجيز الإضافي غير موجودة');
-  const footerProfile={
+  const footerProfile={guestMarks:guestMarks(guest?.id),
    footerLineStyles:profile?.footerLineStyles||'',scientificQualification:guest?(guest.qualification||''):(profile?.scientificQualification||''),
    showScientificQualification:guest?true:(profile?.showScientificQualification??true),printedName:guest?(guest.name||''):(profile?.printedName||''),
    teachingRole:guest?(guest.teachingRole||''):(profile?.teachingRole||''),madrasaName:guest?(guest.madrasaName||''):(profile?.madrasaName||''),madrasaPlace:guest?(guest.madrasaPlace||''):(profile?.madrasaPlace||''),
