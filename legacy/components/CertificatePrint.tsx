@@ -923,12 +923,12 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
                   <tr className="certificate-footer-head">
                     <td className="certificate-footer-heading certificate-footer-right certificate-footer-verification-title"></td>
                     <td className="certificate-footer-heading certificate-footer-center">المجيز</td>
-                    <td className="certificate-footer-heading certificate-footer-left">توقيع المجيز</td>
+                    <td className="certificate-footer-heading certificate-footer-left" style={marks?{transform:"translateY(-6mm)"}:undefined}>توقيع المجيز</td>
                   </tr>
                   <tr className="certificate-footer-details">
                     <td className={`certificate-footer-right certificate-footer-qr-cell ${printMode==='number'?'certificate-footer-number-only':''}`}>
                       <div className="certificate-footer-verification" style={marks&&printMode==="number"?{transform:"translateY(3mm)"}:undefined}>
-                        {marks&&<img alt="الختم" src={webp(marks.stamp)} style={{display:'block',width:'54mm',maxWidth:'none',alignSelf:'flex-start',height:'34.1mm',objectFit:'contain',marginBottom:'1mm'}}/>}
+                        {marks&&<img alt="الختم" src={webp(marks.stamp)} style={{display:'block',width:'54mm',transform:'translateX(-5mm)',maxWidth:'none',alignSelf:'flex-start',height:'34.1mm',objectFit:'contain',marginBottom:'1mm'}}/>}
                         {printMode==='qr'&&<CertificateQR url={verificationUrl||historicalQrPlaceholderUrl} primary={borderColor} secondary={accentColor}/>}
                         {printMode!=='none'&&<span className="certificate-registration-number" dir="rtl">المسجل برقم: (<RegistrationNumber value={cert.registrationNumber||'—'}/>)</span>}
                         {printMode==='qr'&&!verificationUrl&&<span className="certificate-qr-preview-label">نموذج فقط — غير مُعتمد</span>}
@@ -951,7 +951,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
                       </>}
                     </td>
                     <td className="certificate-footer-left certificate-footer-signature" style={marks?{position:"relative"}:undefined}>
-                    {marks&&<img alt="توقيع المجيز" src={webp(marks.signature)} style={{position:'absolute',left:'25%',transform:'translateX(-50%)',bottom:'8.5mm',width:marks.long?'29mm':'25mm',height:marks.long?'14.7mm':'22mm',objectFit:'contain',zIndex:1}}/>}
+                    {marks&&<img alt="توقيع المجيز" src={webp(marks.signature)} style={{position:'absolute',left:'50%',transform:marks.long?'translateX(-50%)':'translateX(-50%) rotate(36deg)',bottom:marks.long?'10mm':'6mm',width:marks.long?'29mm':'25mm',height:marks.long?'14.7mm':'22mm',objectFit:'contain',zIndex:1}}/>}
                     {hasIssuerSignature&&<div role="img" aria-label="توقيع المجيز" style={{display:'flex',justifyContent:'center',position:'relative',top:`${signatureOffsetMm-2}mm`,marginTop:'2mm'}}><PrintSafeIssuerArtwork artwork={[{path:'svg/qari-zaka.svg',line:'name',width:55.28,height:21.8}]} heightMm={7.5} base={QARI_ZAKA_SIGNATURE_BASE} onStatus={setSignatureStatus} retry={signatureRetry}/></div>}
                       <div className="certificate-footer-dates"><FooterDateRow label="التــاريــخ:" date={hijriDate} suffix="هـ"/><FooterDateRow label="الــمـوافــق:" date={gregorianDate} suffix="م"/></div></td>
                   </tr>
