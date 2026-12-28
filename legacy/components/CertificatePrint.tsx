@@ -343,6 +343,8 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const webp=(s:string)=>'data:image/webp;base64,'+s;
   const nameRatio=marks?.long?131/510:201/510;
   const markWidth=10.5/nameRatio;
+  // Center the 54 mm seal between the registration text (inset 8 mm within its 45 mm column) and the issuer artwork.
+  const stampInset=(45-8+(265-markWidth)/2-54)/2;
   const nameArt=(s:string,ratio:number,color:string)=> <div style={{width:markWidth+'mm',height:markWidth*ratio+'mm',marginInline:'auto',backgroundColor:color,maskImage:'url("'+webp(s)+'")',maskSize:'contain',maskPosition:'center',maskRepeat:'no-repeat'}}/>;
   const hasNumberedArtwork=!marks&&issuerArtwork.some(a=>a.line==='name');
   const hasIssuerSignature=!marks&&readIssuerSignature((isDraft||snapshotDetails?.footerProfile)?footerProfile.footerLineStyles:'')===QARI_ZAKA_SIGNATURE;const [signatureStatus,setSignatureStatus]=useState<ArtworkStatus>('loading'),[signatureRetry,setSignatureRetry]=useState(0);
@@ -927,8 +929,8 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
                   </tr>
                   <tr className="certificate-footer-details">
                     <td className={`certificate-footer-right certificate-footer-qr-cell ${printMode==='number'?'certificate-footer-number-only':''}`}>
-                      <div className="certificate-footer-verification" style={marks&&printMode==="number"?{transform:"translateY(3mm)"}:undefined}>
-                        {marks&&<img alt="الختم" src={webp(marks.stamp)} style={{display:'block',width:'54mm',transform:'translateX(-5mm)',maxWidth:'none',alignSelf:'flex-start',height:'34.1mm',objectFit:'contain',marginBottom:'1mm'}}/>}
+                      <div className="certificate-footer-verification">
+                        {marks&&<img alt="الختم" src={webp(marks.stamp)} style={{display:'block',width:'54mm',maxWidth:'none',height:'34.1mm',objectFit:'contain',...(printMode==='number'?{position:'absolute',bottom:0,right:stampInset+'mm'}:{alignSelf:'flex-start',marginBottom:'1mm',transform:'translateX(-5mm)'})}}/>}
                         {printMode==='qr'&&<CertificateQR url={verificationUrl||historicalQrPlaceholderUrl} primary={borderColor} secondary={accentColor}/>}
                         {printMode!=='none'&&<span className="certificate-registration-number" dir="rtl">المسجل برقم: (<RegistrationNumber value={cert.registrationNumber||'—'}/>)</span>}
                         {printMode==='qr'&&!verificationUrl&&<span className="certificate-qr-preview-label">نموذج فقط — غير مُعتمد</span>}
