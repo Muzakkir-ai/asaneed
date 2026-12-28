@@ -29,8 +29,8 @@ for(const teacher of ['ذكاء الله بن راغب محمد سليمان','�
  assert.equal(issuerLicense(old,'05'),current);
  assert.equal(issuerLicense(current,'05'),current);
 }
-assert.equal(issuingName('محمد شرف بن محمد غوث'),'مُحَمَّدْ شَرَفْ بن مُحَمَّدْ غَوْثْ');
-assert.equal(issuingName('مُحَمَّدُ شَرَفٍ بْنُ مُحَمَّدِ غَوْثٍ'),'مُحَمَّدْ شَرَفْ بن مُحَمَّدْ غَوْثْ');
+assert.equal(issuingName('محمد شرف بن محمد غوث'),'مُحَمَّد شَرَف بن مُحَمَّد غَوث');
+assert.equal(issuingName('مُحَمَّدُ شَرَفٍ بْنُ مُحَمَّدِ غَوْثٍ'),'مُحَمَّد شَرَف بن مُحَمَّد غَوث');
 assert.equal(issuingName('محمد شرف بن محمد غوث','05',true),'مُحَمَّدُ شَرَفٍ بْنُ مُحَمَّدِ غَوْثٍ');
 
 const shortUmar='عُمَر مُحَمَّد قُرَيشِي';

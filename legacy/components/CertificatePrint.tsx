@@ -1,6 +1,6 @@
 import {vectorPage} from '../lib/vectorPage';
 import {shareBatchFile} from '../lib/bulkCertificateFiles';
-import {sharafName,issuerLicense,inlineOpening,issuingName} from '../lib/issuerLicense';
+import {issuerLicense,inlineOpening,issuingName} from '../lib/issuerLicense';
 import {certificatePersonalName} from '../lib/sakkalName';
 import {currentLicenseText} from '../lib/ijazahWordingRanges';
 import {zakaNisba} from '../lib/zakaNisba';
@@ -129,8 +129,7 @@ function highlightCertificateNames(chain:string,teacher:string,student:string,he
   }
   // Mark placeholders before they are replaced: other instances of the same personal
   // names in narrator chains must keep their original typography.
-  const keepSukun=teacher===sharafName;
-  let result=withTitles.replaceAll('mujeez',keepSukun?'mujeez':emphasizePersonalName(zakaNisba(teacher))).replaceAll('mujaaz',emphasizePersonalName(student));
+  let result=withTitles.replaceAll('mujeez',emphasizePersonalName(zakaNisba(teacher))).replaceAll('mujaaz',emphasizePersonalName(student));
   // The assembled kalimat al-ijazah inserts the reading with a leading ب.
   const readings=heading?[heading.startsWith('ب')?heading:'ب'+heading,(heading.startsWith('ب')?heading:'ب'+heading).replace(/\s*[—–]\s*/gu,' ')]:[];
   const reading=readings.find(value=>result.includes(value));
@@ -148,8 +147,7 @@ function highlightCertificateNames(chain:string,teacher:string,student:string,he
   // Preserve the word عن and every saved sanad character unchanged.
   result=result.replace(/(عن\s+)([^،؛\n.\uE100-\uE10B]{2,180}?\s*\(\s*ح\s*\))/gu,
     (_all,prefix,name)=>prefix+routeNarratorStart+name+routeNarratorEnd);
-  const cleaned=result.replaceAll('ْ','').replaceAll('تَعَلَّم القُرآنَ','تَعَلَّمَ القُرآنَ');
-  return keepSukun?cleaned.replaceAll('mujeez',emphasizePersonalName(teacher)):cleaned;
+  return result.replaceAll('ْ','').replaceAll('تَعَلَّم القُرآنَ','تَعَلَّمَ القُرآنَ');
 }
 function renderSanadText(text: string, primaryColor: string, secondaryColor: string, phrases:StyledPhrase[] = [],modernQiraat=false) {
   if(text.includes('\uE110')){
