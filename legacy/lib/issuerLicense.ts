@@ -5,7 +5,9 @@ export function sanadNarrators(text:string){
   .replace(/الشيخ (?=ذ\p{M}*ك\p{M}*ا\p{M}*ء\p{M}* الله (?:بن راغب|رَاغِب بن|راغب بن) )/gu,'الشيخ المقرئ ');
 }
 
-export function issuingName(name:string,code=''){
+export const sharafName='مُحَمَّدْ شَرَفْ بن مُحَمَّدْ غَوْثْ';
+export function issuingName(name:string,code='',historical=false){
+ if(!historical&&name.replace(/\p{M}/gu,'').trim()==='محمد شرف بن محمد غوث')return sharafName;
  if(code==='04'&&name.replace(/\p{M}/gu,'').trim()==='عمر محمد قريشي')
   return 'عُمَر مُحَمَّد قُرَيشِي بن مُحَمَّد سِيَادَت قُرَيشِي';
  return name.trim()==='محمد شرف بن محمد غوث'?'مُحَمَّدُ شَرَفٍ بْنُ مُحَمَّدِ غَوْثٍ':name;

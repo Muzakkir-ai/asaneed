@@ -1,6 +1,6 @@
 import {vectorPage} from '../lib/vectorPage';
 import {shareBatchFile} from '../lib/bulkCertificateFiles';
-import {issuerLicense,inlineOpening,issuingName} from '../lib/issuerLicense';
+import {sharafName,issuerLicense,inlineOpening,issuingName} from '../lib/issuerLicense';
 import {certificatePersonalName} from '../lib/sakkalName';
 import {currentLicenseText} from '../lib/ijazahWordingRanges';
 import {zakaNisba} from '../lib/zakaNisba';
@@ -129,7 +129,8 @@ function highlightCertificateNames(chain:string,teacher:string,student:string,he
   }
   // Mark placeholders before they are replaced: other instances of the same personal
   // names in narrator chains must keep their original typography.
-  let result=withTitles.replaceAll('mujeez',emphasizePersonalName(zakaNisba(teacher))).replaceAll('mujaaz',emphasizePersonalName(student));
+  const keepSukun=teacher===sharafName;
+  let result=withTitles.replaceAll('mujeez',keepSukun?'mujeez':emphasizePersonalName(zakaNisba(teacher))).replaceAll('mujaaz',emphasizePersonalName(student));
   // The assembled kalimat al-ijazah inserts the reading with a leading ب.
   const readings=heading?[heading.startsWith('ب')?heading:'ب'+heading,(heading.startsWith('ب')?heading:'ب'+heading).replace(/\s*[—–]\s*/gu,' ')]:[];
   const reading=readings.find(value=>result.includes(value));
@@ -147,7 +148,8 @@ function highlightCertificateNames(chain:string,teacher:string,student:string,he
   // Preserve the word عن and every saved sanad character unchanged.
   result=result.replace(/(عن\s+)([^،؛\n.\uE100-\uE10B]{2,180}?\s*\(\s*ح\s*\))/gu,
     (_all,prefix,name)=>prefix+routeNarratorStart+name+routeNarratorEnd);
-  return result.replaceAll('ْ','').replaceAll('تَعَلَّم القُرآنَ','تَعَلَّمَ القُرآنَ');
+  const cleaned=result.replaceAll('ْ','').replaceAll('تَعَلَّم القُرآنَ','تَعَلَّمَ القُرآنَ');
+  return keepSukun?cleaned.replaceAll('mujeez',emphasizePersonalName(teacher)):cleaned;
 }
 function renderSanadText(text: string, primaryColor: string, secondaryColor: string, phrases:StyledPhrase[] = [],modernQiraat=false) {
   if(text.includes('\uE110')){
@@ -317,7 +319,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const historicalQrPlaceholderUrl='https://asaneed.vercel.app/verify/demo';
   const snapshotDetails=(()=>{
     if(isDraft||!cert.snapshotFormatting)return null;
-    try{return JSON.parse(cert.snapshotFormatting) as {footerProfile?:PrintProfile;issuerDisplayName?:string;sanadIssuerName?:string;artworkSnapshot?:{base:string;artwork:Artwork[];issuerNumber:string};settings?:{sectionFitStep?:number;paragraphFitStep?:number;sanadAutoFitStep?:number}};}catch{return null;}
+    try{return JSON.parse(cert.snapshotFormatting) as {issuerNameVersion?:number;footerProfile?:PrintProfile;issuerDisplayName?:string;sanadIssuerName?:string;artworkSnapshot?:{base:string;artwork:Artwork[];issuerNumber:string};settings?:{sectionFitStep?:number;paragraphFitStep?:number;sanadAutoFitStep?:number}};}catch{return null;}
   })();
   const [finalFooterProfile,setFinalFooterProfile]=useState<PrintProfile>(blankPrintProfile);
   useEffect(()=>{
@@ -367,7 +369,7 @@ export default function CertificatePrint({ cert, sanad, shaykhName, onClose, onF
   const correctedRevision=!matnDocument&&!isDraft&&documentFormatting?.renderRevision===1;
   const modernQiraat=!matnDocument&&(isDraft||documentFormatting?.qiraatFormattingVersion===2);
   const sanadIssuerName=(isDraft?draftData?.sanadIssuerName:snapshotDetails?.sanadIssuerName)||footerName;
-  const sanadBody = activeSanad?.chain ? highlightCertificateNames(currentLicenseText(zakaNisba(issuerWording(matnDocument?activeSanad.chain:issuerLicense(activeSanad.chain,cert.registrationNumber?.slice(2,4)||issuerNumber)).replace(/mujaaz فقد (?=قرأ عليَّ القرآن)/u,'mujaaz ').replaceAll('،،','،'))).replace(/^【بيان القراءة:[^】]+】\s*/, ''),matnDocument?sanadIssuerName:issuingName(sanadIssuerName,cert.registrationNumber?.slice(2,4)||issuerNumber),cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,modernSanadEmphasis,modernQiraat) : undefined;
+  const sanadBody = activeSanad?.chain ? highlightCertificateNames(currentLicenseText(zakaNisba(issuerWording(matnDocument?activeSanad.chain:issuerLicense(activeSanad.chain,cert.registrationNumber?.slice(2,4)||issuerNumber)).replace(/mujaaz فقد (?=قرأ عليَّ القرآن)/u,'mujaaz ').replaceAll('،،','،'))).replace(/^【بيان القراءة:[^】]+】\s*/, ''),matnDocument?sanadIssuerName:issuingName(sanadIssuerName,cert.registrationNumber?.slice(2,4)||issuerNumber,!isDraft&&snapshotDetails?.issuerNameVersion!==2),cert.studentName,readingMarker?.[1]?.trim()||'',routeEmphasis,modernSanadEmphasis,modernQiraat) : undefined;
   const hijriDate=certificateDate(cert.completionDate,'islamic-umalqura',cert.hijriDayOffset);
   const gregorianDate=certificateDate(cert.completionDate,'gregory');
   const [borderColor,setBorderColor]=useState('#926e35');
